@@ -60,3 +60,13 @@ def test_env_example_has_no_real_secrets() -> None:
     assert all(key.startswith("WI_") for key in assignments)
     assert "change-me" in assignments["WI_POSTGRES_PASSWORD"]
     assert not re.search(r"(?i)(sk-[a-z0-9]{10,}|ghp_[a-z0-9]{10,}|AKIA[0-9A-Z]{16})", text)
+
+
+def test_migrate_runs_before_api_and_worker(compose: dict[str, Any]) -> None:
+    services = compose["services"]
+    migrate = services["migrate"]
+    assert migrate["image"] == services["api"]["image"]
+    assert migrate["command"] == ["alembic", "upgrade", "head"]
+    for name in ("api", "worker"):
+        dep = services[name]["depends_on"]["migrate"]
+        assert dep["condition"] == "service_completed_successfully"

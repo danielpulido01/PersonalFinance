@@ -26,7 +26,19 @@ services:
       timeout: 3s
       retries: 10
 
-  # TODO(WI-02): add a one-shot `migrate` service (alembic upgrade head) that api/worker depend on.
+  # One-shot schema migration; api and worker start only after it succeeds.
+  migrate:
+    build: ./backend  # same image as api/worker (identical build, shared cache)
+    image: wealth-intelligence-backend:local
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    networks: [db]
 
   api:
     build: ./backend
@@ -36,6 +48,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     networks: [db, web]
     ports:
       - "127.0.0.1:${WI_API_PORT:-8000}:8000"
@@ -50,6 +64,8 @@ services:
     depends_on:
       api:
         condition: service_started
+      migrate:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     healthcheck:

@@ -1,8 +1,12 @@
 """Shared pytest fixtures.
 
 * ``settings`` / ``app`` / ``client``: an API instance configured for tests (no ``.env`` read).
-* ``postgres_url``: session-scoped PostgreSQL 17 (testcontainers, random host port). Used by
-  ``@pytest.mark.integration`` tests only; the container starts lazily on first use.
+* ``postgres_url``: session-scoped PostgreSQL 17 (testcontainers, random host port), migrated
+  once to ``alembic upgrade head``. Used by ``@pytest.mark.integration`` tests only; the
+  container starts lazily on first use.
+* ``db_engine`` / ``session_factory``: engine and sessions on that migrated database. Tests
+  commit for real (deferred constraints fire at COMMIT), so each test creates its own
+  workspace (``new_workspace``) instead of relying on rollback isolation.
 
 Set ``WI_REQUIRE_DOCKER=1`` (CI does) to turn "Docker unavailable" into a failure instead of a
 skip. On Windows, if the Ryuk reaper container misbehaves, set
@@ -18,9 +22,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.core.db import make_session_factory
+from app.core.models import Workspace
+from app.core.workspaces import create_workspace
 from app.main import create_app
+from tests.support.db import upgrade_head
 
 POSTGRES_IMAGE = "postgres:17-alpine"
 
@@ -63,7 +73,28 @@ def postgres_url() -> Iterator[str]:
         pytest.skip(f"Docker unavailable for integration tests: {type(exc).__name__}")
     try:
         url: str = container.get_connection_url()
-        # TODO(WI-02): run `alembic upgrade head` against `url` once, here, for the session.
+        upgrade_head(url)
         yield url
     finally:
         container.stop()
+
+
+@pytest.fixture(scope="session")
+def db_engine(postgres_url: str) -> Iterator[Engine]:
+    engine = create_engine(postgres_url, hide_parameters=True)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def session_factory(db_engine: Engine) -> sessionmaker[Session]:
+    return make_session_factory(db_engine)
+
+
+@pytest.fixture
+def new_workspace(session_factory: sessionmaker[Session]) -> Workspace:
+    """A fresh committed workspace (synthetic) for the current test."""
+    with session_factory() as session, session.begin():
+        return create_workspace(session, name="Synthetic test workspace")
