@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -11,17 +12,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 Environment = Literal["local", "test", "ci", "demo"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
+# The repo-root ``.env`` (the one the README and Compose use), resolved from this file so host
+# dev commands run from ``backend/`` still read it. A ``.env`` in the CWD overrides it.
+REPO_ROOT_ENV_FILE = Path(__file__).resolve().parents[2].parent / ".env"
+
 
 class Settings(BaseSettings):
     """Runtime configuration.
 
-    Every field maps to ``WI_<FIELD_NAME>`` (case-insensitive). A local ``.env`` file is read
-    if present; it must never be committed (see ``.env.example``).
+    Every field maps to ``WI_<FIELD_NAME>`` (case-insensitive). The repo-root ``.env`` and a
+    ``.env`` in the CWD are read if present (process environment variables win). Neither may
+    ever be committed (see ``.env.example``).
     """
 
     model_config = SettingsConfigDict(
         env_prefix="WI_",
-        env_file=".env",
+        env_file=(REPO_ROOT_ENV_FILE, ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,

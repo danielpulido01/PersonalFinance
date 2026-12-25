@@ -19,6 +19,8 @@ API_PREFIX = "/api/"
 # Accept a client-supplied id only if it is short and harmless; otherwise generate one.
 _SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
+UNMATCHED_ROUTE = "<unmatched>"
+
 access_logger = logging.getLogger("app.access")
 
 
@@ -30,9 +32,28 @@ def _incoming_request_id(scope: Scope) -> str | None:
     return None
 
 
+def _route_template(scope: Scope) -> str:
+    """The matched route template (e.g. ``/api/v1/accounts/{account_id}``), never the raw path,
+    so ids and free-text path segments stay out of the logs. Unmatched requests log a marker.
+
+    FastAPI may report the route of an included router without the router's prefix, so the
+    (static) prefix is recovered as the part of the raw path before the route's own match.
+    """
+    route = scope.get("route")
+    template = getattr(route, "path", None)
+    if not isinstance(template, str):
+        return UNMATCHED_ROUTE
+    regex = getattr(route, "path_regex", None)
+    if isinstance(regex, re.Pattern):
+        match = re.search(regex.pattern.removeprefix("^"), scope.get("path", ""))
+        if match is not None:
+            return str(scope.get("path", ""))[: match.start()] + template
+    return template
+
+
 class RequestContextMiddleware:
     """Assign a request id, expose it as ``X-Request-ID``, add no-store to API responses and
-    emit one access log line per request (method, route path, status, duration: never the
+    emit one access log line per request (method, route template, status, duration: never the
     query string or body)."""
 
     def __init__(self, app: ASGIApp) -> None:
@@ -68,7 +89,7 @@ class RequestContextMiddleware:
                 "request",
                 extra={
                     "method": scope.get("method"),
-                    "path": path,
+                    "path": _route_template(scope),
                     "status": status_code,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 2),
                 },

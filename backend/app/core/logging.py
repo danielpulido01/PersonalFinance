@@ -14,10 +14,17 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.asgi")
+
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 # Attributes present on every LogRecord; anything else passed via ``extra=`` is emitted.
-_RESERVED = frozenset(vars(logging.makeLogRecord({})).keys()) | {"message", "asctime"}
+# ``color_message`` is uvicorn's ANSI-colored duplicate of the message.
+_RESERVED = frozenset(vars(logging.makeLogRecord({})).keys()) | {
+    "message",
+    "asctime",
+    "color_message",
+}
 
 
 class _ContextFilter(logging.Filter):
@@ -50,6 +57,18 @@ class TextFormatter(logging.Formatter):
     def __init__(self) -> None:
         super().__init__("%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s")
 
+    def format(self, record: logging.LogRecord) -> str:
+        # Same policy as JsonFormatter: exception type only, never message, traceback or stack.
+        exc_type = record.exc_info[0] if record.exc_info else None
+        sanitized = logging.makeLogRecord(record.__dict__)
+        sanitized.exc_info = None
+        sanitized.exc_text = None
+        sanitized.stack_info = None
+        line = super().format(sanitized)
+        if exc_type is not None:
+            line = f"{line} exc_type={exc_type.__name__}"
+        return line
+
 
 def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
     """Configure the root logger once (idempotent: replaces previously installed handlers)."""
@@ -64,5 +83,13 @@ def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
     handler._wi_handler = True  # type: ignore[attr-defined]
     root.addHandler(handler)
     root.setLevel(level)
+    # uvicorn installs its own handlers on these loggers, and they print full tracebacks (with
+    # exception messages that may hold private values) for errors re-raised by Starlette's
+    # ServerErrorMiddleware. Route them through the WI handler so the type-only policy applies.
+    for name in _UVICORN_LOGGERS:
+        uv_logger = logging.getLogger(name)
+        for existing in list(uv_logger.handlers):
+            uv_logger.removeHandler(existing)
+        uv_logger.propagate = True
     # uvicorn's access log includes query strings; we emit our own sanitized access log instead.
     logging.getLogger("uvicorn.access").disabled = True

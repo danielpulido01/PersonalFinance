@@ -47,6 +47,9 @@ python -m uv run uvicorn app.main:create_app --factory --reload --port 8000
 python -m uv run python -m app.jobs.worker
 ```
 
+Settings read the repo-root `.env` (resolved from the package, so it works from `backend/`), then
+a `.env` in the current directory, then process environment variables (highest priority).
+
 Frontend (Node 22+, pnpm 10):
 
 ```bash
