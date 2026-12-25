@@ -1,0 +1,71 @@
+[project]
+name = "wealth-intelligence-backend"
+version = "0.1.0"
+description = "Wealth Intelligence API and worker (local-first personal finance and research)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic==1.20.1",
+    "fastapi==0.168.4",
+    "httpx==0.29.0",
+    "psycopg[binary]==3.3.11",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.10",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2==2.18.2",
+    "hypothesis==6.179.0",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pyyaml==6.0.5",
+    "respx==0.23.1",
+    "ruff==0.17.8",
+    "testcontainers[postgres]==4.16.0",
+    "types-pyyaml==6.0.12.20261223",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".worktrees", "migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "ASYNC", "DTZ", "T20"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"scripts/**" = ["T201"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["^\\.worktrees/", "^\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+norecursedirs = [".worktrees", ".venv", "node_modules"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "integration: requires Docker (testcontainers PostgreSQL); run with -m integration or deselect with -m 'not integration'",
+    "live: opt-in tests that hit real network providers; skipped unless WI_LIVE_TESTS=1",
+]
+filterwarnings = ["error", "ignore::DeprecationWarning:testcontainers.*", "ignore::DeprecationWarning:docker.*"]
