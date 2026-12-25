@@ -30,8 +30,11 @@ wait_for() {
 
 wait_for "http://127.0.0.1:${API_PORT}/api/v1/health"
 wait_for "http://127.0.0.1:${WEB_PORT}/api/v1/health"
-curl -fsS "http://127.0.0.1:${WEB_PORT}/" | grep -q '<div id="root"></div>'
-curl -fsS -D - -o /dev/null "http://127.0.0.1:${API_PORT}/api/v1/health" | grep -qi '^cache-control: no-store'
+# Capture first, then grep: `curl | grep -q` fails under pipefail when grep exits early.
+index_html="$(curl -fsS "http://127.0.0.1:${WEB_PORT}/")"
+grep -q '<div id="root"></div>' <<<"$index_html"
+api_headers="$(curl -fsS -D - -o /dev/null "http://127.0.0.1:${API_PORT}/api/v1/health")"
+grep -qi '^cache-control: no-store' <<<"$api_headers"
 
 if docker compose -p "$PROJECT" port postgres 5432 2>/dev/null | grep -qE ':[1-9][0-9]*$'; then
   echo "PostgreSQL is published on the host" >&2
