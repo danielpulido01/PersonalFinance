@@ -30,8 +30,8 @@ docker compose down           # stop (keeps the database volume)
 docker compose down -v        # stop AND delete the database volume (irreversible)
 ```
 
-Services: `postgres` (17-alpine, internal network, named volume `pgdata`, no host port), `api`
-(uvicorn), `worker` (`python -m app.jobs.worker`, same image as `api`), `frontend` (nginx serving
+Services: `postgres` (17-alpine, internal network, named volume `pgdata`, no host port),
+`migrate` (one-shot `alembic upgrade head`; `api` and `worker` wait for it), `api` (uvicorn), `worker` (`python -m app.jobs.worker`, same image as `api`), `frontend` (nginx serving
 the built SPA). Without a `.env`, Compose falls back to local-only placeholder credentials.
 
 End-to-end check (what CI runs): `bash scripts/compose_smoke.sh`.
@@ -43,9 +43,15 @@ Backend (Python 3.12 via uv; on this project's Windows hosts uv is invoked as `p
 ```bash
 cd backend
 python -m uv sync
+python -m uv run alembic upgrade head     # uses WI_DATABASE_URL
 python -m uv run uvicorn app.main:create_app --factory --reload --port 8000
 python -m uv run python -m app.jobs.worker
 ```
+
+Database schema: `backend/migrations` (Alembic). Revision `0001` creates the whole logical schema
+of blueprint section 3 (`private`, `market`, `research`, `ops`), seeds currencies USD/CRC and
+installs the ledger invariants (balanced posted entries, immutable posted records). ORM models
+live in each domain module (`app/*/models.py`) and are registered in `app/models.py`.
 
 Settings read the repo-root `.env` (resolved from the package, so it works from `backend/`), then
 a `.env` in the current directory, then process environment variables (highest priority).

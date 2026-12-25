@@ -24,6 +24,7 @@ RUN groupadd --system --gid 10001 wi \
 COPY --from=deps /opt/venv /opt/venv
 COPY --chown=wi:wi app ./app
 COPY --chown=wi:wi migrations ./migrations
+COPY --chown=wi:wi alembic.ini ./alembic.ini
 USER wi
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=5 \

@@ -62,7 +62,7 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 testpaths = ["tests"]
-norecursedirs = [".worktrees", ".venv", "node_modules"]
+norecursedirs = [".worktrees", ".venv", "node_modules", ".hypothesis"]
 addopts = "-ra --strict-markers --strict-config"
 markers = [
     "integration: requires Docker (testcontainers PostgreSQL); run with -m integration or deselect with -m 'not integration'",
