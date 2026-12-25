@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Normalize to LF in the repo and in working trees (scripts, Dockerfiles and nginx configs
+# run inside Linux containers/CI; generated files must match byte-for-byte across hosts).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.xlsx binary
+*.pdf binary

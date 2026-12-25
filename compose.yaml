@@ -1,0 +1,76 @@
+# Local-first stack. Only the web UI and API are published, and only on 127.0.0.1.
+# PostgreSQL sits on an internal network with NO host port.
+name: wealth-intelligence
+
+x-backend-env: &backend-env
+  WI_ENV: ${WI_ENV:-local}
+  WI_LOG_LEVEL: ${WI_LOG_LEVEL:-INFO}
+  WI_LOG_JSON: ${WI_LOG_JSON:-true}
+  WI_DATABASE_URL: postgresql+psycopg://${WI_POSTGRES_USER:-wi}:${WI_POSTGRES_PASSWORD:-wi-local-dev-only}@postgres:5432/${WI_POSTGRES_DB:-wealth_intelligence}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${WI_POSTGRES_USER:-wi}
+      POSTGRES_PASSWORD: ${WI_POSTGRES_PASSWORD:-wi-local-dev-only}
+      POSTGRES_DB: ${WI_POSTGRES_DB:-wealth_intelligence}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [db]
+    # Intentionally no `ports:` - the database is never reachable from the host.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # TODO(WI-02): add a one-shot `migrate` service (alembic upgrade head) that api/worker depend on.
+
+  api:
+    build: ./backend
+    image: wealth-intelligence-backend:local
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db, web]
+    ports:
+      - "127.0.0.1:${WI_API_PORT:-8000}:8000"
+
+  worker:
+    # Same image as the API (built by the api service); only the command differs.
+    image: wealth-intelligence-backend:local
+    pull_policy: never
+    command: ["python", "-m", "app.jobs.worker"]
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      api:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    # TODO(WI-14/WI-19): attach an egress network (allowlisted providers) when sync jobs land.
+    networks: [db]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [web]
+    ports:
+      - "127.0.0.1:${WI_WEB_PORT:-8080}:8080"
+
+networks:
+  db:
+    internal: true
+  web: {}
+
+volumes:
+  pgdata: {}
