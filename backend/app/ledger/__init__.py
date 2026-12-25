@@ -1,4 +1,5 @@
 """Ledger domain: double-entry journal, repositories, service, routes.
 
-TODO(WI-02): domain skeleton. TODO(WI-07): posting and corrections.
+Tables in ``models``; enums in ``enums``; DB invariants in the initial migration.
+TODO(WI-07): posting and corrections.
 """
