@@ -25,8 +25,9 @@ from app.ingestion.profile_service import (
     create_profile_version,
     get_profile,
     list_profiles,
+    parse_configuration,
 )
-from app.ingestion.profiles import ImportFormat, ImportProfileConfig
+from app.ingestion.profiles import ProfileConfiguration, ProfileFormat
 
 router = APIRouter(prefix="/import-profiles", tags=["import-profiles"])
 
@@ -52,20 +53,20 @@ class ImportProfileCreate(BaseModel):
     )
 
     name: ProfileName
-    configuration: ImportProfileConfig
+    configuration: ProfileConfiguration
 
 
 class ImportProfileRead(BaseModel):
     id: uuid.UUID
     name: str
     version: int = Field(ge=1)
-    format: ImportFormat
-    configuration: ImportProfileConfig
+    format: ProfileFormat
+    configuration: ProfileConfiguration
     created_at: datetime
 
 
 def _read(profile: ImportProfile) -> ImportProfileRead:
-    config = ImportProfileConfig.model_validate(profile.configuration)
+    config = parse_configuration(profile.configuration)
     return ImportProfileRead(
         id=profile.id,
         name=profile.name,

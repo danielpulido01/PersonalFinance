@@ -61,12 +61,36 @@ class ImportCounters(BaseModel):
     accepted: int | None = Field(default=None, description="Set once approved.")
     skipped: int | None = None
     rejected: int | None = None
+    needs_review: int | None = Field(
+        default=None, description="Broker events kept for review instead of being posted."
+    )
+    issues: int | None = Field(default=None, description="Broker report issues (WI-13).")
+    positions_reported: int | None = None
+
+
+class ReconciliationItemRead(BaseModel):
+    """One broker snapshot check: computed (ledger/executions) vs reported."""
+
+    kind: Literal["position", "cash"]
+    account_id: uuid.UUID
+    instrument_id: uuid.UUID | None
+    currency: str
+    as_of: date | None
+    status: Literal["matched", "discrepancy", "unverified", "blocked"]
+    reported: MoneyStr | None = Field(description="Reported quantity (position) or cash.")
+    computed: MoneyStr | None
+    difference: MoneyStr | None = Field(description="reported - computed.")
+    pending: MoneyStr | None = Field(description="Cash effect of events kept for review.")
+    reasons: list[str]
 
 
 class ReconciliationRead(BaseModel):
     status: ReconciliationStatus
     note: str = Field(
         description="Reconciliation against statement balances is not computed yet (WI-08)."
+    )
+    items: list[ReconciliationItemRead] = Field(
+        default_factory=list, description="Broker position and cash checks (WI-15)."
     )
 
 
@@ -127,6 +151,9 @@ def _counters(batch: ImportBatch) -> ImportCounters:
         accepted=approval.get("accepted"),
         skipped=approval.get("skipped"),
         rejected=approval.get("rejected"),
+        needs_review=approval.get("needs_review"),
+        issues=c.get("issues"),
+        positions_reported=c.get("positions_reported"),
     )
 
 
@@ -177,6 +204,10 @@ def _read(db: DbSession, batch: ImportBatch, *, with_duplicates: bool = True) ->
             status=batch.reconciliation_status,
             note="TODO(WI-08): opening + movements = closing check; never reported as reconciled"
             " without balances.",
+            items=[
+                ReconciliationItemRead.model_validate(i)
+                for i in c.get("reconciliation", {}).get("items", [])
+            ],
         ),
         "job": JobRead.of(job) if job is not None else None,
         "duplicate_candidates": _duplicates(db, batch) if with_duplicates else [],
@@ -206,8 +237,15 @@ def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> I
     },
 )
 def create_import_route(
-    file: Annotated[UploadFile, File(description="CSV or XLSX statement (max size enforced).")],
-    account_id: Annotated[uuid.UUID, Form()],
+    *,
+    file: Annotated[
+        UploadFile,
+        File(description="CSV/XLSX statement or IBKR Flex XML report (max size enforced)."),
+    ],
+    account_id: Annotated[
+        uuid.UUID | None,
+        Form(description="Statement account; omit for IBKR reports (accounts per alias)."),
+    ] = None,
     profile_id: Annotated[uuid.UUID, Form(description="A stored import profile version.")],
     workspace: CurrentWorkspace,
     settings: AppSettings,
@@ -334,6 +372,12 @@ class StagedRowRead(BaseModel):
     original_description: str | None
     reference: str | None
     external_id: str | None
+    event_type: str | None = Field(
+        default=None, description="cash_transaction, broker_trade, broker_cash, corporate_action."
+    )
+    review_reason: str | None = Field(
+        default=None, description="Why an approved broker event was kept for review."
+    )
     occurrence_in_file: int | None
     duplicate: DuplicateInfo | None
     source_event_id: uuid.UUID | None
@@ -368,6 +412,8 @@ class StagedRowRead(BaseModel):
             original_description=n.get("original_description"),
             reference=n.get("reference"),
             external_id=r.external_id,
+            event_type=n.get("event_type"),
+            review_reason=n.get("review_reason"),
             occurrence_in_file=n.get("occurrence_in_file"),
             duplicate=DuplicateInfo(
                 reason=dup["reason"],

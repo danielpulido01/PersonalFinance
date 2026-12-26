@@ -65,6 +65,7 @@ from app.intelligence.categorization.service import (
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account, Category
 from app.ledger.service import audit, post_entry, suspense_account
+from app.portfolio import broker_import
 
 Action = Literal["accept", "skip", "reject"]
 
@@ -265,6 +266,8 @@ def _chosen_categories(
 def refresh_review(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
     """Re-run duplicate classification of an unapproved batch; bump the revision if it changed."""
     batch = lock_batch(session, workspace_id, batch_id)
+    if batch.status in APPROVABLE and broker_import.is_broker_batch(batch):
+        return _refresh_broker_review(session, batch)
     if batch.status not in APPROVABLE or batch.account_id is None:
         return batch
     lock_account_imports(session, workspace_id, batch.account_id)
@@ -284,6 +287,86 @@ def refresh_review(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUI
         )
         session.flush()
     return batch
+
+
+def _refresh_broker_review(session: Session, batch: ImportBatch) -> ImportBatch:
+    rows = _rows(session, batch)
+    broker_import.lock_broker_aliases(
+        session, batch.workspace_id, broker_import.batch_aliases(batch, rows)
+    )
+    fresh = broker_import.reclassify(session, batch, rows)
+    if broker_import.apply_broker_classification(rows, fresh):
+        counts = counters_for(rows)
+        batch.counters = {**batch.counters, **counts}
+        batch.status = review_stage(counts)
+        batch.revision += 1
+        audit(
+            session,
+            batch.workspace_id,
+            "import_batch.review_refreshed",
+            "import_batch",
+            batch.id,
+            actor="system",
+        )
+        session.flush()
+    return batch
+
+
+def _approve_broker(
+    session: Session,
+    batch: ImportBatch,
+    *,
+    digest: str,
+    revision: int,
+    decisions: Sequence[RowDecision],
+    fx_rate_id: uuid.UUID | None,
+    actor: str,
+) -> ApprovalResult:
+    """IBKR batches: map broker activity to the ledger (:mod:`app.portfolio.broker_import`)."""
+    rows = _rows(session, batch)
+    broker_import.lock_broker_aliases(
+        session, batch.workspace_id, broker_import.batch_aliases(batch, rows)
+    )
+    fresh = broker_import.reclassify(session, batch, rows)
+    for row in rows:
+        if row.status in CLASSIFIABLE and row.row_number in fresh:
+            status, dup = fresh[row.row_number]
+            if status != row.status or dup != row.normalized.get("duplicate"):
+                raise ReviewChangedError
+    actions = resolve_actions(rows, decisions)
+    outcome = broker_import.approve_broker_batch(
+        session, batch, rows, actions, fx_rate_id=fx_rate_id, actor=actor
+    )
+    for target in (
+        ImportStage.APPROVED,
+        ImportStage.POSTED,
+        broker_import.final_stage(batch.reconciliation_status),
+    ):
+        if batch.status == target:
+            continue
+        if not can_transition(batch.status, target):  # pragma: no cover - guarded above
+            raise _err("invalid_transition", "Invalid import state transition.", status=409)
+        batch.status = target
+    approval = {
+        "digest": digest,
+        "approved_revision": revision,
+        "accepted": outcome.accepted,
+        "skipped": outcome.skipped,
+        "rejected": outcome.rejected,
+        "needs_review": outcome.needs_review,
+        "entry_ids": [str(e) for e in outcome.entry_ids],
+    }
+    batch.counters = {
+        **batch.counters,
+        "approval": approval,
+        "reconciliation": outcome.reconciliation,
+    }
+    batch.revision += 1
+    audit(
+        session, batch.workspace_id, "import_batch.approved", "import_batch", batch.id, actor=actor
+    )
+    session.flush()
+    return _stored_result(batch, replayed=False)
 
 
 def _rows(session: Session, batch: ImportBatch) -> list[StagedRow]:
@@ -324,6 +407,16 @@ def approve_import(
             "The import changed since it was loaded; reload it.",
             status=409,
             field="revision",
+        )
+    if broker_import.is_broker_batch(batch):
+        return _approve_broker(
+            session,
+            batch,
+            digest=digest,
+            revision=revision,
+            decisions=decisions,
+            fx_rate_id=fx_rate_id,
+            actor=actor,
         )
     if batch.account_id is None:  # pragma: no cover - statement batches always have one
         raise _err("import_not_ready", "This import has no account.", status=409)

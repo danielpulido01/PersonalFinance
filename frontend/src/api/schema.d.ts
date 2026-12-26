@@ -1082,13 +1082,13 @@ export interface components {
         Body_createImport: {
             /**
              * Account Id
-             * Format: uuid
+             * @description Statement account; omit for IBKR reports (accounts per alias).
              */
-            account_id: string;
+            account_id?: string | null;
             /**
              * File
              * Format: binary
-             * @description CSV or XLSX statement (max size enforced).
+             * @description CSV/XLSX statement or IBKR Flex XML report (max size enforced).
              */
             file: string;
             /**
@@ -1693,6 +1693,46 @@ export interface components {
             /** Start */
             start: number;
         };
+        /**
+         * IbkrFlexProfileConfig
+         * @description How to read an IBKR Activity Flex Query XML report (blueprint section 5.1).
+         *
+         *     Exact Flex columns depend on how the owner set the query up, so the section/attribute
+         *     mapping is versioned (``mapping_version``; the mapping itself lives in
+         *     :mod:`app.ingestion.adapters.ibkr_xml`) and the sections the import relies on are
+         *     validated up front (``required_sections``). ``CorporateActions`` is optional by default:
+         *     an absent section means "none reported", which the adapter records as a coverage gap.
+         */
+        IbkrFlexProfileConfig: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            format: "ibkr_flex_xml";
+            /**
+             * Mapping Version
+             * @default flex-v1
+             * @constant
+             */
+            mapping_version: "flex-v1";
+            /**
+             * Required Sections
+             * @default [
+             *       "AccountInformation",
+             *       "Trades",
+             *       "CashTransactions",
+             *       "OpenPositions",
+             *       "CashReport"
+             *     ]
+             */
+            required_sections: ("AccountInformation" | "Trades" | "CashTransactions" | "OpenPositions" | "CashReport" | "CorporateActions")[];
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+        };
         /** IbkrSyncIn */
         IbkrSyncIn: {
             /**
@@ -1749,6 +1789,18 @@ export interface components {
             duplicates?: number | null;
             /** Invalid */
             invalid?: number | null;
+            /**
+             * Issues
+             * @description Broker report issues (WI-13).
+             */
+            issues?: number | null;
+            /**
+             * Needs Review
+             * @description Broker events kept for review instead of being posted.
+             */
+            needs_review?: number | null;
+            /** Positions Reported */
+            positions_reported?: number | null;
             /** Rejected */
             rejected?: number | null;
             /** Rows */
@@ -1832,7 +1884,7 @@ export interface components {
              */
             footer_skip_rows: number;
             /**
-             * Format
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             format: "csv" | "xlsx";
@@ -1898,13 +1950,15 @@ export interface components {
          *     }
          */
         ImportProfileCreate: {
-            configuration: components["schemas"]["ImportProfileConfig"];
+            /** Configuration */
+            configuration: components["schemas"]["ImportProfileConfig"] | components["schemas"]["IbkrFlexProfileConfig"];
             /** Name */
             name: string;
         };
         /** ImportProfileRead */
         ImportProfileRead: {
-            configuration: components["schemas"]["ImportProfileConfig"];
+            /** Configuration */
+            configuration: components["schemas"]["ImportProfileConfig"] | components["schemas"]["IbkrFlexProfileConfig"];
             /**
              * Created At
              * Format: date-time
@@ -1914,7 +1968,7 @@ export interface components {
              * Format
              * @enum {string}
              */
-            format: "csv" | "xlsx";
+            format: "csv" | "xlsx" | "ibkr_flex_xml";
             /**
              * Id
              * Format: uuid
@@ -2612,8 +2666,59 @@ export interface components {
          * @enum {string}
          */
         RateBasis: "reference" | "actual";
+        /**
+         * ReconciliationItemRead
+         * @description One broker snapshot check: computed (ledger/executions) vs reported.
+         */
+        ReconciliationItemRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** As Of */
+            as_of: string | null;
+            /** Computed */
+            computed: string | null;
+            /** Currency */
+            currency: string;
+            /**
+             * Difference
+             * @description reported - computed.
+             */
+            difference: string | null;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "position" | "cash";
+            /**
+             * Pending
+             * @description Cash effect of events kept for review.
+             */
+            pending: string | null;
+            /** Reasons */
+            reasons: string[];
+            /**
+             * Reported
+             * @description Reported quantity (position) or cash.
+             */
+            reported: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "discrepancy" | "unverified" | "blocked";
+        };
         /** ReconciliationRead */
         ReconciliationRead: {
+            /**
+             * Items
+             * @description Broker position and cash checks (WI-15).
+             */
+            items?: components["schemas"]["ReconciliationItemRead"][];
             /**
              * Note
              * @description Reconciliation against statement balances is not computed yet (WI-08).
@@ -3073,6 +3178,11 @@ export interface components {
             error_code: string | null;
             /** Errors */
             errors: components["schemas"]["RowError"][];
+            /**
+             * Event Type
+             * @description cash_transaction, broker_trade, broker_cash, corporate_action.
+             */
+            event_type?: string | null;
             /** External Id */
             external_id: string | null;
             /**
@@ -3086,6 +3196,11 @@ export interface components {
             original_description: string | null;
             /** Reference */
             reference: string | null;
+            /**
+             * Review Reason
+             * @description Why an approved broker event was kept for review.
+             */
+            review_reason?: string | null;
             /** Row Number */
             row_number: number;
             /** Source Event Id */
