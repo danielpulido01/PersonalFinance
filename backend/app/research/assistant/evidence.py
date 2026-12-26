@@ -22,16 +22,12 @@ from app.research.assistant.calculations import CalculationBook
 from app.research.assistant.parser import IssuerRef
 from app.research.assistant.schemas import Calculation, Evidence, ParsedQuestion
 from app.research.edgar.metrics import METRICS, AnnualValue, FactVersion, ValueStatus
-from app.research.edgar.service import (
-    IssuerNotFoundError,
-    issuer_annual_metrics,
-    list_watchlist,
-)
+from app.research.edgar.service import IssuerNotFoundError, issuer_annual_metrics
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
 from app.research.filings.search import SearchFilters, search_chunks
 from app.research.fred.analytics import one_year_earlier
 from app.research.fred.service import get_series, query_observations
-from app.research.models import Chunk, Issuer, MacroObservation, MacroSeries
+from app.research.models import Chunk, Issuer, MacroObservation, MacroSeries, Watchlist
 
 MAX_PASSAGES = 5
 MAX_PASSAGE_CHARS = 1_600
@@ -57,7 +53,18 @@ class EvidencePacket:
 
 
 def load_issuer_refs(session: Session) -> list[IssuerRef]:
-    return [IssuerRef(e.cik, e.name, e.ticker, e.label) for e in list_watchlist(session)]
+    """Watchlist issuers with their name, label and tickers (watchlist + SEC metadata)."""
+    rows = session.execute(
+        select(Watchlist, Issuer.name, Issuer.metadata_)
+        .outerjoin(Issuer, Issuer.cik == Watchlist.cik)
+        .order_by(Watchlist.added_at, Watchlist.cik)
+    ).all()
+    refs: list[IssuerRef] = []
+    for entry, name, metadata in rows:
+        raw = (metadata or {}).get("tickers") or []
+        tickers = tuple(t for t in raw if isinstance(t, str) and t)
+        refs.append(IssuerRef(entry.cik, name, entry.ticker, entry.label, tickers))
+    return refs
 
 
 def load_series_ids(session: Session) -> list[str]:
@@ -288,11 +295,10 @@ def _narrative(session: Session, packet: EvidencePacket) -> None:
             "first, or rephrase)."
         )
         return
-    texts = dict(
-        session.execute(
-            select(Chunk.id, Chunk.text).where(Chunk.id.in_([h.chunk_id for h in page.hits]))
-        ).tuples()
+    rows = session.execute(
+        select(Chunk.id, Chunk.text).where(Chunk.id.in_([h.chunk_id for h in page.hits]))
     )
+    texts = {chunk_id: text for chunk_id, text in rows}
     for hit in page.hits:
         section = hit.section_title or hit.section or "Front matter"
         ev = Evidence(

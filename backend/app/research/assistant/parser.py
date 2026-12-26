@@ -25,6 +25,8 @@ class IssuerRef:
     name: str | None
     ticker: str | None = None
     label: str | None = None
+    #: Further tickers from the synced SEC submissions metadata.
+    tickers: tuple[str, ...] = ()
 
 
 _PRIVATE_RE = re.compile(
@@ -110,10 +112,11 @@ def _match_issuer(
         if cik is not None:
             return by_cik.get(cik, IssuerRef(cik, None))
     for issuer in issuers:
-        if issuer.ticker and re.search(
-            rf"(?<![A-Za-z0-9]){re.escape(issuer.ticker)}(?![A-Za-z0-9])", question, re.I
-        ):
-            return issuer
+        for ticker in (issuer.ticker, *issuer.tickers):
+            if ticker and re.search(
+                rf"(?<![A-Za-z0-9]){re.escape(ticker)}(?![A-Za-z0-9])", question, re.I
+            ):
+                return issuer
     best: tuple[int, IssuerRef] | None = None
     for issuer in issuers:
         for name in (issuer.name, issuer.label):
@@ -134,7 +137,7 @@ def search_terms(lower: str, issuer: IssuerRef | None) -> str | None:
     """Content words of the question as an ``or`` websearch query (ranked by ts_rank_cd)."""
     exclude: set[str] = set()
     if issuer is not None:
-        for name in (issuer.name, issuer.label, issuer.ticker):
+        for name in (issuer.name, issuer.label, issuer.ticker, *issuer.tickers):
             if name:
                 exclude |= set(re.findall(r"[a-z0-9]+", name.lower()))
     words: list[str] = []

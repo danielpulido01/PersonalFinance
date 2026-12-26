@@ -61,6 +61,12 @@ def test_parse_comparison_by_ticker_and_cik() -> None:
     assert (q.cik, q.metric, q.comparison) == ("0000990001", "operating_cash_flow", True)
 
 
+def test_parse_matches_tickers_from_sec_metadata() -> None:
+    issuers = [IssuerRef("0000990001", "Synthetic Widgets Corp", None, None, ("SYNW",))]
+    p = parse_question("SYNW revenue 2023", issuers=issuers, as_of=AS_OF)
+    assert (p.kind, p.cik) == ("numeric", "0000990001")
+
+
 def test_parse_explicit_cik_override_and_unknown_issuer() -> None:
     p = _parse("What are the main risk factors?", explicit_cik="0000990002")
     assert p.kind == "narrative" and p.cik == "0000990002"
