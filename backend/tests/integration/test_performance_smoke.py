@@ -38,19 +38,22 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def loaded(
-    postgres_url: str, tmp_path: Path, session_factory: sessionmaker[Session]
+    demo_postgres_url: str, tmp_path: Path, demo_session_factory: sessionmaker[Session]
 ) -> Iterator[tuple[TestClient, Settings]]:
-    settings = demo_settings(postgres_url, tmp_path)
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    settings = demo_settings(demo_postgres_url, tmp_path)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
     with demo_client(settings) as client:
         ensure_session(client, username="demo", password=PASSWORD, workspace_name="Perf smoke")
         ingest_demo(
-            client, DEMO_DATA, run_jobs=lambda: drain(session_factory, settings), research=False
+            client,
+            DEMO_DATA,
+            run_jobs=lambda: drain(demo_session_factory, settings),
+            research=False,
         )
         yield client, settings
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
 
 
 def test_synthetic_csv_is_deterministic() -> None:
@@ -60,7 +63,7 @@ def test_synthetic_csv_is_deterministic() -> None:
 
 
 def test_performance_harness_smoke(
-    loaded: tuple[TestClient, Settings], session_factory: sessionmaker[Session]
+    loaded: tuple[TestClient, Settings], demo_session_factory: sessionmaker[Session]
 ) -> None:
     client, settings = loaded
     workspace = client.get("/api/v1/workspace").json()["id"]
@@ -79,7 +82,7 @@ def test_performance_harness_smoke(
         client,
         account_id=account,
         profile_id=profile,
-        run_jobs=lambda: drain(session_factory, settings),
+        run_jobs=lambda: drain(demo_session_factory, settings),
     )
     assert staging.status == "validated" and staging.rows == 1000
     assert staging.total_s < 60  # ceiling for slow CI runners; the goal (< 5 s) is reported

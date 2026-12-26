@@ -91,15 +91,15 @@ class Stack:
 
 @pytest.fixture
 def stack(
-    postgres_url: str,
+    demo_postgres_url: str,
     tmp_path: Path,
-    session_factory: sessionmaker[Session],
+    demo_session_factory: sessionmaker[Session],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[Stack]:
     """Demo loaded per test; outbound SEC/FRED requests and model payloads are recorded, and
     the app's own log handlers (with their redaction filters) write into a buffer."""
     settings = demo_settings(
-        postgres_url,
+        demo_postgres_url,
         tmp_path,
         log_level="DEBUG",
         log_json=True,
@@ -109,8 +109,8 @@ def stack(
     recorder = ReplayTransport(DEMO_PUBLIC)
     monkeypatch.setattr("app.api.research.replay_transport", lambda _d: recorder)
     monkeypatch.setattr("app.api.research_macro.replay_transport", lambda _d: recorder)
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
     provider = RecordingProvider()
     logs = io.StringIO()
     with demo_client(settings) as client:
@@ -127,14 +127,14 @@ def stack(
             ensure_session(
                 client, username="demo", password=PASSWORD, workspace_name="Synthetic demo"
             )
-            ingest_demo(client, DEMO_DATA, run_jobs=lambda: drain(session_factory, settings))
+            ingest_demo(client, DEMO_DATA, run_jobs=lambda: drain(demo_session_factory, settings))
             yield Stack(client, settings, recorder, provider, logs)
         finally:
             for handler, stream in zip(handlers, previous, strict=True):
                 if stream is not None:
                     handler.setStream(stream)
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
 
 
 def _secrets(client: TestClient) -> list[str]:
@@ -238,7 +238,7 @@ def test_csrf_and_origin_are_enforced(stack: Stack) -> None:
 
 
 def test_private_files_and_rows_need_a_session_and_the_owning_workspace(
-    stack: Stack, session_factory: sessionmaker[Session]
+    stack: Stack, demo_session_factory: sessionmaker[Session]
 ) -> None:
     client = stack.client
     import_id = client.get(f"{V1}/imports").json()[0]["id"]
@@ -258,7 +258,7 @@ def test_private_files_and_rows_need_a_session_and_the_owning_workspace(
         assert client.get(path).status_code in (404, 405), path
 
     # Another workspace's import is invisible (404), even with a valid session.
-    with transaction(session_factory) as s:
+    with transaction(demo_session_factory) as s:
         other = create_workspace(s, name="Synthetic other workspace").id
     with api_client(stack.settings, other) as foreign:
         assert foreign.get(f"{V1}/imports/{import_id}").status_code == 404

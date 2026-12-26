@@ -37,19 +37,19 @@ MANIFEST: dict[str, Any] = json.loads((DEMO_DATA / "manifest.json").read_text(en
 
 
 @pytest.fixture
-def settings_db(postgres_url: str, tmp_path: Path) -> Settings:
-    return demo_settings(postgres_url, tmp_path)
+def settings_db(demo_postgres_url: str, tmp_path: Path) -> Settings:
+    return demo_settings(demo_postgres_url, tmp_path)
 
 
 @pytest.fixture
-def api(settings_db: Settings, session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+def api(settings_db: Settings, demo_session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
     with demo_client(settings_db) as client:
         ensure_session(client, username="demo", password=PASSWORD, workspace_name="Synthetic demo")
         yield client
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
 
 
 def _ingest(api: TestClient, factory: sessionmaker[Session], settings: Settings) -> Any:
@@ -57,9 +57,9 @@ def _ingest(api: TestClient, factory: sessionmaker[Session], settings: Settings)
 
 
 def test_demo_ingest_is_complete_and_idempotent(
-    api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings
+    api: TestClient, demo_session_factory: sessionmaker[Session], settings_db: Settings
 ) -> None:
-    first = _ingest(api, session_factory, settings_db)
+    first = _ingest(api, demo_session_factory, settings_db)
     outcomes = first.outcomes()
     for item in MANIFEST["load_order"]:
         if item["kind"] in ("statement", "ibkr"):
@@ -107,7 +107,7 @@ def test_demo_ingest_is_complete_and_idempotent(
     assert early["missing_inputs"]
 
     # Second run: nothing new anywhere.
-    second = _ingest(api, session_factory, settings_db)
+    second = _ingest(api, demo_session_factory, settings_db)
     again = second.outcomes()
     for item in MANIFEST["load_order"]:
         if item["kind"] in ("statement", "ibkr"):

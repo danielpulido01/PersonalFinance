@@ -70,23 +70,23 @@ def _private_markers() -> list[str]:
 
 @pytest.fixture
 def api(
-    postgres_url: str, tmp_path: Path, session_factory: sessionmaker[Session]
+    demo_postgres_url: str, tmp_path: Path, demo_session_factory: sessionmaker[Session]
 ) -> Iterator[tuple[TestClient, Settings]]:
-    settings = demo_settings(postgres_url, tmp_path)
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    settings = demo_settings(demo_postgres_url, tmp_path)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
     with demo_client(settings) as client:
         ensure_session(client, username="demo", password=PASSWORD, workspace_name="Synthetic demo")
         yield client, settings
-    wipe_owner(session_factory)
-    wipe_research(session_factory)
+    wipe_owner(demo_session_factory)
+    wipe_research(demo_session_factory)
 
 
 def test_research_benchmark_v1(
-    api: tuple[TestClient, Settings], session_factory: sessionmaker[Session], tmp_path: Path
+    api: tuple[TestClient, Settings], demo_session_factory: sessionmaker[Session], tmp_path: Path
 ) -> None:
     client, settings = api
-    report = ingest_demo(client, DEMO_DATA, run_jobs=lambda: drain(session_factory, settings))
+    report = ingest_demo(client, DEMO_DATA, run_jobs=lambda: drain(demo_session_factory, settings))
     research = {k: v for k, v in report.outcomes().items() if k.startswith("research:")}
     assert research and set(research.values()) <= {"synced", "indexed"}, research
 

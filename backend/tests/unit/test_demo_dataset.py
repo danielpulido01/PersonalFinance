@@ -79,3 +79,14 @@ def test_replay_rejects_paths_outside_its_directory(tmp_path: Path) -> None:
         load_entries(tmp_path)
     with pytest.raises(ReplayConfigError):
         load_entries(tmp_path / "missing")
+
+
+def test_ci_runs_the_eval_and_e2e_jobs() -> None:
+    import yaml
+
+    ci = yaml.safe_load((DEMO_DATA.parents[1] / ".github" / "workflows" / "ci.yml").read_text())
+    jobs = ci["jobs"]
+    eval_runs = " ".join(str(s.get("run", "")) for s in jobs["eval"]["steps"])
+    assert "generate_demo.py --check" in eval_runs and "test_research_benchmark.py" in eval_runs
+    e2e_runs = " ".join(str(s.get("run", "")) for s in jobs["e2e"]["steps"])
+    assert "scripts/e2e_stack.sh" in e2e_runs and "playwright install" in e2e_runs
