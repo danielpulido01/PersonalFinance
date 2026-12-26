@@ -1,6 +1,134 @@
 {
   "components": {
     "schemas": {
+      "ColumnMap": {
+        "additionalProperties": false,
+        "description": "Header names (exact match after trimming) of the columns the adapter reads.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "balance": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balance"
+          },
+          "booked_date": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Booked Date",
+            "type": "string"
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credit"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "debit": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Debit"
+          },
+          "description": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "value_date": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Date"
+          }
+        },
+        "required": [
+          "booked_date",
+          "description"
+        ],
+        "title": "ColumnMap",
+        "type": "object"
+      },
       "ErrorResponse": {
         "description": "Error body returned by every failing API call.",
         "properties": {
@@ -60,6 +188,350 @@
         ],
         "title": "HealthResponse",
         "type": "object"
+      },
+      "ImportProfileConfig": {
+        "additionalProperties": false,
+        "description": "Immutable parsing configuration stored in ``private.import_profile.configuration``.",
+        "properties": {
+          "amount_mode": {
+            "enum": [
+              "single",
+              "debit_credit"
+            ],
+            "title": "Amount Mode",
+            "type": "string"
+          },
+          "columns": {
+            "$ref": "#/components/schemas/ColumnMap"
+          },
+          "date_formats": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Date Formats",
+            "type": "array"
+          },
+          "delimiter": {
+            "default": ",",
+            "enum": [
+              ",",
+              ";",
+              "\t",
+              "|"
+            ],
+            "title": "Delimiter",
+            "type": "string"
+          },
+          "encoding": {
+            "default": "utf-8-sig",
+            "enum": [
+              "utf-8",
+              "utf-8-sig",
+              "latin-1",
+              "cp1252"
+            ],
+            "title": "Encoding",
+            "type": "string"
+          },
+          "fixed_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fixed Currency"
+          },
+          "footer_skip_rows": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Footer Skip Rows",
+            "type": "integer"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "header_skip_rows": {
+            "default": 0,
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Header Skip Rows",
+            "type": "integer"
+          },
+          "number_format": {
+            "$ref": "#/components/schemas/NumberFormat"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "sheet_name": {
+            "anyOf": [
+              {
+                "maxLength": 31,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sheet Name"
+          },
+          "sign_rule": {
+            "default": "positive_is_inflow",
+            "enum": [
+              "positive_is_inflow",
+              "positive_is_outflow"
+            ],
+            "title": "Sign Rule",
+            "type": "string"
+          },
+          "statement_labels": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatementLabels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "default": "UTC",
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "date_formats",
+          "number_format",
+          "columns",
+          "amount_mode"
+        ],
+        "title": "ImportProfileConfig",
+        "type": "object"
+      },
+      "ImportProfileCreate": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "configuration": {
+              "amount_mode": "single",
+              "columns": {
+                "amount": "Amount",
+                "booked_date": "Posted Date",
+                "currency": "Currency",
+                "description": "Description",
+                "external_id": "Transaction ID",
+                "value_date": "Transaction Date"
+              },
+              "date_formats": [
+                "%m/%d/%Y"
+              ],
+              "delimiter": ",",
+              "encoding": "utf-8",
+              "footer_skip_rows": 0,
+              "format": "csv",
+              "header_skip_rows": 0,
+              "number_format": {
+                "currency_symbols": [],
+                "decimal_separator": ".",
+                "parentheses_negative": false,
+                "thousands_separator": ","
+              },
+              "schema_version": 1,
+              "sign_rule": "positive_is_outflow",
+              "timezone": "America/New_York"
+            },
+            "name": "Synthetic USD credit card (CSV)"
+          }
+        ],
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/ImportProfileConfig"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "configuration"
+        ],
+        "title": "ImportProfileCreate",
+        "type": "object"
+      },
+      "ImportProfileRead": {
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/ImportProfileConfig"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "format",
+          "configuration",
+          "created_at"
+        ],
+        "title": "ImportProfileRead",
+        "type": "object"
+      },
+      "NumberFormat": {
+        "additionalProperties": false,
+        "description": "Locale number format. ``thousands_separator=None`` means no grouping is accepted.",
+        "properties": {
+          "currency_symbols": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Currency Symbols",
+            "type": "array"
+          },
+          "decimal_separator": {
+            "enum": [
+              ".",
+              ","
+            ],
+            "title": "Decimal Separator",
+            "type": "string"
+          },
+          "parentheses_negative": {
+            "default": false,
+            "title": "Parentheses Negative",
+            "type": "boolean"
+          },
+          "thousands_separator": {
+            "anyOf": [
+              {
+                "enum": [
+                  ",",
+                  ".",
+                  " ",
+                  "'",
+                  " ",
+                  " "
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thousands Separator"
+          }
+        },
+        "required": [
+          "decimal_separator"
+        ],
+        "title": "NumberFormat",
+        "type": "object"
+      },
+      "StatementLabels": {
+        "additionalProperties": false,
+        "description": "Labels of key/value lines in the rows *above* the header (the statement preamble).\n\nA preamble row matches when its first non-empty cell equals the label (trimmed,\ncase-insensitive); the value is the next non-empty cell in that row.",
+        "properties": {
+          "closing_balance": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Balance"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          }
+        },
+        "title": "StatementLabels",
+        "type": "object"
       }
     }
   },
@@ -107,6 +579,247 @@
         "summary": "Get Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/import-profiles": {
+      "get": {
+        "description": "All stored versions (ordered by name, version), or only the latest per name.",
+        "operationId": "listImportProfiles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "latest_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Latest Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Workspace-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportProfileRead"
+                  },
+                  "title": "Response Listimportprofiles",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Workspace or profile not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Import Profiles",
+        "tags": [
+          "import-profiles"
+        ]
+      },
+      "post": {
+        "description": "Store a new immutable version (``latest + 1``; 1 for a new name).",
+        "operationId": "createImportProfileVersion",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Workspace-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportProfileCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Workspace or profile not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Create Import Profile Version",
+        "tags": [
+          "import-profiles"
+        ]
+      }
+    },
+    "/api/v1/import-profiles/{profile_id}": {
+      "get": {
+        "operationId": "getImportProfile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Profile Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Workspace-Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Workspace or profile not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Import Profile",
+        "tags": [
+          "import-profiles"
         ]
       }
     }

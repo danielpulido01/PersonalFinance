@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Worker polling interval in seconds.
     worker_poll_interval_seconds: float = Field(default=2.0, gt=0, le=300)
 
+    # Upper bound for one uploaded import file (CSV/XLSX), in bytes. Default 15 MB.
+    import_max_file_bytes: int = Field(default=15 * 1024 * 1024, gt=0, le=100 * 1024 * 1024)
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

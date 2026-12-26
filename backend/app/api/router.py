@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import health
+from app.api import health, import_profiles
 from app.core.errors import ErrorResponse
 
 API_V1_PREFIX = "/api/v1"
@@ -26,5 +26,6 @@ api_v1 = APIRouter(
 )
 
 api_v1.include_router(health.router)
+api_v1.include_router(import_profiles.router)
 # Feature routers (one line each), e.g.:
 # api_v1.include_router(ledger_routes.router)  # TODO(WI-07)
