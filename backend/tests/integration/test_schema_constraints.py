@@ -445,6 +445,7 @@ def test_chunk_search_vector_is_generated_and_searchable(
         s.add(
             Chunk(
                 filing_revision_id=rev.id,
+                index_version="test-v1",
                 section="Risk Factors",
                 ordinal=0,
                 text="Synthetic issuer revenue depends on widget manufacturing.",
