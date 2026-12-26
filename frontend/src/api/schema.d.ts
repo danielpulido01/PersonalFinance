@@ -223,6 +223,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/finance/cash-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cash Flow
+         * @description Income, consumption, fees, taxes, savings and transfers between ``start`` and ``end``.
+         */
+        get: operations["getCashFlowReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/finance/net-worth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Net Worth
+         * @description Balances, debts and net worth as of ``as_of`` (default today), converted as of then.
+         */
+        get: operations["getNetWorthReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1376,6 +1416,109 @@ export interface components {
             result: string;
             /** Unit */
             unit: string;
+        };
+        /** CashFlowItem */
+        CashFlowItem: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Currency */
+            currency: string;
+            /** Entry Ids */
+            entry_ids: string[];
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * Last Date
+             * Format: date
+             */
+            last_date: string;
+            metric: components["schemas"]["Metric"];
+            /**
+             * Month
+             * @description YYYY-MM of the effective dates
+             */
+            month: string;
+            /**
+             * Native Amount
+             * @description Metric-positive amount in ``currency``.
+             * @example 1234.56
+             */
+            native_amount: string;
+            /** Posting Ids */
+            posting_ids: string[];
+            quality: components["schemas"]["Quality"];
+            /** Rate Dates */
+            rate_dates: string[];
+            /** Rate Ids */
+            rate_ids: string[];
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Reporting Amount
+             * @description In report currency; null if unknown.
+             */
+            reporting_amount: string | null;
+            /** Source Event Ids */
+            source_event_ids: string[];
+        };
+        /** CashFlowReport */
+        CashFlowReport: {
+            /** Account Id */
+            account_id: string | null;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Calculation Version
+             * @default finance-v1
+             */
+            calculation_version: string;
+            /** Data Coverage */
+            data_coverage: {
+                [key: string]: number | string;
+            };
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /** Items */
+            items: components["schemas"]["CashFlowItem"][];
+            /** Missing Inputs */
+            missing_inputs: components["schemas"]["MissingInput"][];
+            /** Monthly */
+            monthly: components["schemas"]["MonthTotals"][];
+            /**
+             * Report
+             * @enum {string}
+             */
+            report: "cash_flow" | "net_worth";
+            /** Report Currency */
+            report_currency: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            status: components["schemas"]["ReportStatus"];
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["Total"];
+            };
         };
         /** CategorizeIn */
         CategorizeIn: {
@@ -3096,6 +3239,11 @@ export interface components {
             /** Value Date */
             value_date: string | null;
         };
+        /**
+         * Metric
+         * @enum {string}
+         */
+        Metric: "operating_income" | "investment_income" | "realized_gain_loss" | "consumption" | "refunds" | "fees" | "taxes" | "rounding" | "transfers_out" | "transfers_in" | "card_repayments" | "card_cash_advances" | "investment_purchases" | "investment_disposals" | "unclassified_outflows" | "unclassified_inflows";
         /** MetricRead */
         MetricRead: {
             /** Accepted Tags */
@@ -3116,6 +3264,33 @@ export interface components {
             /** Values */
             values: components["schemas"]["AnnualValueRead"][];
         };
+        /** MissingInput */
+        MissingInput: {
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Count
+             * @description How many postings/items this affects.
+             * @default 1
+             */
+            count: number;
+            /**
+             * Currency Pair
+             * @description e.g. CRC/USD (from/to)
+             */
+            currency_pair?: string | null;
+            /** Date */
+            date?: string | null;
+            /**
+             * Kind
+             * @description fx_rate / opening_balance / market_value / classification
+             */
+            kind: string;
+            /** Rate Date */
+            rate_date?: string | null;
+            /** Reason */
+            reason: string;
+        };
         /** ModelInfo */
         ModelInfo: {
             /** Input Tokens */
@@ -3130,6 +3305,113 @@ export interface components {
             rejected_reason?: string | null;
             /** Used */
             used: boolean;
+        };
+        /** MonthTotals */
+        MonthTotals: {
+            /** Month */
+            month: string;
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["Total"];
+            };
+        };
+        /** NetWorthItem */
+        NetWorthItem: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Account Subtype */
+            account_subtype: string;
+            /** Account Type */
+            account_type: string;
+            /**
+             * Carrying Value
+             * @description Ledger carrying value of securities (never added).
+             */
+            carrying_value?: string | null;
+            /** Currency */
+            currency: string;
+            /** Included In Total */
+            included_in_total: boolean;
+            /** Last Posting Date */
+            last_posting_date: string | null;
+            /**
+             * Movement Sum
+             * @description Sum of ledger postings through as_of.
+             * @example 1234.56
+             */
+            movement_sum: string;
+            /**
+             * Native Balance
+             * @description Ledger-signed balance (or market value) in ``currency``; null if unknown.
+             */
+            native_balance: string | null;
+            /** Opening Anchor Date */
+            opening_anchor_date?: string | null;
+            /** Opening Anchor Entry Id */
+            opening_anchor_entry_id?: string | null;
+            /** Posting Count */
+            posting_count: number;
+            /** Price Date */
+            price_date?: string | null;
+            /** Price Ids */
+            price_ids?: string[];
+            quality: components["schemas"]["Quality"];
+            /** Rate Date */
+            rate_date?: string | null;
+            /** Rate Ids */
+            rate_ids: string[];
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Reporting Value
+             * @description In report currency; null if unknown.
+             */
+            reporting_value: string | null;
+            /**
+             * Section
+             * @description cash / investments / other_assets / liabilities / in_transit / unreconciled
+             */
+            section: string;
+        };
+        /** NetWorthReport */
+        NetWorthReport: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /**
+             * Calculation Version
+             * @default finance-v1
+             */
+            calculation_version: string;
+            /** Data Coverage */
+            data_coverage: {
+                [key: string]: number | string;
+            };
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /** Items */
+            items: components["schemas"]["NetWorthItem"][];
+            /** Missing Inputs */
+            missing_inputs: components["schemas"]["MissingInput"][];
+            /**
+             * Report
+             * @enum {string}
+             */
+            report: "cash_flow" | "net_worth";
+            /** Report Currency */
+            report_currency: string;
+            status: components["schemas"]["ReportStatus"];
+            /** Totals */
+            totals: {
+                [key: string]: components["schemas"]["Total"];
+            };
         };
         /**
          * NumberFormat
@@ -3325,6 +3607,11 @@ export interface components {
             rows_deleted: number;
         };
         /**
+         * Quality
+         * @enum {string}
+         */
+        Quality: "ok" | "stale_fx" | "missing_fx" | "missing_opening_balance" | "market_value_unavailable" | "unreconciled" | "in_transit";
+        /**
          * RateBasis
          * @description Published reference rates vs rates realized by an executed conversion.
          * @enum {string}
@@ -3399,6 +3686,11 @@ export interface components {
              */
             type: string;
         };
+        /**
+         * ReportStatus
+         * @enum {string}
+         */
+        ReportStatus: "complete" | "partial";
         /**
          * ResearchAnswer
          * @description Structured answer: claims with resolvable source/calculation IDs, or an abstention.
@@ -4067,6 +4359,22 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["SourceProvenance"][];
         };
+        /** Total */
+        Total: {
+            /** Reason */
+            reason?: string | null;
+            status: components["schemas"]["TotalStatus"];
+            /**
+             * Value
+             * @description In report currency; null if unknown.
+             */
+            value: string | null;
+        };
+        /**
+         * TotalStatus
+         * @enum {string}
+         */
+        TotalStatus: "complete" | "partial" | "not_applicable";
         /**
          * TransferKind
          * @description What an internal transfer is, from the owner's point of view (never consumption).
@@ -5334,6 +5642,137 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCashFlowReport: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                /** @description Report currency (USD or CRC); default home. */
+                currency?: string | null;
+                account?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashFlowReport"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getNetWorthReport: {
+        parameters: {
+            query?: {
+                as_of?: string | null;
+                /** @description Report currency (USD or CRC); default home. */
+                currency?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorthReport"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

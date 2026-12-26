@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends
 from app.api import (
     auth,
     categories,
+    finance,
     health,
     ibkr_sync,
     import_profiles,
@@ -87,4 +88,5 @@ api_v1.include_router(categories.rules_router)
 api_v1.include_router(transaction_review.router)
 api_v1.include_router(research_assistant.router)
 api_v1.include_router(portfolio.router)
+api_v1.include_router(finance.router)
 # Feature routers (one line each).
