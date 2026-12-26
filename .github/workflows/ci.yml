@@ -64,7 +64,25 @@ jobs:
       - run: pnpm test --run
       - run: pnpm build
 
-  # TODO(WI-03): secret scanning job.
+  # Secret scanning over the full git history (not just the PR diff). Findings are redacted in
+  # the log; configuration and allowlist live in .gitleaks.toml.
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: "8.28.0"
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf gitleaks.tar.gz gitleaks
+          rm gitleaks.tar.gz
+          ./gitleaks version
+      - name: Scan git history
+        run: ./gitleaks git --redact --verbose --no-banner --exit-code 1 --config .gitleaks.toml .
 
   compose-smoke:
     runs-on: ubuntu-latest

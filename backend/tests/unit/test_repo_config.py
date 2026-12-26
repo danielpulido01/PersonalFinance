@@ -70,3 +70,33 @@ def test_migrate_runs_before_api_and_worker(compose: dict[str, Any]) -> None:
     for name in ("api", "worker"):
         dep = services[name]["depends_on"]["migrate"]
         assert dep["condition"] == "service_completed_successfully"
+
+
+def test_ci_runs_secret_scan_and_integration_tests() -> None:
+    ci = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    jobs = ci["jobs"]
+    scan_steps = " ".join(str(step.get("run", "")) for step in jobs["secret-scan"]["steps"])
+    assert "gitleaks git" in scan_steps and "--redact" in scan_steps
+    assert jobs["secret-scan"]["steps"][0]["with"]["fetch-depth"] == 0
+    backend_runs = [str(step.get("run", "")) for step in jobs["backend"]["steps"]]
+    assert "uv run pytest -m integration" in backend_runs
+    assert (REPO_ROOT / ".gitleaks.toml").is_file()
+
+
+def test_env_example_documents_auth_and_storage_settings() -> None:
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    for name in (
+        "WI_COOKIE_SECURE",
+        "WI_ALLOWED_ORIGINS",
+        "WI_SESSION_IDLE_MINUTES",
+        "WI_BLOB_DIR",
+    ):
+        assert f"{name}=" in text
+    # The key itself is never given a value in the example.
+    assert "\nWI_BLOB_KEY=" not in text
+
+
+def test_secret_paths_are_git_ignored() -> None:
+    ignored = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    for pattern in (".env", "secrets/", "*.key", "data/"):
+        assert pattern in ignored
