@@ -95,6 +95,16 @@ class Settings(BaseSettings):
             return None
         return value
 
+    # --- SEC EDGAR (app.research.edgar; public data, egress to SEC hosts only) ---
+    # Descriptive User-Agent with a contact e-mail, required by SEC fair-access rules, e.g.
+    # "Wealth Intelligence personal research you@example.com". No default: live SEC requests are
+    # refused until it is set.
+    sec_user_agent: str | None = None
+    # Shared client rate limit (SEC's maximum is 10 req/s; stay well below it).
+    sec_requests_per_second: float = Field(default=2.0, gt=0, le=10)
+    # Serve a cached SEC response without revalidating it for this long (0 = always revalidate).
+    sec_cache_ttl_seconds: int = Field(default=3600, ge=0, le=7 * 24 * 3600)
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
