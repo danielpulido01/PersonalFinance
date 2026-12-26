@@ -1,0 +1,23 @@
+import type { MissingInput } from "./api";
+import { reasonLabel } from "./format";
+
+const KIND_LABELS: Record<string, string> = {
+  fx_rate: "FX rate",
+  opening_balance: "Opening balance",
+  market_value: "Market value",
+  classification: "Classification",
+};
+
+export function describeMissing(input: MissingInput, labels: ReadonlyMap<string, string>): string {
+  const parts = [`${KIND_LABELS[input.kind] ?? input.kind}: ${reasonLabel(input.reason)}`];
+  if (input.account_id) parts.push(labels.get(input.account_id) ?? "unknown account");
+  if (input.currency_pair) parts.push(input.currency_pair);
+  if (input.date) parts.push(`as of ${input.date}`);
+  if (input.rate_date) parts.push(`latest rate ${input.rate_date}`);
+  if (input.count > 1) parts.push(`${input.count} items`);
+  return parts.join(" · ");
+}
+
+export function accountLabels(report: { items: { account_id: string; account_label: string }[] }) {
+  return new Map(report.items.map((i) => [i.account_id, i.account_label]));
+}

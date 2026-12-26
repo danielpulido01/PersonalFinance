@@ -54,6 +54,14 @@ describe("App shell", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
   });
 
+  it("keeps the report currency in nav links (URL only)", async () => {
+    stubAuthed();
+    renderAt("/research?currency=CRC");
+    const link = await screen.findByRole("link", { name: "Overview" });
+    expect(link).toHaveAttribute("href", "/?currency=CRC");
+    expect(screen.getByRole("button", { name: "CRC" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("renders a not-found page for unknown routes", async () => {
     stubAuthed();
     renderAt("/nope");
