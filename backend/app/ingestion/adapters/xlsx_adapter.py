@@ -97,14 +97,16 @@ def _convert(value: object) -> Cell:
 def _records(
     values_ws: ReadOnlyWorksheet, formula_ws: ReadOnlyWorksheet, max_rows: int
 ) -> Iterator[Record]:
-    values_rows = values_ws.iter_rows(max_col=MAX_COLUMNS + 1)
-    formula_rows = formula_ws.iter_rows(max_col=MAX_COLUMNS + 1)
+    # No max_col: a row's width is its last real cell (<= 16384 by the XLSX format), and the
+    # first over-wide row aborts the parse, so the padding cost is bounded.
+    values_rows = values_ws.iter_rows()
+    formula_rows = formula_ws.iter_rows()
     for number, (values_row, formula_row) in enumerate(
         zip(values_rows, formula_rows, strict=False), start=1
     ):
         if number > max_rows:
             raise ImportFileError(FileErrorCode.TOO_MANY_ROWS)
-        if len(values_row) > MAX_COLUMNS and values_row[MAX_COLUMNS].value is not None:
+        if any(cell.value is not None for cell in values_row[MAX_COLUMNS:]):
             raise ImportFileError(FileErrorCode.TOO_MANY_COLUMNS)
         cells: list[Cell] = []
         for i, value_cell in enumerate(values_row[:MAX_COLUMNS]):

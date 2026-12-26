@@ -21,10 +21,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/import-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Import Profiles
+         * @description All stored versions (ordered by name, version), or only the latest per name.
+         */
+        get: operations["listImportProfiles"];
+        put?: never;
+        /**
+         * Create Import Profile Version
+         * @description Store a new immutable version (``latest + 1``; 1 for a new name).
+         */
+        post: operations["createImportProfileVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/import-profiles/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Import Profile */
+        get: operations["getImportProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ColumnMap
+         * @description Header names (exact match after trimming) of the columns the adapter reads.
+         */
+        ColumnMap: {
+            /** Amount */
+            amount?: string | null;
+            /** Balance */
+            balance?: string | null;
+            /** Booked Date */
+            booked_date: string;
+            /** Credit */
+            credit?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Debit */
+            debit?: string | null;
+            /** Description */
+            description: string;
+            /** External Id */
+            external_id?: string | null;
+            /** Reference */
+            reference?: string | null;
+            /** Value Date */
+            value_date?: string | null;
+        };
         /**
          * ErrorResponse
          * @description Error body returned by every failing API call.
@@ -48,6 +115,172 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * ImportProfileConfig
+         * @description Immutable parsing configuration stored in ``private.import_profile.configuration``.
+         */
+        ImportProfileConfig: {
+            /**
+             * Amount Mode
+             * @enum {string}
+             */
+            amount_mode: "single" | "debit_credit";
+            columns: components["schemas"]["ColumnMap"];
+            /** Date Formats */
+            date_formats: string[];
+            /**
+             * Delimiter
+             * @default ,
+             * @enum {string}
+             */
+            delimiter: "," | ";" | "\t" | "|";
+            /**
+             * Encoding
+             * @default utf-8-sig
+             * @enum {string}
+             */
+            encoding: "utf-8" | "utf-8-sig" | "latin-1" | "cp1252";
+            /** Fixed Currency */
+            fixed_currency?: string | null;
+            /**
+             * Footer Skip Rows
+             * @default 0
+             */
+            footer_skip_rows: number;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "csv" | "xlsx";
+            /**
+             * Header Skip Rows
+             * @default 0
+             */
+            header_skip_rows: number;
+            number_format: components["schemas"]["NumberFormat"];
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Sheet Name */
+            sheet_name?: string | null;
+            /**
+             * Sign Rule
+             * @default positive_is_inflow
+             * @enum {string}
+             */
+            sign_rule: "positive_is_inflow" | "positive_is_outflow";
+            statement_labels?: components["schemas"]["StatementLabels"] | null;
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /**
+         * ImportProfileCreate
+         * @example {
+         *       "configuration": {
+         *         "amount_mode": "single",
+         *         "columns": {
+         *           "amount": "Amount",
+         *           "booked_date": "Posted Date",
+         *           "currency": "Currency",
+         *           "description": "Description",
+         *           "external_id": "Transaction ID",
+         *           "value_date": "Transaction Date"
+         *         },
+         *         "date_formats": [
+         *           "%m/%d/%Y"
+         *         ],
+         *         "delimiter": ",",
+         *         "encoding": "utf-8",
+         *         "footer_skip_rows": 0,
+         *         "format": "csv",
+         *         "header_skip_rows": 0,
+         *         "number_format": {
+         *           "currency_symbols": [],
+         *           "decimal_separator": ".",
+         *           "parentheses_negative": false,
+         *           "thousands_separator": ","
+         *         },
+         *         "schema_version": 1,
+         *         "sign_rule": "positive_is_outflow",
+         *         "timezone": "America/New_York"
+         *       },
+         *       "name": "Synthetic USD credit card (CSV)"
+         *     }
+         */
+        ImportProfileCreate: {
+            configuration: components["schemas"]["ImportProfileConfig"];
+            /** Name */
+            name: string;
+        };
+        /** ImportProfileRead */
+        ImportProfileRead: {
+            configuration: components["schemas"]["ImportProfileConfig"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "csv" | "xlsx";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * NumberFormat
+         * @description Locale number format. ``thousands_separator=None`` means no grouping is accepted.
+         */
+        NumberFormat: {
+            /**
+             * Currency Symbols
+             * @default []
+             */
+            currency_symbols: string[];
+            /**
+             * Decimal Separator
+             * @enum {string}
+             */
+            decimal_separator: "." | ",";
+            /**
+             * Parentheses Negative
+             * @default false
+             */
+            parentheses_negative: boolean;
+            /** Thousands Separator */
+            thousands_separator?: ("," | "." | " " | "'" | " " | " ") | null;
+        };
+        /**
+         * StatementLabels
+         * @description Labels of key/value lines in the rows *above* the header (the statement preamble).
+         *
+         *     A preamble row matches when its first non-empty cell equals the label (trimmed,
+         *     case-insensitive); the value is the next non-empty cell in that row.
+         */
+        StatementLabels: {
+            /** Closing Balance */
+            closing_balance?: string | null;
+            /** Opening Balance */
+            opening_balance?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
         };
     };
     responses: never;
@@ -74,6 +307,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listImportProfiles: {
+        parameters: {
+            query?: {
+                name?: string | null;
+                latest_only?: boolean;
+            };
+            header: {
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileRead"][];
+                };
+            };
+            /** @description Workspace or profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createImportProfileVersion: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Workspace-ID": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportProfileCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileRead"];
+                };
+            };
+            /** @description Workspace or profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getImportProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Workspace-ID": string;
+            };
+            path: {
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportProfileRead"];
+                };
+            };
+            /** @description Workspace or profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Validation error */

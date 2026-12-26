@@ -93,7 +93,7 @@ CRC_HEADER = ["Fecha", "Referencia", "Descripción", "Débito", "Crédito", "Sal
 
 def crc_checking_csv() -> bytes:
     buffer = io.StringIO(newline="")
-    writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
     writer.writerows(_crc_preamble())
     writer.writerow(CRC_HEADER)
     for row, balance in zip(CRC_ROWS, crc_balances(), strict=True):
