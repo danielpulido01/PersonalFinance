@@ -2,7 +2,8 @@
 
 Providers return *observations with source attribution*; they never resolve, fill or convert.
 Lookup/conversion policy lives in :mod:`app.market_data.fx`. The MVP provider is the database
-of manually imported CSV observations (:class:`app.market_data.fx_store.DbFxProvider`).
+of manually imported CSV observations (:class:`app.market_data.fx_store.DbFxProvider`,
+:class:`app.market_data.price_store.DbPriceProvider`).
 TODO(WI-S04): an automated BCCR adapter after access/licensing are verified.
 """
 
@@ -15,6 +16,7 @@ from datetime import date
 from typing import Protocol, runtime_checkable
 
 from app.market_data.fx import CurrencyPair, FxObservation
+from app.market_data.prices import PriceObservation
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +44,10 @@ class FxProvider(Protocol):
 
 @runtime_checkable
 class PriceProvider(Protocol):
-    """Instrument end-of-day prices. TODO(WI-16): define the observation type and implement."""
-
-    def get_prices(self, instrument: uuid.UUID, date_range: DateRange) -> Sequence[object]: ...
+    def get_prices(
+        self, instrument: uuid.UUID, date_range: DateRange
+    ) -> Sequence[PriceObservation]:
+        """End-of-day observations of ``instrument`` dated within ``date_range`` (all
+        revisions; consumers keep the latest via ``latest_price_revisions``). Unadjusted
+        ``close`` values holdings; ``adjusted_close`` is informational only."""
+        ...

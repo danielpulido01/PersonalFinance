@@ -5,5 +5,6 @@
 * :mod:`app.market_data.fx_store` - revisioned persistence in ``market.fx_rate``.
 * :mod:`app.market_data.providers` - ``FxProvider``/``PriceProvider`` protocols.
 
-TODO(WI-16): instrument prices (``PriceProvider`` implementation, ``kind=prices`` import).
+* :mod:`app.market_data.prices` / ``prices_csv`` / ``price_store`` - instrument end-of-day
+  prices: pure as-of lookup, CSV parsing and revisioned persistence (``DbPriceProvider``).
 """

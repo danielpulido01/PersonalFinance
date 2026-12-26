@@ -25,6 +25,7 @@ from app.api import (
     jobs,
     market_data,
     reconciliation,
+    portfolio,
     research,
     research_assistant,
     research_filings,
@@ -85,4 +86,5 @@ api_v1.include_router(categories.categories_router)
 api_v1.include_router(categories.rules_router)
 api_v1.include_router(transaction_review.router)
 api_v1.include_router(research_assistant.router)
+api_v1.include_router(portfolio.router)
 # Feature routers (one line each).
