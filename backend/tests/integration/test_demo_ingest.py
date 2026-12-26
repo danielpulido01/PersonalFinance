@@ -42,15 +42,11 @@ def settings_db(postgres_url: str, tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def api(
-    settings_db: Settings, session_factory: sessionmaker[Session]
-) -> Iterator[TestClient]:
+def api(settings_db: Settings, session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
     wipe_owner(session_factory)
     wipe_research(session_factory)
     with demo_client(settings_db) as client:
-        ensure_session(
-            client, username="demo", password=PASSWORD, workspace_name="Synthetic demo"
-        )
+        ensure_session(client, username="demo", password=PASSWORD, workspace_name="Synthetic demo")
         yield client
     wipe_owner(session_factory)
     wipe_research(session_factory)
@@ -119,7 +115,8 @@ def test_demo_ingest_is_complete_and_idempotent(
         if item["kind"] in ("fx", "prices"):
             step = next(s for s in second.steps if s["step"] == f"{item['kind']}:{item['file']}")
             assert step["inserted"] == 0
-    assert not any(k.startswith(("profile:", "account:")) and v == "created" for k, v in again.items())
+    created = [k for k, v in again.items() if v == "created"]
+    assert not created, created
     assert len(api.get(f"{V1}/accounts").json()) == len(accounts)
     assert len(api.get(f"{V1}/imports").json()) == sum(
         1 for i in MANIFEST["load_order"] if i["kind"] in ("statement", "ibkr")

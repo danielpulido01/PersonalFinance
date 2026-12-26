@@ -283,8 +283,9 @@ class _Ingest:
             _check(synced, f"sec sync {cik}")
             self.report.add(f"research:sec:{cik}", "synced")
             if cik in RESEARCH_INDEX:
-                body = {"accessions": RESEARCH_INDEX[cik]}
-                indexed = self.client.post(f"{V1}/research/issuers/{cik}/filings/index", json=body)
+                index_body = {"accessions": RESEARCH_INDEX[cik]}
+                url = f"{V1}/research/issuers/{cik}/filings/index"
+                indexed = self.client.post(url, json=index_body)
                 _check(indexed, f"filing index {cik}")
                 self.report.add(f"research:filings:{cik}", "indexed")
         for series, (start, end, rt_start, rt_end) in RESEARCH_SERIES.items():
