@@ -233,6 +233,111 @@
         "title": "AccountType",
         "type": "string"
       },
+      "AnnualValueRead": {
+        "properties": {
+          "definition_changed": {
+            "title": "Definition Changed",
+            "type": "boolean"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactVersionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newer_filing_under_other_tag": {
+            "title": "Newer Filing Under Other Tag",
+            "type": "boolean"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactVersionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "restated": {
+            "title": "Restated",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ValueStatus"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/FactVersionRead"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "period_start",
+          "period_end",
+          "status",
+          "tag",
+          "value",
+          "original",
+          "latest",
+          "restated",
+          "definition_changed",
+          "newer_filing_under_other_tag",
+          "versions",
+          "reason"
+        ],
+        "title": "AnnualValueRead",
+        "type": "object"
+      },
       "AuthStatusResponse": {
         "properties": {
           "authenticated": {
@@ -672,6 +777,64 @@
           "message"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FactVersionRead": {
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "fact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fact Id"
+          },
+          "filed": {
+            "format": "date",
+            "title": "Filed",
+            "type": "string"
+          },
+          "filing_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filing Url"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "tag",
+          "accession",
+          "form",
+          "filed",
+          "fact_id",
+          "filing_url"
+        ],
+        "title": "FactVersionRead",
         "type": "object"
       },
       "FxAsOfRead": {
@@ -1246,6 +1409,77 @@
         "title": "ImportRowError",
         "type": "object"
       },
+      "IssuerFactsResponse": {
+        "properties": {
+          "annual_forms": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Annual Forms",
+            "type": "array"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "companyfacts_url": {
+            "title": "Companyfacts Url",
+            "type": "string"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricRead"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "cik",
+          "name",
+          "as_of",
+          "annual_forms",
+          "fetched_at",
+          "companyfacts_url",
+          "source",
+          "metrics"
+        ],
+        "title": "IssuerFactsResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "password": {
@@ -1658,6 +1892,71 @@
         ],
         "title": "MarketDataKind",
         "type": "string"
+      },
+      "MetricRead": {
+        "properties": {
+          "accepted_tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accepted Tags",
+            "type": "array"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ValueStatus"
+          },
+          "taxonomy": {
+            "title": "Taxonomy",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/AnnualValueRead"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "label",
+          "description",
+          "taxonomy",
+          "unit",
+          "accepted_tags",
+          "status",
+          "reason",
+          "values"
+        ],
+        "title": "MetricRead",
+        "type": "object"
       },
       "NumberFormat": {
         "additionalProperties": false,
@@ -2077,6 +2376,70 @@
         "title": "SetupRequest",
         "type": "object"
       },
+      "SourceProvenance": {
+        "properties": {
+          "content_sha256": {
+            "title": "Content Sha256",
+            "type": "string"
+          },
+          "etag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Etag"
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "last_modified": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified"
+          },
+          "origin": {
+            "enum": [
+              "network",
+              "not_modified",
+              "cache"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "validated_at": {
+            "format": "date-time",
+            "title": "Validated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "content_sha256",
+          "fetched_at",
+          "validated_at",
+          "etag",
+          "last_modified",
+          "origin"
+        ],
+        "title": "SourceProvenance",
+        "type": "object"
+      },
       "StatementLabels": {
         "additionalProperties": false,
         "description": "Labels of key/value lines in the rows *above* the header (the statement preamble).\n\nA preamble row matches when its first non-empty cell equals the label (trimmed,\ncase-insensitive); the value is the next non-empty cell in that row.",
@@ -2135,6 +2498,213 @@
           }
         },
         "title": "StatementLabels",
+        "type": "object"
+      },
+      "SyncResponse": {
+        "properties": {
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "companyfacts_available": {
+            "title": "Companyfacts Available",
+            "type": "boolean"
+          },
+          "facts_duplicate": {
+            "title": "Facts Duplicate",
+            "type": "integer"
+          },
+          "facts_inserted": {
+            "title": "Facts Inserted",
+            "type": "integer"
+          },
+          "facts_other_forms": {
+            "title": "Facts Other Forms",
+            "type": "integer"
+          },
+          "facts_seen": {
+            "title": "Facts Seen",
+            "type": "integer"
+          },
+          "facts_skipped": {
+            "title": "Facts Skipped",
+            "type": "integer"
+          },
+          "filings_inserted": {
+            "title": "Filings Inserted",
+            "type": "integer"
+          },
+          "filings_seen": {
+            "title": "Filings Seen",
+            "type": "integer"
+          },
+          "mode": {
+            "const": "synchronous",
+            "default": "synchronous",
+            "title": "Mode",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "older_filing_pages_skipped": {
+            "title": "Older Filing Pages Skipped",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceProvenance"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cik",
+          "name",
+          "filings_seen",
+          "filings_inserted",
+          "facts_seen",
+          "facts_inserted",
+          "facts_skipped",
+          "facts_other_forms",
+          "facts_duplicate",
+          "companyfacts_available",
+          "older_filing_pages_skipped",
+          "sources"
+        ],
+        "title": "SyncResponse",
+        "type": "object"
+      },
+      "ValueStatus": {
+        "enum": [
+          "available",
+          "unavailable",
+          "conflict"
+        ],
+        "title": "ValueStatus",
+        "type": "string"
+      },
+      "WatchlistAdd": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "cik": "320193"
+          },
+          {
+            "ticker": "SYNW"
+          }
+        ],
+        "properties": {
+          "cik": {
+            "anyOf": [
+              {
+                "maxLength": 13,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cik"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "title": "WatchlistAdd",
+        "type": "object"
+      },
+      "WatchlistItem": {
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticker"
+          }
+        },
+        "required": [
+          "cik",
+          "ticker",
+          "label",
+          "added_at",
+          "name",
+          "last_synced_at"
+        ],
+        "title": "WatchlistItem",
         "type": "object"
       },
       "WorkspaceResponse": {
@@ -3227,6 +3797,253 @@
         ]
       }
     },
+    "/api/v1/research/issuers/{cik}/facts": {
+      "get": {
+        "description": "Annual comparable US-GAAP metrics with original and restated values and provenance.",
+        "operationId": "getResearchIssuerFacts",
+        "parameters": [
+          {
+            "description": "CIK (zero-padding optional)",
+            "in": "path",
+            "name": "cik",
+            "required": true,
+            "schema": {
+              "description": "CIK (zero-padding optional)",
+              "maxLength": 13,
+              "minLength": 1,
+              "title": "Cik",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One metric; all when omitted",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "revenue",
+                    "net_income",
+                    "operating_cash_flow",
+                    "capex"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One metric; all when omitted",
+              "title": "Metric"
+            }
+          },
+          {
+            "description": "Only facts filed on or before this date",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only facts filed on or before this date",
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuerFactsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not found / not synced"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Issuer Facts",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/issuers/{cik}/sync": {
+      "post": {
+        "description": "Fetch SEC submissions + companyfacts for a watchlisted issuer and store them.\n\nRuns synchronously for now. TODO(WI-05): enqueue a job and return its id instead.",
+        "operationId": "syncResearchIssuer",
+        "parameters": [
+          {
+            "description": "CIK (zero-padding optional)",
+            "in": "path",
+            "name": "cik",
+            "required": true,
+            "schema": {
+              "description": "CIK (zero-padding optional)",
+              "maxLength": 13,
+              "minLength": 1,
+              "title": "Cik",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not found / not synced"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Watchlist constraint"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or User-Agent not configured"
+          }
+        },
+        "summary": "Post Issuer Sync",
+        "tags": [
+          "research"
+        ]
+      }
+    },
     "/api/v1/research/macro/{series_id}": {
       "get": {
         "description": "Stored observations: latest values, or the point-in-time view when ``as_of`` is given.",
@@ -3507,6 +4324,181 @@
           }
         },
         "summary": "Sync Macro Series",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/watchlist": {
+      "get": {
+        "operationId": "listResearchWatchlist",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WatchlistItem"
+                  },
+                  "title": "Response Listresearchwatchlist",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Watchlist",
+        "tags": [
+          "research"
+        ]
+      },
+      "post": {
+        "description": "Add an issuer by CIK, or by ticker (resolved through SEC ``company_tickers.json``).",
+        "operationId": "addResearchWatchlistIssuer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchlistAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchlistItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not found / not synced"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Watchlist constraint"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or User-Agent not configured"
+          }
+        },
+        "summary": "Post Watchlist",
         "tags": [
           "research"
         ]

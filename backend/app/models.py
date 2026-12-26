@@ -41,6 +41,8 @@ from app.research.models import (
     MacroObservation,
     MacroSeries,
     ResearchRun,
+    SourceCache,
+    Watchlist,
 )
 
 metadata = Base.metadata
@@ -78,12 +80,14 @@ __all__ = [
     "Posting",
     "ResearchRun",
     "SecurityPrice",
+    "SourceCache",
     "SourceEvent",
     "SourceFile",
     "StagedRow",
     "TransferMatch",
     "ValuationItem",
     "ValuationRun",
+    "Watchlist",
     "Workspace",
     "metadata",
 ]

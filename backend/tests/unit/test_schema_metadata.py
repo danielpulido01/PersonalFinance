@@ -60,6 +60,9 @@ def test_all_section_3_tables_present() -> None:
             "macro_observation",
             "research_run",
             "citation",
+            # WI-19 (migration 0003): SEC watchlist and source response cache.
+            "watchlist",
+            "source_cache",
         },
         OPS: {"job"},
     }

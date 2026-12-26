@@ -20,6 +20,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     PrimaryKeyConstraint,
     SmallInteger,
@@ -133,6 +134,47 @@ class Fact(UUIDPrimaryKeyMixin, Base):
         ForeignKey(f"{RESEARCH}.filing_revision.id", ondelete="RESTRICT")
     )
     fact_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+
+
+class Watchlist(Base):
+    """Issuers the owner follows (public CIKs only). SEC sync is limited to these (no crawling)."""
+
+    __tablename__ = "watchlist"
+    __table_args__ = (
+        CheckConstraint("cik ~ '^[0-9]{10}$'", name="cik_format"),
+        {"schema": RESEARCH},
+    )
+
+    cik: Mapped[str] = mapped_column(CHAR(10), primary_key=True)
+    ticker: Mapped[str | None] = mapped_column(String(16))
+    label: Mapped[str | None] = mapped_column(Text)
+    added_at: Mapped[datetime] = mapped_column(
+        TIMESTAMPTZ, nullable=False, server_default=text("now()")
+    )
+
+
+class SourceCache(Base):
+    """HTTP response cache for public SEC sources, with provenance (hash, validators, times).
+
+    ``fetched_at`` is when the body was last downloaded (HTTP 200); ``validated_at`` is when the
+    source last confirmed it (200 or 304). Public data only.
+    """
+
+    __tablename__ = "source_cache"
+    __table_args__ = (
+        CheckConstraint("content_sha256 ~ '^[0-9a-f]{64}$'", name="content_sha256_hex"),
+        CheckConstraint("validated_at >= fetched_at", name="validated_after_fetched"),
+        {"schema": RESEARCH},
+    )
+
+    url: Mapped[str] = mapped_column(Text, primary_key=True)
+    etag: Mapped[str | None] = mapped_column(Text)
+    last_modified: Mapped[str | None] = mapped_column(Text)
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_type: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
+    validated_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, nullable=False)
 
 
 class Chunk(UUIDPrimaryKeyMixin, Base):
