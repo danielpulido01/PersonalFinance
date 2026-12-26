@@ -9,7 +9,7 @@ from app.auth.models import AuthSession, OwnerAccount
 from app.core.base import Base
 from app.core.models import AuditEvent, Currency, Workspace
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
-from app.intelligence.models import CategoryFeedback
+from app.intelligence.models import CategoryFeedback, CategoryRule
 from app.jobs.models import Job
 from app.ledger.models import (
     Account,
@@ -56,6 +56,7 @@ __all__ = [
     "BrokerEvent",
     "Category",
     "CategoryFeedback",
+    "CategoryRule",
     "Chunk",
     "Citation",
     "CostLot",

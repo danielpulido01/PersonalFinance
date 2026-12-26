@@ -48,6 +48,8 @@ def test_all_section_3_tables_present() -> None:
             # WI-03 auth tables (migration 0002).
             "owner_account",
             "auth_session",
+            # WI-09 (migration 0006): owner-editable category rules.
+            "category_rule",
         },
         MARKET: {"currency", "fx_rate", "security_price"},
         RESEARCH: {
