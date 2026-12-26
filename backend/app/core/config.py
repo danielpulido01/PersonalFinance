@@ -124,7 +124,24 @@ class Settings(BaseSettings):
     # User-provided FRED API key. Absent/empty disables the macro sync feature cleanly.
     fred_api_key: SecretStr | None = None
 
-    @field_validator("fred_api_key", mode="before")
+    # --- Research assistant (app.research.assistant; WI-22) ---
+    # The optional model is used only when BOTH an API key is set AND ``research_llm_enabled``
+    # is explicitly true. It receives public evidence only (no tools, no credentials, no
+    # private data). Without it, answers are deterministic templates or abstentions.
+    research_llm_enabled: bool = False
+    anthropic_api_key: SecretStr | None = None
+    research_llm_model: str = Field(default="claude-sonnet-5-5", min_length=1, max_length=128)
+    research_llm_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # SDK retries per request (the retry budget); 0 disables retries.
+    research_llm_max_retries: int = Field(default=1, ge=0, le=3)
+    research_llm_effort: Literal["low", "medium", "high"] = "medium"
+    # Per-request caps: estimated input tokens of the evidence packet and max output tokens.
+    research_llm_max_input_tokens: int = Field(default=24_000, ge=1_000, le=200_000)
+    research_llm_max_output_tokens: int = Field(default=4_000, ge=256, le=32_000)
+    # Cost cap: total model tokens (input + output) allowed per UTC day across research runs.
+    research_llm_daily_token_budget: int = Field(default=200_000, ge=0, le=10_000_000)
+
+    @field_validator("fred_api_key", "anthropic_api_key", mode="before")
     @classmethod
     def _empty_key_is_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():

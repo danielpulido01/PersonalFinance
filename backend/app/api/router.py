@@ -26,6 +26,7 @@ from app.api import (
     market_data,
     reconciliation,
     research,
+    research_assistant,
     research_filings,
     research_macro,
     settings,
@@ -83,4 +84,5 @@ api_v1.include_router(ibkr_sync.upload_router)
 api_v1.include_router(categories.categories_router)
 api_v1.include_router(categories.rules_router)
 api_v1.include_router(transaction_review.router)
+api_v1.include_router(research_assistant.router)
 # Feature routers (one line each).
