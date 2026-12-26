@@ -130,9 +130,12 @@ def _source_file(s: Session, ws: uuid.UUID) -> uuid.UUID:
 
 @pytest.fixture
 def book(session_factory: sessionmaker[Session], new_workspace: Workspace) -> Book:
+    return make_book(session_factory, new_workspace.id, D)
+
+
+def make_book(factory: sessionmaker[Session], ws: uuid.UUID, trade_day: date) -> Book:
     """Checking 1000 USD, broker cash 600 USD, 10 units bought for 400 USD (ledger cost)."""
-    ws = new_workspace.id
-    with transaction(session_factory) as s:
+    with transaction(factory) as s:
         checking = _account(
             s, ws, "Synthetic checking", AccountType.ASSET, AccountSubtype.CHECKING, "USD"
         )
@@ -153,13 +156,13 @@ def book(session_factory: sessionmaker[Session], new_workspace: Workspace) -> Bo
             ws,
             s.get_one(Account, checking),
             balance=Decimal("2000"),
-            effective_date=date(2097, 3, 1),
+            effective_date=trade_day.replace(day=1),
         )
         post_entry(
             s,
             ws,
             DraftEntry(
-                effective_date=D,
+                effective_date=trade_day,
                 type=EntryType.TRANSFER,
                 postings=(
                     DraftPosting(cash, Decimal("1000"), "USD"),
@@ -171,7 +174,7 @@ def book(session_factory: sessionmaker[Session], new_workspace: Workspace) -> Bo
             s,
             ws,
             DraftEntry(
-                effective_date=D,
+                effective_date=trade_day,
                 type=EntryType.TRADE,
                 postings=(
                     DraftPosting(
@@ -392,7 +395,7 @@ def test_snapshot_discrepancy_and_snapshot_price(
     assert "snapshot_value_discrepancy" in sec["quality"]
 
 
-def test_stale_price_and_missing_fx_coverage(
+def test_stale_price_and_fx_coverage(
     api: TestClient, book: Book, session_factory: sessionmaker[Session], fx_source: str
 ) -> None:
     _import_prices(api, HEADER + f"2097-03-02,ISIN:{book.isin},USD,50,,SYNTHETIC-EOD\n")
@@ -405,11 +408,6 @@ def test_stale_price_and_missing_fx_coverage(
 
     crc = _holdings(api, "CRC", date(2097, 1, 15))  # before any position: nothing to value
     assert crc["items"] == [] and crc["status"] == "complete"
-
-    crc = _holdings(api, "CRC")
-    assert crc["status"] == "partial" and crc["total"] is None
-    assert all(i["market_value"] is None for i in crc["items"])
-    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "2097-03-31"} in crc["missing_inputs"]
 
     rate_id = _fx(session_factory, fx_source, date(2097, 3, 30), "500")
     crc = _holdings(api, "CRC")
@@ -506,3 +504,22 @@ def test_net_worth_is_partial_without_prices(
     assert not nw.complete and nw.total is None
     assert nw.known_total == Decimal("1600")  # checking + broker cash; holdings unknown, not 0
     assert nw.coverage()["status"] == "partial"
+
+
+def test_missing_fx_gives_partial_holdings(
+    api: TestClient, new_workspace: Workspace, session_factory: sessionmaker[Session]
+) -> None:
+    # FX rates are global and carried forward, so this book lives in 1991, before any USD/CRC
+    # observation any test stores: the USD -> CRC conversion is genuinely missing.
+    old = make_book(session_factory, new_workspace.id, date(1991, 3, 2))
+    _import_prices(api, HEADER + f"1991-03-29,ISIN:{old.isin},USD,50,,SYNTHETIC-EOD\n")
+    crc = _holdings(api, "CRC", date(1991, 3, 31))
+    assert crc["status"] == "partial" and crc["total"] is None
+    assert crc["known_total"] == "0"
+    assert all(i["market_value"] is None for i in crc["items"])
+    assert all(i["quality_reason"] == "fx_missing" for i in crc["items"])
+    sec = next(i for i in crc["items"] if i["kind"] == "security")
+    assert sec["native_value"] == "500.00000000"  # known in USD, never 0 in CRC
+    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "1991-03-31"} in crc["missing_inputs"]
+    usd = _holdings(api, "USD", date(1991, 3, 31))
+    assert usd["status"] == "complete" and usd["total"] == "1100.00000000"
