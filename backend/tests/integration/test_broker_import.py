@@ -174,7 +174,7 @@ def test_golden_scenario_posts_marks_unknown_basis_and_reconciles(
         realized = _account(s, ws, AccountSubtype.REALIZED_GAIN_LOSS, None)
         suspense = _account(s, ws, AccountSubtype.SUSPENSE, "USD")
         # Ledger cash: 5000 - 10 - (1002.5 + 1) + 4 + (440 - 1); the SYNC sale is not posted.
-        assert _balance(s, ws, cash.id) == Decimal("3429.5")
+        assert _balance(s, ws, cash.id) == Decimal("4429.5")
         assert _balance(s, ws, suspense.id) == Decimal("-5000")  # contribution, once
         assert _balance(s, ws, fees.id) == Decimal("12")  # monthly fee + 2 commissions
         assert _balance(s, ws, income.id) == Decimal("-4")
@@ -249,11 +249,11 @@ def test_success_report_reconciles_and_counts_each_movement_once(
     profile: uuid.UUID,
 ) -> None:
     batch = _import(api, session_factory, settings_db, fx.success(), profile)
-    # The adapter dropped the dividend SUMMARY repeat (issue) -> review is required.
-    assert batch["status"] == "review_required"
+    # The adapter ignores the ORDER/SUMMARY aggregates (not events), so nothing needs review.
+    assert batch["status"] == "validated"
     code, approval = _approve(api, batch)
     assert code == 201, approval
-    assert approval["accepted"] == 10  # 3 trades + 7 distinct cash transactions - 1 repeat
+    assert approval["accepted"] == 9  # 3 executions + 6 cash transactions (aggregates ignored)
 
     with transaction(session_factory) as s:
         cash = _account(s, ws, AccountSubtype.BROKER_CASH, "USD")
@@ -353,7 +353,7 @@ def test_deposit_reported_twice_needs_a_decision_and_is_not_double_counted(
     assert [d["row_number"] for d in batch["duplicate_candidates"]] == [candidate["row_number"]]
 
     code, err = _approve(api, batch)
-    assert code == 422 and err["error"]["code"] == "decision_required"
+    assert code == 422 and err["code"] == "decision_required"
 
     code, approval = _approve(
         api, batch, decisions=[{"row_number": candidate["row_number"], "action": "skip"}]
@@ -415,7 +415,7 @@ def test_unsupported_corporate_action_blocks_the_instrument(
     assert action["status"] == "needs_review"
     assert action["review_reason"] == "unsupported_corporate_action"
     # Trades dated before the action are still posted.
-    assert approval["accepted"] == 10
+    assert approval["accepted"] == 9
 
     with transaction(session_factory) as s:
         syna = _instrument(s, "900001")
@@ -476,4 +476,4 @@ def test_account_id_is_rejected_for_broker_reports(
         data={"profile_id": str(profile), "account_id": str(uuid.uuid4())},
     )
     assert resp.status_code == 422
-    assert resp.json()["error"]["code"] == "account_not_applicable"
+    assert resp.json()["code"] == "account_not_applicable"
