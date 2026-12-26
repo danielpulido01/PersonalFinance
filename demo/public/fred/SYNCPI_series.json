@@ -1,0 +1,23 @@
+{
+ "realtime_start": "2026-12-20",
+ "realtime_end": "2026-12-20",
+ "seriess": [
+  {
+   "id": "SYNCPI",
+   "realtime_start": "2026-12-20",
+   "realtime_end": "2026-12-20",
+   "title": "Synthetic consumer price index (SYNTHETIC)",
+   "observation_start": "2000-01-01",
+   "observation_end": "2026-11-01",
+   "frequency": "Monthly",
+   "frequency_short": "M",
+   "units": "Index 2000=100",
+   "units_short": "Synth",
+   "seasonal_adjustment": "Not Seasonally Adjusted",
+   "seasonal_adjustment_short": "NSA",
+   "last_updated": "2026-12-10 07:44:02-06",
+   "popularity": 1,
+   "notes": "Synthetic notes for tests."
+  }
+ ]
+}

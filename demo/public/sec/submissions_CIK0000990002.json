@@ -1,0 +1,125 @@
+{
+ "cik": "990002",
+ "entityType": "operating",
+ "sic": "9999",
+ "sicDescription": "SYNTHETIC TEST INDUSTRY",
+ "ownerOrg": "99 Synthetic",
+ "insiderTransactionForOwnerExists": 0,
+ "insiderTransactionForIssuerExists": 0,
+ "name": "Synthetic Retail Holdings",
+ "tickers": [
+  "SYNR"
+ ],
+ "exchanges": [
+  "Nasdaq"
+ ],
+ "ein": "000000000",
+ "lei": null,
+ "description": "",
+ "website": "",
+ "investorWebsite": "",
+ "category": "Large accelerated filer",
+ "fiscalYearEnd": "0202",
+ "stateOfIncorporation": "DE",
+ "stateOfIncorporationDescription": "DE",
+ "addresses": {
+  "mailing": {
+   "street1": "1 SYNTHETIC WAY",
+   "street2": null,
+   "city": "NOWHERE",
+   "stateOrCountry": "DE",
+   "zipCode": "00000",
+   "stateOrCountryDescription": "DE"
+  }
+ },
+ "phone": "000-000-0000",
+ "flags": "",
+ "formerNames": [],
+ "filings": {
+  "recent": {
+   "accessionNumber": [
+    "0000990002-19-000030",
+    "0000990002-19-000005",
+    "0000990002-18-000005"
+   ],
+   "filingDate": [
+    "2019-12-05",
+    "2019-03-20",
+    "2018-03-21"
+   ],
+   "reportDate": [
+    "2019-11-02",
+    "2019-02-02",
+    "2018-02-03"
+   ],
+   "acceptanceDateTime": [
+    "2019-12-05T16:00:00.000Z",
+    "2019-03-20T16:00:00.000Z",
+    "2018-03-21T16:00:00.000Z"
+   ],
+   "act": [
+    "34",
+    "34",
+    "34"
+   ],
+   "form": [
+    "10-Q",
+    "10-K",
+    "10-K"
+   ],
+   "fileNumber": [
+    "001-99999",
+    "001-99999",
+    "001-99999"
+   ],
+   "filmNumber": [
+    "99999999",
+    "99999999",
+    "99999999"
+   ],
+   "items": [
+    "",
+    "",
+    ""
+   ],
+   "core_type": [
+    "10-Q",
+    "10-K",
+    "10-K"
+   ],
+   "size": [
+    1234567,
+    1234567,
+    1234567
+   ],
+   "isXBRL": [
+    1,
+    1,
+    1
+   ],
+   "isInlineXBRL": [
+    1,
+    1,
+    1
+   ],
+   "primaryDocument": [
+    "syn-r10q.htm",
+    "syn-r10k2019.htm",
+    "syn-r10k2018.htm"
+   ],
+   "primaryDocDescription": [
+    "10-Q",
+    "10-K",
+    "10-K"
+   ]
+  },
+  "files": [
+   {
+    "name": "CIK0000990002-submissions-001.json",
+    "filingCount": 12,
+    "filingFrom": "2001-01-01",
+    "filingTo": "2015-12-31"
+   }
+  ]
+ }
+}

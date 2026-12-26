@@ -159,6 +159,10 @@ class Settings(BaseSettings):
     sec_requests_per_second: float = Field(default=2.0, gt=0, le=10)
     # Serve a cached SEC response without revalidating it for this long (0 = always revalidate).
     sec_cache_ttl_seconds: int = Field(default=3600, ge=0, le=7 * 24 * 3600)
+    # Offline replay (synthetic demo, E2E and the research benchmark only): when set, SEC and
+    # FRED requests are answered from recorded public-shaped files in this directory (see
+    # app.research.replay) and the network is never used. Leave unset for live data.
+    public_replay_dir: Path | None = None
 
     # --- IBKR Flex Web Service (app.ingestion.ibkr_flex_client; read-only, opt-in) ---
     # The Flex token is a URL parameter: keep it in a file outside the repo, database and

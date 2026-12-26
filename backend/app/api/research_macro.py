@@ -13,6 +13,7 @@ import datetime as dt
 from collections.abc import Iterator
 from typing import Annotated, Any, Literal, Self
 
+import httpx
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -30,6 +31,7 @@ from app.research.fred.service import (
     values_by_date,
 )
 from app.research.models import MacroSeries
+from app.research.replay import replay_transport
 
 router = APIRouter(prefix="/research/macro", tags=["research"])
 
@@ -58,8 +60,14 @@ def get_fred_client(settings: AppSettings) -> Iterator[FredClient]:
             "FRED integration is disabled: no API key is configured.",
             status_code=503,
         )
-    with FredClient(settings.fred_api_key) as client:
-        yield client
+    transport = replay_transport(settings.public_replay_dir)
+    http = httpx.Client(transport=transport, timeout=15.0) if transport is not None else None
+    try:
+        with FredClient(settings.fred_api_key, http=http) as client:
+            yield client
+    finally:
+        if http is not None:
+            http.close()
 
 
 FredClientDep = Annotated[FredClient, Depends(get_fred_client)]

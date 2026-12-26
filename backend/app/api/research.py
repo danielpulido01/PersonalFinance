@@ -47,6 +47,7 @@ from app.research.edgar.service import (
     resolve_ticker,
     sync_issuer,
 )
+from app.research.replay import replay_transport
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -81,6 +82,7 @@ def build_edgar_client(settings: Settings, factory: sessionmaker[Session]) -> Ed
             cache=SqlResponseCache(factory),
             limiter=shared_sec_limiter(settings.sec_requests_per_second),
             cache_ttl=timedelta(seconds=settings.sec_cache_ttl_seconds),
+            transport=replay_transport(settings.public_replay_dir),
         )
     except EdgarConfigError:
         raise AppError(
