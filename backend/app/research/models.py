@@ -91,6 +91,7 @@ class FilingRevision(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "filing_revision"
     __table_args__ = (
         UniqueConstraint("accession", "content_hash"),
+        CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="content_hash_hex"),
         {"schema": RESEARCH},
     )
 
@@ -102,6 +103,10 @@ class FilingRevision(UUIDPrimaryKeyMixin, Base):
         TIMESTAMPTZ, nullable=False, server_default=text("now()")
     )
     public_blob_ref: Mapped[str | None] = mapped_column(Text)
+    #: Where the document was retrieved from (``fetched_at`` is the retrieval time).
+    source_url: Mapped[str | None] = mapped_column(Text)
+    content_type: Mapped[str | None] = mapped_column(Text)
+    byte_size: Mapped[int | None] = mapped_column(Integer)
 
 
 class Fact(UUIDPrimaryKeyMixin, Base):
@@ -182,7 +187,7 @@ class Chunk(UUIDPrimaryKeyMixin, Base):
 
     __tablename__ = "chunk"
     __table_args__ = (
-        UniqueConstraint("filing_revision_id", "ordinal"),
+        UniqueConstraint("filing_revision_id", "index_version", "ordinal"),
         CheckConstraint("ordinal >= 0", name="ordinal_nonnegative"),
         CheckConstraint("start_offset >= 0 AND end_offset >= start_offset", name="offsets_order"),
         Index("ix_chunk_search_vector", "search_vector", postgresql_using="gin"),
@@ -192,7 +197,12 @@ class Chunk(UUIDPrimaryKeyMixin, Base):
     filing_revision_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey(f"{RESEARCH}.filing_revision.id", ondelete="RESTRICT"), nullable=False
     )
+    #: Extractor + chunker version (size/overlap) that produced this chunk.
+    index_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    #: Canonical section key (e.g. ``Item 1A``, ``Part II Item 1A``); ``None`` = front matter.
     section: Mapped[str | None] = mapped_column(Text)
+    #: Heading text as found in the document.
+    section_title: Mapped[str | None] = mapped_column(Text)
     ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     text_hash: Mapped[str] = mapped_column(String(64), nullable=False)

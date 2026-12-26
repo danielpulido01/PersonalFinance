@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     blob_key_file: Path | None = None
     blob_key: SecretStr | None = None
 
+    # --- Public research document store (app.research.filings.public_store) ---
+    # Plain (unencrypted) content-addressed copies of public SEC documents. Kept apart from the
+    # private ``blob_dir``: neither directory may contain the other.
+    public_blob_dir: Path = Path("data/public")
+
     # --- Public research: FRED (app.research.fred) ---
     # User-provided FRED API key. Absent/empty disables the macro sync feature cleanly.
     fred_api_key: SecretStr | None = None

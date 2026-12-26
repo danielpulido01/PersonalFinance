@@ -14,3 +14,21 @@ body { margin: 0; }
 .nav-list a { color: #0969da; text-decoration: none; }
 .nav-list a.active { font-weight: 600; text-decoration: underline; }
 .app-main { padding: 1.5rem; }
+/* Research (WI-21) */
+.scope-banner { padding: 0.5rem 0.75rem; border-left: 4px solid #257de0; background: #f0f6fd; }
+.research-panel { margin: 1.5rem 0; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+.data-table { border-collapse: collapse; margin: 0.75rem 0; }
+.data-table caption { text-align: left; font-weight: 600; }
+.data-table th, .data-table td { border-bottom: 1px solid #d0d7de; padding: 0.25rem 0.75rem; text-align: left; vertical-align: top; }
+.muted { color: #666666; }
+.badge { display: inline-block; padding: 0 0.4rem; border: 1px solid #666666; border-radius: 4px; font-size: 0.8rem; }
+.badge-missing { border-style: dashed; }
+.badge-restated { font-weight: 600; }
+.macro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.macro-figure { margin: 0; }
+.excerpt { margin: 0.25rem 0; padding-left: 0.75rem; border-left: 3px solid #d0d7de; white-space: pre-wrap; }
+.excerpt mark { background: #fff1c2; }
+.search-results { padding-left: 1.25rem; }
+.search-hit { margin-bottom: 1rem; }
+.chunk-text { white-space: pre-wrap; }

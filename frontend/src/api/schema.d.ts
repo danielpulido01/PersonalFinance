@@ -314,6 +314,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/chunks/{chunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chunk
+         * @description One indexed chunk: full text, offsets, section and source filing provenance.
+         */
+        get: operations["getResearchChunk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/issuers/{cik}/facts": {
         parameters: {
             query?: never;
@@ -328,6 +348,46 @@ export interface paths {
         get: operations["getResearchIssuerFacts"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/issuers/{cik}/filings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Issuer Filings
+         * @description Synced 10-K/10-Q filings of an issuer (newest first) and whether each is indexed.
+         */
+        get: operations["listResearchIssuerFilings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/issuers/{cik}/filings/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Index Filings
+         * @description Fetch selected primary documents from SEC, store a revision, extract and chunk them.
+         */
+        post: operations["indexResearchIssuerFilings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -390,6 +450,26 @@ export interface paths {
          * @description Fetch metadata + observations from FRED and store new values/revisions.
          */
         post: operations["syncMacroSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Search
+         * @description Full-text search of indexed filing chunks with excerpts, offsets and provenance.
+         */
+        get: operations["searchResearchFilings"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -679,6 +759,50 @@ export interface components {
             /** Source Uri */
             source_uri?: string | null;
         };
+        /** ChunkResponse */
+        ChunkResponse: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /**
+             * Content Notice
+             * @default Public SEC filing text, shown as untrusted quoted source material; it is never executed or followed as instructions.
+             */
+            content_notice: string;
+            /** End Offset */
+            end_offset: number;
+            filing: components["schemas"]["FilingRef"];
+            /** Index Version */
+            index_version: string;
+            /** Next Chunk Id */
+            next_chunk_id: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /** Previous Chunk Id */
+            previous_chunk_id: string | null;
+            revision: components["schemas"]["RevisionRef"];
+            /**
+             * Scope
+             * @default public_research
+             * @constant
+             */
+            scope: "public_research";
+            /** Section */
+            section: string | null;
+            /** Section Title */
+            section_title: string | null;
+            /** Start Offset */
+            start_offset: number;
+            /**
+             * Text
+             * @description Plain text (never HTML); render escaped
+             */
+            text: string;
+            /** Text Hash */
+            text_hash: string;
+        };
         /**
          * ColumnMap
          * @description Header names (exact match after trimming) of the columns the adapter reads.
@@ -823,6 +947,26 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** ExcerptRead */
+        ExcerptRead: {
+            /** End Offset */
+            end_offset: number;
+            /**
+             * Highlights
+             * @description [start, end) ranges within `text`
+             */
+            highlights: components["schemas"]["Highlight"][];
+            /**
+             * Start Offset
+             * @description Offset into the extracted document text
+             */
+            start_offset: number;
+            /**
+             * Text
+             * @description Plain text (never HTML); render escaped
+             */
+            text: string;
+        };
         /** FactVersionRead */
         FactVersionRead: {
             /** Accession */
@@ -842,6 +986,67 @@ export interface components {
             tag: string;
             /** Value */
             value: string;
+        };
+        /** FilingListResponse */
+        FilingListResponse: {
+            /** Cik */
+            cik: string;
+            /** Filings */
+            filings: components["schemas"]["FilingRead"][];
+            /** Index Version */
+            index_version: string;
+        };
+        /** FilingRead */
+        FilingRead: {
+            /** Accession */
+            accession: string;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Cik */
+            cik: string;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Filed Date
+             * Format: date
+             */
+            filed_date: string;
+            /** Form */
+            form: string;
+            /** Indexable */
+            indexable: boolean;
+            /** Indexed */
+            indexed: boolean;
+            /** Indexed At */
+            indexed_at: string | null;
+            /** Primary Document */
+            primary_document: string | null;
+            /** Report Period End */
+            report_period_end: string | null;
+            /** Revision Id */
+            revision_id: string | null;
+            /** Source Url */
+            source_url: string;
+        };
+        /** FilingRef */
+        FilingRef: {
+            /** Accession */
+            accession: string;
+            /** Cik */
+            cik: string;
+            /**
+             * Filed Date
+             * Format: date
+             */
+            filed_date: string;
+            /** Form */
+            form: string;
+            /** Issuer Name */
+            issuer_name: string;
+            /** Report Period End */
+            report_period_end: string | null;
+            /** Source Url */
+            source_url: string;
         };
         /**
          * FxAsOfRead
@@ -959,6 +1164,13 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /** Highlight */
+        Highlight: {
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
         };
         /** ImportCounters */
         ImportCounters: {
@@ -1209,6 +1421,77 @@ export interface components {
          * @enum {string}
          */
         ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";
+        /**
+         * IndexRequest
+         * @description Index the given accessions, or the newest ``limit`` filings of ``forms``.
+         * @example {
+         *       "forms": [
+         *         "10-K"
+         *       ],
+         *       "limit": 1
+         *     }
+         */
+        IndexRequest: {
+            /** Accessions */
+            accessions?: string[] | null;
+            /** Forms */
+            forms?: ("10-K" | "10-K/A" | "10-Q" | "10-Q/A")[] | null;
+            /**
+             * Limit
+             * @default 2
+             */
+            limit: number;
+        };
+        /** IndexResponse */
+        IndexResponse: {
+            /** Cik */
+            cik: string;
+            /** Index Version */
+            index_version: string;
+            /**
+             * Mode
+             * @default synchronous
+             * @constant
+             */
+            mode: "synchronous";
+            /** Results */
+            results: components["schemas"]["IndexResultRead"][];
+        };
+        /** IndexResultRead */
+        IndexResultRead: {
+            /** Accession */
+            accession: string;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Content Hash */
+            content_hash: string | null;
+            /**
+             * Filed Date
+             * Format: date
+             */
+            filed_date: string;
+            /** Form */
+            form: string;
+            /** Origin */
+            origin: string | null;
+            /** Public Blob Ref */
+            public_blob_ref: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Retrieved At */
+            retrieved_at: string | null;
+            /** Revision Id */
+            revision_id: string | null;
+            /** Sections */
+            sections: string[];
+            /** Source Url */
+            source_url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "indexed" | "unchanged" | "skipped";
+        };
         /** IssuerFactsResponse */
         IssuerFactsResponse: {
             /** Annual Forms */
@@ -1606,12 +1889,80 @@ export interface components {
              */
             type: string;
         };
+        /** RevisionRef */
+        RevisionRef: {
+            /** Content Hash */
+            content_hash: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+        };
         /** RowError */
         RowError: {
             /** Code */
             code: string;
             /** Column */
             column: string | null;
+        };
+        /** SearchHitRead */
+        SearchHitRead: {
+            /**
+             * Chunk Id
+             * Format: uuid
+             */
+            chunk_id: string;
+            /** End Offset */
+            end_offset: number;
+            excerpt: components["schemas"]["ExcerptRead"];
+            filing: components["schemas"]["FilingRef"];
+            /** Ordinal */
+            ordinal: number;
+            revision: components["schemas"]["RevisionRef"];
+            /** Score */
+            score: number;
+            /** Section */
+            section: string | null;
+            /** Section Title */
+            section_title: string | null;
+            /** Start Offset */
+            start_offset: number;
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /** As Of */
+            as_of: string | null;
+            /**
+             * Content Notice
+             * @default Public SEC filing text, shown as untrusted quoted source material; it is never executed or followed as instructions.
+             */
+            content_notice: string;
+            /** Index Version */
+            index_version: string;
+            /** Items */
+            items: components["schemas"]["SearchHitRead"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Query */
+            query: string;
+            /**
+             * Retrieval
+             * @default postgres_fts
+             * @constant
+             */
+            retrieval: "postgres_fts";
+            /**
+             * Scope
+             * @default public_research
+             * @constant
+             */
+            scope: "public_research";
         };
         /** SessionResponse */
         SessionResponse: {
@@ -3066,6 +3417,100 @@ export interface operations {
             };
         };
     };
+    getResearchChunk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chunk_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChunkResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer, filing or chunk not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not on the watchlist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getResearchIssuerFacts: {
         parameters: {
             query?: {
@@ -3130,6 +3575,202 @@ export interface operations {
             };
             /** @description Unexpected error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listResearchIssuerFilings: {
+        parameters: {
+            query?: {
+                form?: ("10-K" | "10-K/A" | "10-Q" | "10-Q/A")[] | null;
+            };
+            header?: never;
+            path: {
+                /** @description CIK (zero-padding optional) */
+                cik: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilingListResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer, filing or chunk not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not on the watchlist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    indexResearchIssuerFilings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CIK (zero-padding optional) */
+                cik: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer, filing or chunk not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not on the watchlist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3404,6 +4045,110 @@ export interface operations {
                 };
             };
             /** @description FRED disabled (no key) or rate limited */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    searchResearchFilings: {
+        parameters: {
+            query: {
+                /** @description websearch syntax */
+                q: string;
+                cik?: string | null;
+                form?: ("10-K" | "10-K/A" | "10-Q" | "10-Q/A") | null;
+                /** @description Only filings filed on or before this date */
+                as_of?: string | null;
+                period_end_from?: string | null;
+                period_end_to?: string | null;
+                section?: string | null;
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer, filing or chunk not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not on the watchlist */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or not configured */
             503: {
                 headers: {
                     [name: string]: unknown;
