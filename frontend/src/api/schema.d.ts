@@ -198,6 +198,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports/ibkr-flex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Ibkr Flex Xml
+         * @description Manual fallback: stage a Flex XML file exactly like a Flex Web Service sync.
+         */
+        post: operations["uploadIbkrFlexXml"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/imports/{import_id}": {
         parameters: {
             query?: never;
@@ -578,6 +598,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sync/ibkr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Ibkr Sync
+         * @description Enqueue a read-only Flex statement fetch for a bounded period (manual upload remains
+         *     available when the Flex Web Service is not configured).
+         */
+        post: operations["startIbkrSync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sync/ibkr/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ibkr Sync */
+        get: operations["getIbkrSync"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -855,6 +913,15 @@ export interface components {
             source?: string | null;
             /** Source Uri */
             source_uri?: string | null;
+        };
+        /** Body_uploadIbkrFlexXml */
+        Body_uploadIbkrFlexXml: {
+            /**
+             * File
+             * Format: binary
+             * @description IBKR Activity Flex Query XML statement.
+             */
+            file: string;
         };
         /** ChunkResponse */
         ChunkResponse: {
@@ -1288,6 +1355,47 @@ export interface components {
             end: number;
             /** Start */
             start: number;
+        };
+        /** IbkrSyncIn */
+        IbkrSyncIn: {
+            /**
+             * From Date
+             * Format: date
+             * @description First day of the requested period (inclusive).
+             */
+            from_date: string;
+            /**
+             * To Date
+             * Format: date
+             * @description Last day (inclusive, not in the future); at most 365 days.
+             */
+            to_date: string;
+        };
+        /** IbkrSyncRead */
+        IbkrSyncRead: {
+            coverage?: components["schemas"]["SyncCoverage"] | null;
+            /**
+             * Import Id
+             * @description The staged import once the statement was fetched.
+             */
+            import_id?: string | null;
+            job: components["schemas"]["JobRead"];
+            /**
+             * Requested From
+             * Format: date
+             */
+            requested_from: string;
+            /**
+             * Requested To
+             * Format: date
+             */
+            requested_to: string;
+            /**
+             * Reused
+             * @description True when a sync was already queued or running.
+             * @default false
+             */
+            reused: boolean;
         };
         /** ImportCounters */
         ImportCounters: {
@@ -2378,6 +2486,33 @@ export interface components {
             /** Period Start */
             period_start?: string | null;
         };
+        /** SyncCoverage */
+        SyncCoverage: {
+            /**
+             * Actual From
+             * @description Earliest period start the statement reports.
+             */
+            actual_from: string | null;
+            /** Actual To */
+            actual_to: string | null;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "complete" | "partial" | "unknown";
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /**
+             * Requested From
+             * Format: date
+             */
+            requested_from: string;
+            /**
+             * Requested To
+             * Format: date
+             */
+            requested_to: string;
+        };
         /** SyncResponse */
         SyncResponse: {
             /** Cik */
@@ -3247,6 +3382,93 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadIbkrFlexXml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_uploadIbkrFlexXml"];
+            };
+        };
+        responses: {
+            /** @description Exact re-upload: existing import */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCreated"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCreated"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4883,6 +5105,151 @@ export interface operations {
             };
             /** @description Origin or CSRF check failed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startIbkrSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IbkrSyncIn"];
+            };
+        };
+        responses: {
+            /** @description A sync is already queued or running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IbkrSyncRead"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IbkrSyncRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Flex Web Service not configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getIbkrSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IbkrSyncRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

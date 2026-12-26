@@ -139,6 +139,52 @@ class Settings(BaseSettings):
     # Serve a cached SEC response without revalidating it for this long (0 = always revalidate).
     sec_cache_ttl_seconds: int = Field(default=3600, ge=0, le=7 * 24 * 3600)
 
+    # --- IBKR Flex Web Service (app.ingestion.ibkr_flex_client; read-only, opt-in) ---
+    # The Flex token is a URL parameter: keep it in a file outside the repo, database and
+    # backups (``ibkr_flex_token_file``); the env var is a fallback. Neither is ever stored in
+    # the database or logged. Absent token/query id disables live sync (manual XML upload
+    # remains available).
+    ibkr_flex_token_file: Path | None = None
+    ibkr_flex_token: SecretStr | None = None
+    ibkr_flex_query_id: SecretStr | None = None
+    # Pinned endpoint: the base URL's host must be one of ``ibkr_flex_allowed_hosts``, all of
+    # which must be IBKR hosts. Requests never follow redirects.
+    ibkr_flex_base_url: str = (
+        "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService"
+    )
+    ibkr_flex_allowed_hosts: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "ndcdyn.interactivebrokers.com",
+            "gdcdyn.interactivebrokers.com",
+        ]
+    )
+    # Bounded attempts per step (SendRequest, then GetStatement polling).
+    ibkr_flex_max_attempts: int = Field(default=6, ge=1, le=20)
+    ibkr_flex_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+
+    @field_validator("ibkr_flex_token", "ibkr_flex_query_id", mode="before")
+    @classmethod
+    def _empty_flex_secret_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("ibkr_flex_allowed_hosts", mode="before")
+    @classmethod
+    def _split_flex_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+    @field_validator("ibkr_flex_allowed_hosts")
+    @classmethod
+    def _flex_hosts_are_ibkr(cls, value: list[str]) -> list[str]:
+        hosts = [h.lower() for h in value]
+        for host in hosts:
+            if host != "interactivebrokers.com" and not host.endswith(".interactivebrokers.com"):
+                raise ValueError("IBKR Flex hosts must be interactivebrokers.com hosts")
+        return hosts
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
