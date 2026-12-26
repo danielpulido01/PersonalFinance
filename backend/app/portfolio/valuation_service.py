@@ -21,6 +21,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.ingestion.models import SourceFile
@@ -119,7 +120,7 @@ def _latest_snapshots(
             PositionSnapshot.account_id.in_(account_ids),
             PositionSnapshot.as_of_date <= as_of,
         )
-        .distinct(PositionSnapshot.account_id, PositionSnapshot.instrument_id)
+        .ext(distinct_on(PositionSnapshot.account_id, PositionSnapshot.instrument_id))
         .order_by(
             PositionSnapshot.account_id,
             PositionSnapshot.instrument_id,
@@ -144,7 +145,7 @@ def _latest_cash_snapshots(
             BalanceSnapshot.as_of_date <= as_of,
             BalanceSnapshot.kind == "closing",
         )
-        .distinct(BalanceSnapshot.account_id)
+        .ext(distinct_on(BalanceSnapshot.account_id))
         .order_by(
             BalanceSnapshot.account_id,
             BalanceSnapshot.as_of_date.desc(),
@@ -194,7 +195,7 @@ def gather_inputs(
     instruments = {
         i.id: i
         for i in session.scalars(
-            select(Instrument).where(Instrument.id.in_({i for _, i in keys}))
+            select(Instrument).where(Instrument.id.in_(list({i for _, i in keys})))
         ).all()
     }
     at_snapshot: dict[date, dict[tuple[uuid.UUID, uuid.UUID], Decimal]] = {}

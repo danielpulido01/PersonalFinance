@@ -108,13 +108,12 @@ def resolve_price_instruments(
             if isin is not None:
                 owners[isins[isin]].add(instrument_id)
     ids = {i for found in owners.values() for i in found}
-    currencies = dict(
-        session.execute(
-            select(Instrument.id, Instrument.quote_currency).where(Instrument.id.in_(ids))
+    currencies: dict[uuid.UUID, str] = {
+        instrument_id: ccy
+        for instrument_id, ccy in session.execute(
+            select(Instrument.id, Instrument.quote_currency).where(Instrument.id.in_(list(ids)))
         )
-        .tuples()
-        .all()
-    )
+    }
     for key, found in owners.items():
         if len(found) == 1:
             only = next(iter(found))
@@ -174,7 +173,7 @@ def import_price_rows(
     end = max(r.price_date for r, _ in items)
     existing = session.scalars(
         select(SecurityPrice).where(
-            SecurityPrice.instrument_id.in_({i for _, i in items}),
+            SecurityPrice.instrument_id.in_(list({i for _, i in items})),
             SecurityPrice.price_date.between(start, end),
         )
     ).all()
