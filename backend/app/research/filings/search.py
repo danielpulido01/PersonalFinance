@@ -22,7 +22,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import REAL, Float, and_, cast, func, literal, or_, select
-from sqlalchemy.dialects.postgresql import REGCONFIG
+from sqlalchemy.dialects.postgresql import REGCONFIG, distinct_on
 from sqlalchemy.orm import Session
 
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
@@ -161,7 +161,7 @@ def newest_revision_ids(index_version: str) -> Any:
     return (
         select(FilingRevision.id)
         .where(has_chunks)
-        .distinct(FilingRevision.accession)
+        .ext(distinct_on(FilingRevision.accession))
         .order_by(FilingRevision.accession, FilingRevision.fetched_at.desc(), FilingRevision.id)
     )
 
