@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # Upper bound for one uploaded import file (CSV/XLSX), in bytes. Default 15 MB.
     import_max_file_bytes: int = Field(default=15 * 1024 * 1024, gt=0, le=100 * 1024 * 1024)
 
+    # FX rates older than this many calendar days (as-of minus rate date) are labeled stale.
+    fx_stale_after_days: int = Field(default=5, ge=0, le=366)
+
     # --- Auth (single local owner, server-side sessions) ---
     # Idle timeout (sliding) and absolute lifetime of a login session.
     session_idle_minutes: int = Field(default=30, ge=1, le=24 * 60)

@@ -153,6 +153,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market-data/fx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Fx Rates
+         * @description Observations in ``[start, end]`` and the labeled as-of rates on ``end``.
+         *
+         *     ``source`` restricts both to one source attribution (default: every source; ties on the
+         *     as-of date resolve by stored orientation, then source name).
+         */
+        get: operations["getFxRates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market-data/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Market Data
+         * @description Import a vetted CSV (all-or-nothing). ``source`` fills blank/missing source cells.
+         */
+        post: operations["importMarketData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/macro/{series_id}": {
         parameters: {
             query?: never;
@@ -221,6 +264,22 @@ export interface components {
             /** Setup Required */
             setup_required: boolean;
         };
+        /** Body_importMarketData */
+        Body_importMarketData: {
+            /**
+             * File
+             * Format: binary
+             * @description CSV file
+             */
+            file: string;
+            kind: components["schemas"]["MarketDataKind"];
+            /** @default long */
+            layout: components["schemas"]["FxCsvLayout"];
+            /** Source */
+            source?: string | null;
+            /** Source Uri */
+            source_uri?: string | null;
+        };
         /**
          * ColumnMap
          * @description Header names (exact match after trimming) of the columns the adapter reads.
@@ -260,6 +319,113 @@ export interface components {
             message: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /**
+         * FxAsOfRead
+         * @description As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.
+         */
+        FxAsOfRead: {
+            /** Age Days */
+            age_days?: number | null;
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            basis: components["schemas"]["RateBasis"];
+            /** Derivation */
+            derivation?: string | null;
+            /**
+             * Inverted
+             * @default false
+             */
+            inverted: boolean;
+            kind?: components["schemas"]["PriceKind"] | null;
+            /** Missing Reason */
+            missing_reason?: string | null;
+            /** Observation Ids */
+            observation_ids?: string[];
+            /** Pair */
+            pair: string;
+            /** Rate */
+            rate?: string | null;
+            /** Rate Date */
+            rate_date?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Source Pair */
+            source_pair?: string | null;
+            /** Source Rate */
+            source_rate?: string | null;
+            /** Stale After Days */
+            stale_after_days: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "fresh" | "stale" | "missing";
+        };
+        /**
+         * FxCsvLayout
+         * @enum {string}
+         */
+        FxCsvLayout: "long" | "bccr";
+        /** FxObservationRead */
+        FxObservationRead: {
+            /** Base Currency */
+            base_currency: string;
+            basis: components["schemas"]["RateBasis"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["PriceKind"];
+            /** Pair */
+            pair: string;
+            /** Quote Currency */
+            quote_currency: string;
+            /**
+             * Rate
+             * @description Quote currency units per one base unit
+             * @example 1234.56
+             */
+            rate: string;
+            /**
+             * Rate Date
+             * Format: date
+             */
+            rate_date: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Revision */
+            revision: number;
+            /** Source */
+            source: string;
+            /** Source Uri */
+            source_uri: string | null;
+        };
+        /** FxSeriesRead */
+        FxSeriesRead: {
+            actual_as_of_end: components["schemas"]["FxAsOfRead"];
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Observations */
+            observations: components["schemas"]["FxObservationRead"][];
+            /** Pair */
+            pair: string;
+            reference_as_of_end: components["schemas"]["FxAsOfRead"];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -397,6 +563,18 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ImportRowError */
+        ImportRowError: {
+            /** Code */
+            code: string;
+            /** Column */
+            column: string | null;
+            /**
+             * Row
+             * @description 1-based CSV record number
+             */
+            row: number;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -523,6 +701,44 @@ export interface components {
             /** Vintage */
             vintage: boolean;
         };
+        /** MarketDataImportResult */
+        MarketDataImportResult: {
+            /**
+             * Duplicates Collapsed
+             * @description Identical duplicate rows within the file
+             */
+            duplicates_collapsed: number;
+            /** Errors */
+            errors: components["schemas"]["ImportRowError"][];
+            /**
+             * Inserted
+             * @description New observations (revision 1)
+             */
+            inserted: number;
+            kind: components["schemas"]["MarketDataKind"];
+            /** Records Read */
+            records_read: number;
+            /**
+             * Revised
+             * @description Changed values stored as a new revision
+             */
+            revised: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "imported" | "rejected";
+            /**
+             * Unchanged
+             * @description Identical to the latest revision (idempotent re-import)
+             */
+            unchanged: number;
+        };
+        /**
+         * MarketDataKind
+         * @enum {string}
+         */
+        MarketDataKind: "fx";
         /**
          * NumberFormat
          * @description Locale number format. ``thousands_separator=None`` means no grouping is accepted.
@@ -546,6 +762,17 @@ export interface components {
             /** Thousands Separator */
             thousands_separator?: ("," | "." | " " | "'" | " " | " ") | null;
         };
+        /**
+         * PriceKind
+         * @enum {string}
+         */
+        PriceKind: "buy" | "sell" | "mid" | "actual" | "reference";
+        /**
+         * RateBasis
+         * @description Published reference rates vs rates realized by an executed conversion.
+         * @enum {string}
+         */
+        RateBasis: "reference" | "actual";
         /** SessionResponse */
         SessionResponse: {
             /**
@@ -1111,6 +1338,156 @@ export interface operations {
             };
             /** @description Workspace or profile not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getFxRates: {
+        parameters: {
+            query: {
+                pair: string;
+                start: string;
+                end: string;
+                include_revisions?: boolean;
+                stale_after_days?: number | null;
+                source?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FxSeriesRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    importMarketData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_importMarketData"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketDataImportResult"];
+                };
+            };
+            /** @description The file cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The file is too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsupported file type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,54 @@
         "title": "AuthStatusResponse",
         "type": "object"
       },
+      "Body_importMarketData": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "CSV file",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarketDataKind"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/FxCsvLayout",
+            "default": "long"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_uri": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Uri"
+          }
+        },
+        "required": [
+          "file",
+          "kind"
+        ],
+        "title": "Body_importMarketData",
+        "type": "object"
+      },
       "ColumnMap": {
         "additionalProperties": false,
         "description": "Header names (exact match after trimming) of the columns the adapter reads.",
@@ -186,6 +234,295 @@
           "message"
         ],
         "title": "ErrorResponse",
+        "type": "object"
+      },
+      "FxAsOfRead": {
+        "description": "As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.",
+        "properties": {
+          "age_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Days"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/RateBasis"
+          },
+          "derivation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Derivation"
+          },
+          "inverted": {
+            "default": false,
+            "title": "Inverted",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Reason"
+          },
+          "observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Observation Ids",
+            "type": "array"
+          },
+          "pair": {
+            "title": "Pair",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          },
+          "rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Date"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_pair": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Pair"
+          },
+          "source_rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Rate"
+          },
+          "stale_after_days": {
+            "title": "Stale After Days",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "fresh",
+              "stale",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "basis",
+          "pair",
+          "as_of",
+          "stale_after_days"
+        ],
+        "title": "FxAsOfRead",
+        "type": "object"
+      },
+      "FxCsvLayout": {
+        "enum": [
+          "long",
+          "bccr"
+        ],
+        "title": "FxCsvLayout",
+        "type": "string"
+      },
+      "FxObservationRead": {
+        "properties": {
+          "base_currency": {
+            "title": "Base Currency",
+            "type": "string"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/RateBasis"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PriceKind"
+          },
+          "pair": {
+            "title": "Pair",
+            "type": "string"
+          },
+          "quote_currency": {
+            "title": "Quote Currency",
+            "type": "string"
+          },
+          "rate": {
+            "description": "Quote currency units per one base unit",
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Rate",
+            "type": "string"
+          },
+          "rate_date": {
+            "format": "date",
+            "title": "Rate Date",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Uri"
+          }
+        },
+        "required": [
+          "id",
+          "pair",
+          "base_currency",
+          "quote_currency",
+          "rate_date",
+          "kind",
+          "basis",
+          "rate",
+          "source",
+          "source_uri",
+          "revision",
+          "retrieved_at"
+        ],
+        "title": "FxObservationRead",
+        "type": "object"
+      },
+      "FxSeriesRead": {
+        "properties": {
+          "actual_as_of_end": {
+            "$ref": "#/components/schemas/FxAsOfRead"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/FxObservationRead"
+            },
+            "title": "Observations",
+            "type": "array"
+          },
+          "pair": {
+            "title": "Pair",
+            "type": "string"
+          },
+          "reference_as_of_end": {
+            "$ref": "#/components/schemas/FxAsOfRead"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pair",
+          "start",
+          "end",
+          "observations",
+          "reference_as_of_end",
+          "actual_as_of_end"
+        ],
+        "title": "FxSeriesRead",
         "type": "object"
       },
       "HealthResponse": {
@@ -438,6 +775,37 @@
           "created_at"
         ],
         "title": "ImportProfileRead",
+        "type": "object"
+      },
+      "ImportRowError": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Column"
+          },
+          "row": {
+            "description": "1-based CSV record number",
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "column",
+          "code"
+        ],
+        "title": "ImportRowError",
         "type": "object"
       },
       "LoginRequest": {
@@ -788,6 +1156,71 @@
         "title": "MacroSyncResponse",
         "type": "object"
       },
+      "MarketDataImportResult": {
+        "properties": {
+          "duplicates_collapsed": {
+            "description": "Identical duplicate rows within the file",
+            "title": "Duplicates Collapsed",
+            "type": "integer"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ImportRowError"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "inserted": {
+            "description": "New observations (revision 1)",
+            "title": "Inserted",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarketDataKind"
+          },
+          "records_read": {
+            "title": "Records Read",
+            "type": "integer"
+          },
+          "revised": {
+            "description": "Changed values stored as a new revision",
+            "title": "Revised",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "imported",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unchanged": {
+            "description": "Identical to the latest revision (idempotent re-import)",
+            "title": "Unchanged",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "records_read",
+          "inserted",
+          "revised",
+          "unchanged",
+          "duplicates_collapsed",
+          "errors"
+        ],
+        "title": "MarketDataImportResult",
+        "type": "object"
+      },
+      "MarketDataKind": {
+        "enum": [
+          "fx"
+        ],
+        "title": "MarketDataKind",
+        "type": "string"
+      },
       "NumberFormat": {
         "additionalProperties": false,
         "description": "Locale number format. ``thousands_separator=None`` means no grouping is accepted.",
@@ -838,6 +1271,26 @@
         ],
         "title": "NumberFormat",
         "type": "object"
+      },
+      "PriceKind": {
+        "enum": [
+          "buy",
+          "sell",
+          "mid",
+          "actual",
+          "reference"
+        ],
+        "title": "PriceKind",
+        "type": "string"
+      },
+      "RateBasis": {
+        "description": "Published reference rates vs rates realized by an executed conversion.",
+        "enum": [
+          "reference",
+          "actual"
+        ],
+        "title": "RateBasis",
+        "type": "string"
       },
       "SessionResponse": {
         "properties": {
@@ -1638,6 +2091,251 @@
         "summary": "Get Import Profile",
         "tags": [
           "import-profiles"
+        ]
+      }
+    },
+    "/api/v1/market-data/fx": {
+      "get": {
+        "description": "Observations in ``[start, end]`` and the labeled as-of rates on ``end``.\n\n``source`` restricts both to one source attribution (default: every source; ties on the\nas-of date resolve by stored orientation, then source name).",
+        "operationId": "getFxRates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pair",
+            "required": true,
+            "schema": {
+              "examples": [
+                "USD/CRC"
+              ],
+              "pattern": "^[A-Z]{3}/[A-Z]{3}$",
+              "title": "Pair",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_revisions",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Revisions",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stale_after_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stale After Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxSeriesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Fx Rates",
+        "tags": [
+          "market-data"
+        ]
+      }
+    },
+    "/api/v1/market-data/import": {
+      "post": {
+        "description": "Import a vetted CSV (all-or-nothing). ``source`` fills blank/missing source cells.",
+        "operationId": "importMarketData",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_importMarketData"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketDataImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file cannot be read"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file is too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unsupported file type"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Import Market Data",
+        "tags": [
+          "market-data"
         ]
       }
     },
