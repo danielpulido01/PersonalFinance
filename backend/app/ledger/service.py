@@ -81,6 +81,10 @@ def suspense_label(currency: str) -> str:
     return f"Review suspense {currency}"
 
 
+def transfer_clearing_label(currency: str) -> str:
+    return f"Transfers in transit {currency}"
+
+
 @dataclass(frozen=True)
 class PostResult:
     entry: JournalEntry
@@ -749,6 +753,22 @@ def suspense_account(session: Session, workspace_id: uuid.UUID, currency: str) -
         type=AccountType.ASSET,
         subtype=AccountSubtype.SUSPENSE,
         label=suspense_label(currency),
+        currency=currency,
+    )
+
+
+def transfer_clearing_account(session: Session, workspace_id: uuid.UUID, currency: str) -> Account:
+    """Clearing account for confirmed internal transfers (one per currency).
+
+    Each leg of a confirmed transfer is booked against it on the leg's own date, so the two
+    legs net to zero here; it is never income, consumption or a holding.
+    """
+    return _system_account(
+        session,
+        workspace_id,
+        type=AccountType.ASSET,
+        subtype=AccountSubtype.TRANSFER_CLEARING,
+        label=transfer_clearing_label(currency),
         currency=currency,
     )
 

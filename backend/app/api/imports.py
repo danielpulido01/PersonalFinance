@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
+from app.api.reconciliation import ReconciliationRead
 from app.auth.deps import AppSettings, CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
@@ -31,9 +32,10 @@ from app.ingestion.approval import (
     approve_import,
     refresh_review,
 )
-from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
+from app.ingestion.enums import ImportStage, StagedRowStatus
 from app.ingestion.models import ImportBatch, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
+from app.ledger.reconciliation import compute_batch_reconciliation
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -57,13 +59,6 @@ class ImportCounters(BaseModel):
     accepted: int | None = Field(default=None, description="Set once approved.")
     skipped: int | None = None
     rejected: int | None = None
-
-
-class ReconciliationRead(BaseModel):
-    status: ReconciliationStatus
-    note: str = Field(
-        description="Reconciliation against statement balances is not computed yet (WI-08)."
-    )
 
 
 class DuplicateRead(BaseModel):
@@ -153,11 +148,7 @@ def _read(db: DbSession, batch: ImportBatch) -> dict[str, Any]:
         "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
-        "reconciliation": ReconciliationRead(
-            status=batch.reconciliation_status,
-            note="TODO(WI-08): opening + movements = closing check; never reported as reconciled"
-            " without balances.",
-        ),
+        "reconciliation": ReconciliationRead.of(compute_batch_reconciliation(db, batch)),
         "job": JobRead.of(job) if job is not None else None,
         "duplicate_candidates": _duplicates(db, batch),
     }
@@ -220,7 +211,7 @@ def create_import_route(
 
 @router.get("/{import_id}", operation_id="getImport", responses=_ERRORS)
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
-    """Status, validation counters, duplicate candidates and reconciliation placeholder."""
+    """Status, validation counters, duplicate candidates and statement reconciliation."""
     with db.begin():
         return ImportRead(**_read(db, _get_batch(db, workspace.id, import_id)))
 
@@ -399,6 +390,7 @@ def approve_import_route(
     import_id: uuid.UUID,
     body: ApproveIn,
     workspace: CurrentWorkspace,
+    settings: AppSettings,
     db: DbSession,
     response: Response,
 ) -> ApprovalRead:
@@ -412,6 +404,7 @@ def approve_import_route(
                 revision=body.revision,
                 decisions=[RowDecision(d.row_number, d.action) for d in body.decisions],
                 fx_rate_id=body.fx_rate_id,
+                transfer_window_business_days=settings.transfer_match_window_business_days,
             )
             out = ApprovalRead.of(result)
     except ReviewChangedError:

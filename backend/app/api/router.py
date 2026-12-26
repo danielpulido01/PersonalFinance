@@ -22,9 +22,11 @@ from app.api import (
     imports,
     jobs,
     market_data,
+    reconciliation,
     research,
     research_filings,
     research_macro,
+    transfers,
     workspace,
 )
 from app.auth.deps import require_auth, verify_origin
@@ -69,4 +71,6 @@ api_v1.include_router(research.router)
 api_v1.include_router(imports.router)
 api_v1.include_router(jobs.router)
 api_v1.include_router(research_filings.router)
+api_v1.include_router(transfers.router)
+api_v1.include_router(reconciliation.router)
 # Feature routers (one line each).

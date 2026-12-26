@@ -20,6 +20,9 @@ Runs in the caller's transaction (blueprint section 4, step 6; section 7 ``POST
    rules replace the suspense leg). Entry idempotency keys are ``import:<batch>:row:<n>``.
 5. ``validated|review_required -> approved -> posted``; counters record accepted/skipped/
    rejected. Rejected/skipped/invalid rows stay visible with their status.
+6. (WI-08) Propose internal transfer candidates for the new events
+   (:func:`app.ledger.transfers.propose_transfers`) and reconcile the statement balances
+   (:func:`app.ledger.reconciliation.reconcile_import`): ``posted -> reconciled|discrepancy``.
 
 Any error (e.g. ``fx_rate_required`` for a non-book-currency account without ``fx_rate_id``)
 raises, so the caller's transaction rolls back and nothing is written.
@@ -56,7 +59,9 @@ from app.ingestion.staging import (
 )
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account
+from app.ledger.reconciliation import reconcile_import
 from app.ledger.service import audit, post_entry, suspense_account
+from app.ledger.transfers import DEFAULT_WINDOW_BUSINESS_DAYS, propose_transfers
 
 Action = Literal["accept", "skip", "reject"]
 
@@ -248,6 +253,7 @@ def approve_import(
     decisions: Sequence[RowDecision],
     fx_rate_id: uuid.UUID | None = None,
     actor: str = "owner",
+    transfer_window_business_days: int = DEFAULT_WINDOW_BUSINESS_DAYS,
 ) -> ApprovalResult:
     """Approve and post the batch in the caller's transaction (see module docstring)."""
     batch = lock_batch(session, workspace_id, batch_id)
@@ -294,6 +300,7 @@ def approve_import(
     )
     rate_id = fx_rate_id if account.currency != workspace.book_currency else None
     entry_ids: list[uuid.UUID] = []
+    event_ids: list[uuid.UUID] = []
     skipped = rejected = 0
     for row in rows:
         action = actions[row.row_number]
@@ -344,6 +351,7 @@ def approve_import(
             actor=actor,
         )
         entry_ids.append(posted.entry.id)
+        event_ids.append(event.id)
         normalized["source_event_id"] = str(event.id)
         normalized["entry_id"] = str(posted.entry.id)
         row.normalized = normalized
@@ -365,4 +373,14 @@ def approve_import(
     batch.revision += 1
     audit(session, workspace_id, "import_batch.approved", "import_batch", batch.id, actor=actor)
     session.flush()
+    # WI-08: propose internal transfers for the new events (owner confirms each one), then
+    # reconcile the statement balances (posted -> reconciled | discrepancy, or unverified).
+    propose_transfers(
+        session,
+        workspace_id,
+        event_ids,
+        window_business_days=transfer_window_business_days,
+        actor="system",
+    )
+    reconcile_import(session, workspace_id, batch, fx_rate_id=rate_id, actor="system")
     return _stored_result(batch, replayed=False)
