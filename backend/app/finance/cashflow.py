@@ -8,13 +8,19 @@ Definitions (report currency; see :mod:`app.finance.classify` for the posting cl
   (``realized_gain_loss``) and are not cash income.
 * ``consumption`` = ``consumption_gross`` (expense debits) - ``refunds`` (expense credits).
   Card repayments, investment purchases and transfers are not expenses (they are balance-sheet
-  legs). Suspense (uncategorized) activity is excluded and reported as ``unclassified_*``,
-  which makes the report ``partial``.
+  legs). Suspense (uncategorized) activity is excluded and reported as ``unclassified_*``.
+  Suspense is judged on its *net* per (account, currency, bucket): categorizing an import or
+  confirming a transfer re-points the suspense leg by reversal + replacement, and the reversed
+  original plus its reversal net to zero in the same bucket, so they do not make the report
+  partial. Only a bucket with a non-zero net is ``unreconciled``; it makes the report, the
+  ``unclassified_*`` totals, ``consumption`` (outflows) and ``household_savings`` ``partial``.
 * ``fees`` and ``taxes`` are separate from consumption.
 * ``eligible_income`` = operating + investment income.
 * ``household_savings`` = eligible income - consumption - fees - taxes (negative allowed).
 * ``savings_rate`` = savings / eligible income (4 dp); ``not_applicable`` when eligible income
   is zero or negative.
+* Missing FX: one posting without a usable rate makes its whole item's ``reporting_amount``
+  null (the known part of that item is dropped too, conservatively) and the totals partial.
 * Accrual/card-booking effect: card purchases count as consumption on the purchase date; the
   later repayment is an internal transfer (``card_repayments``), never consumption.
 
@@ -119,10 +125,10 @@ class _Group:
         if conv.rate_date is not None:
             self.rate_dates.add(conv.rate_date)
 
-    def item(self, label: str) -> CashFlowItem:
+    def item(self, label: str, *, unreconciled: bool) -> CashFlowItem:
         if self.missing:
             quality = Quality.MISSING_FX
-        elif self.metric in UNCLASSIFIED_METRICS:
+        elif unreconciled:
             quality = Quality.UNRECONCILED
         elif self.stale:
             quality = Quality.STALE_FX
@@ -153,16 +159,30 @@ def _metric_total(items: list[CashFlowItem], metric: Metric) -> Total:
     builder = TotalBuilder()
     for item in items:
         if item.metric is metric:
-            quality = Quality.STALE_FX if item.quality is Quality.STALE_FX else Quality.OK
-            builder.add(item.reporting_amount, quality=quality)
+            builder.add(item.reporting_amount, quality=item.quality)
     return builder.total()
+
+
+def _unreconciled(items: list[CashFlowItem], metric: Metric) -> bool:
+    return any(i.metric is metric and i.quality is Quality.UNRECONCILED for i in items)
+
+
+def _mark_partial(total: Total, reason: str) -> Total:
+    if total.status is TotalStatus.COMPLETE:
+        return Total(value=total.value, status=TotalStatus.PARTIAL, reason=reason)
+    return total
 
 
 def compute_totals(items: list[CashFlowItem]) -> dict[str, Total]:
     """Report totals from items (also used per month for the monthly breakdown)."""
     t: dict[str, Total] = {m.value: _metric_total(items, m) for m in Metric}
     t["consumption_gross"] = t.pop(Metric.CONSUMPTION.value)
-    t["consumption"] = combine((1, t["consumption_gross"]), (-1, t[Metric.REFUNDS.value]))
+    consumption = combine((1, t["consumption_gross"]), (-1, t[Metric.REFUNDS.value]))
+    out_open = _unreconciled(items, Metric.UNCLASSIFIED_OUTFLOWS)
+    in_open = _unreconciled(items, Metric.UNCLASSIFIED_INFLOWS)
+    if out_open:
+        consumption = _mark_partial(consumption, "unreconciled_suspense")
+    t["consumption"] = consumption
     eligible = combine(
         (1, t[Metric.OPERATING_INCOME.value]), (1, t[Metric.INVESTMENT_INCOME.value])
     )
@@ -173,6 +193,8 @@ def compute_totals(items: list[CashFlowItem]) -> dict[str, Total]:
         (-1, t[Metric.FEES.value]),
         (-1, t[Metric.TAXES.value]),
     )
+    if out_open or in_open:
+        savings = _mark_partial(savings, "unreconciled_suspense")
     t["household_savings"] = savings
     t["savings_rate"] = savings_rate(savings, eligible)
     return t
@@ -207,8 +229,9 @@ def cash_flow_report(
     fx = PresentationFx(snapshot.fx, snapshot.stale_after_days)
     groups: dict[tuple[Metric, str, uuid.UUID, uuid.UUID | None, str], _Group] = {}
     missing: dict[tuple[str, str, str, date, date | None], int] = {}
-    unclassified_accounts: dict[uuid.UUID, int] = {}
-    converted = missing_fx = stale_fx = unclassified = 0
+    # (account, currency, metric) -> [net metric value, originals, reversals] for suspense legs.
+    suspense: dict[tuple[uuid.UUID, str, Metric], list[Decimal]] = {}
+    converted = missing_fx = stale_fx = 0
     for posting in sorted(postings, key=lambda p: (p.effective_date, str(p.posting_id))):
         account = snapshot.accounts[posting.account_id]
         found = classify(posting, account)
@@ -233,8 +256,11 @@ def cash_flow_report(
                 )
                 missing[key_s] = missing.get(key_s, 0) + 1
         if metric in UNCLASSIFIED_METRICS:
-            unclassified += 1
-            unclassified_accounts[account.id] = unclassified_accounts.get(account.id, 0) + 1
+            bucket = suspense.setdefault(
+                (account.id, posting.currency, metric), [Decimal(0), Decimal(0), Decimal(0)]
+            )
+            bucket[0] += sign * posting.amount_native
+            bucket[2 if posting.is_reversal else 1] += 1
         month = posting.effective_date.strftime("%Y-%m")
         gkey = (metric, month, account.id, posting.category_id, posting.currency)
         group = groups.get(gkey)
@@ -244,8 +270,21 @@ def cash_flow_report(
             )
         group.add(posting, sign * posting.amount_native, conv)
 
+    # A reversed original and its reversal net to zero in the same bucket: only buckets with a
+    # non-zero net are unreconciled, counted as originals not offset by a reversal.
+    open_buckets = {key for key, (net, _, _) in suspense.items() if net != 0}
+    unclassified_accounts: dict[uuid.UUID, int] = {}
+    for key in open_buckets:
+        _, originals, reversals = suspense[key]
+        unclassified_accounts[key[0]] = unclassified_accounts.get(key[0], 0) + max(
+            int(originals - reversals), 1
+        )
+    unclassified = sum(unclassified_accounts.values())
     items = [
-        g.item(snapshot.accounts[g.account_id].label)
+        g.item(
+            snapshot.accounts[g.account_id].label,
+            unreconciled=g.native != 0 and (g.account_id, g.currency, g.metric) in open_buckets,
+        )
         for g in sorted(
             groups.values(),
             key=lambda g: (

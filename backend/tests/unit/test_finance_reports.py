@@ -155,6 +155,77 @@ def test_suspense_is_excluded_and_reported_unreconciled() -> None:
     assert [m.kind for m in report.missing_inputs] == ["classification"]
     item = next(i for i in report.items if i.metric == "unclassified_outflows")
     assert item.quality is Quality.UNRECONCILED
+    # A partial input never reads complete: unclassified, consumption and savings are partial.
+    assert report.totals["unclassified_outflows"].status is TotalStatus.PARTIAL
+    assert report.totals["consumption"].status is TotalStatus.PARTIAL
+    assert report.totals["household_savings"].status is TotalStatus.PARTIAL
+    assert report.totals["savings_rate"].status is TotalStatus.PARTIAL
+    assert report.totals["operating_income"].status is TotalStatus.COMPLETE
+
+
+def _suspense_then_recategorized(*, months_apart: bool = False) -> SnapshotBuilder:
+    """Import booked to suspense, then re-pointed by reversal + replacement (WI-07/WI-08)."""
+    b = SnapshotBuilder()
+    b.opening("2026-03-01", "bank_usd", "1000", "USD")
+    original = b.entry(
+        "2026-03-02", EntryType.STANDARD, ("bank_usd", "-40", "USD"), ("suspense_usd", "40", "USD")
+    )
+    b.entry(
+        "2026-04-02" if months_apart else "2026-03-02",
+        EntryType.REVERSAL,
+        ("bank_usd", "40", "USD"),
+        ("suspense_usd", "-40", "USD"),
+        reversal_of_kind=EntryType.STANDARD,
+        reverses=original,
+    )
+    b.entry(
+        "2026-03-02", EntryType.STANDARD, ("bank_usd", "-40", "USD"), ("consumption", "40", "USD")
+    )
+    return b
+
+
+@pytest.mark.parametrize("months_apart", [False, True])
+def test_recategorized_suspense_nets_out_and_report_is_complete(months_apart: bool) -> None:
+    b = _suspense_then_recategorized(months_apart=months_apart)
+    report = cash_flow_report(
+        b.snapshot(), start=date(2026, 3, 1), end=date(2026, 4, 30), report_currency="USD"
+    )
+    assert report.status is ReportStatus.COMPLETE, report.missing_inputs
+    assert report.missing_inputs == []
+    assert report.data_coverage["postings_unclassified"] == 0
+    assert _v(report, "consumption") == D("40")
+    assert _v(report, "unclassified_outflows") == D("0")
+    assert report.totals["unclassified_outflows"].status is TotalStatus.COMPLETE
+    assert report.totals["consumption"].status is TotalStatus.COMPLETE
+    assert all(i.quality is Quality.OK for i in report.items)
+    for month in report.monthly:
+        assert month.totals["unclassified_outflows"].status is TotalStatus.COMPLETE
+
+
+def test_open_suspense_still_flagged_next_to_a_recategorized_one() -> None:
+    b = _suspense_then_recategorized()
+    b.entry(
+        "2026-03-03", EntryType.STANDARD, ("bank_usd", "-25", "USD"), ("suspense_usd", "25", "USD")
+    )
+    # An uncategorized inflow of the same size must not cancel the open outflow.
+    b.entry(
+        "2026-03-04", EntryType.STANDARD, ("bank_usd", "25", "USD"), ("suspense_usd", "-25", "USD")
+    )
+    report = cash_flow_report(
+        b.snapshot(), start=date(2026, 3, 1), end=date(2026, 3, 31), report_currency="USD"
+    )
+    assert report.status is ReportStatus.PARTIAL
+    assert report.data_coverage["postings_unclassified"] == 2
+    assert [(m.kind, m.reason, m.count) for m in report.missing_inputs] == [
+        ("classification", "suspense_unreconciled", 2)
+    ]
+    assert _v(report, "unclassified_outflows") == D("25")
+    assert _v(report, "unclassified_inflows") == D("25")
+    flagged = [i for i in report.items if i.quality is Quality.UNRECONCILED]
+    assert sorted(i.metric.value for i in flagged) == [
+        "unclassified_inflows",
+        "unclassified_outflows",
+    ]
 
 
 def test_account_filter_keeps_entries_touching_the_account() -> None:
@@ -354,6 +425,36 @@ def test_missing_opening_balance_marks_incomplete() -> None:
     assert _v(report, "net_worth") == D("100")
     assert report.totals["net_worth"].status is TotalStatus.PARTIAL
     assert report.missing_inputs[0].kind == "opening_balance"
+
+
+def test_corrected_opening_balance_anchor_is_the_replacement() -> None:
+    b = SnapshotBuilder()
+    # Snapshot order is arbitrary: the replacement is seen before the reversed original here.
+    replacement = b.entry(
+        "2026-01-01",
+        EntryType.OPENING_BALANCE,
+        ("bank_usd", "120", "USD"),
+        ("opening", "-120", "USD"),
+    )
+    first = b.entry(
+        "2026-01-01",
+        EntryType.OPENING_BALANCE,
+        ("bank_usd", "100", "USD"),
+        ("opening", "-100", "USD"),
+    )
+    b.entry(
+        "2026-01-01",
+        EntryType.REVERSAL,
+        ("bank_usd", "-100", "USD"),
+        ("opening", "100", "USD"),
+        reversal_of_kind=EntryType.OPENING_BALANCE,
+        reverses=first,
+    )
+    report = net_worth_report(b.snapshot(), as_of=date(2026, 1, 31), report_currency="USD")
+    assert report.status is ReportStatus.COMPLETE
+    bank = next(i for i in report.items if i.account_id == b.id("bank_usd"))
+    assert bank.opening_anchor_entry_id == replacement
+    assert bank.native_balance == D("120")
 
 
 def test_missing_and_stale_fx_in_net_worth() -> None:

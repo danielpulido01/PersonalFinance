@@ -70,6 +70,7 @@ class SnapshotBuilder:
         *legs: Leg,
         flow_group: str | None = None,
         reversal_of_kind: str | None = None,
+        reverses: uuid.UUID | None = None,
     ) -> uuid.UUID:
         entry_id = self._id("entry")
         event = self._id("event")
@@ -93,6 +94,7 @@ class SnapshotBuilder:
                     fx_rate_id=None if ccy == self.book_currency else self._id("rate"),
                     category_flow_group=flow_group if pnl else None,
                     source_event_ids=(event,),
+                    reverses_entry_id=reverses,
                 )
             )
         return entry_id

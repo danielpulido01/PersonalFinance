@@ -7,13 +7,18 @@
   cash) need a booked opening balance on or before ``as_of`` (the reconciled anchor written by
   WI-08 or entered by the owner). Without it the movement sum is shown but the balance is
   ``missing_opening_balance``: ``reporting_value`` is null and the total is partial.
+  The anchor is tracked per (account, currency), so a multi-currency cash account needs an
+  opening balance per currency. An account with no postings at all through ``as_of`` (no
+  opening, no activity) has no balance row and is omitted rather than flagged. A reversed
+  (corrected) opening entry is never reported as the anchor.
 * **Conversion:** native balance x reference rate as of ``as_of`` (latest observation on or
   before; stale labeled; missing -> null + reason, never zero).
 * **Brokerage:** security carrying accounts (``broker_security``) are never added at ledger
   carrying value. When a :class:`MarketValueSource` supplies market values for the account
   they replace it; otherwise the item is ``market_value_unavailable`` and the total partial.
   Broker cash is a normal cash account and is counted once. TODO(WI-16): plug the valuation
-  service in as a ``MarketValueSource``.
+  service in as a ``MarketValueSource`` (and reuse ``_balances`` for carrying value there
+  instead of rescanning postings per marked account).
 * **Suspense** balances (uncategorized counter legs) are included so the total stays
   consistent with the ledger, but flagged ``unreconciled`` and make the report partial.
   **Transfer clearing** balances (money in transit between confirmed legs) are included and
@@ -152,6 +157,11 @@ def _section(account: AccountRef) -> str:
 
 def _balances(snapshot: FinanceSnapshot, as_of: date) -> list[_Balance]:
     out: dict[tuple[uuid.UUID, str], _Balance] = {}
+    reversed_entries = {
+        p.reverses_entry_id
+        for p in snapshot.postings
+        if p.reverses_entry_id is not None and p.effective_date <= as_of
+    }
     for p in snapshot.postings:
         if p.effective_date > as_of:
             continue
@@ -167,8 +177,10 @@ def _balances(snapshot: FinanceSnapshot, as_of: date) -> list[_Balance]:
         bal.last = p.effective_date if bal.last is None else max(bal.last, p.effective_date)
         if p.entry_kind == EntryType.OPENING_BALANCE:
             bal.anchors += -1 if p.is_reversal else 1
-            if not p.is_reversal and (
-                bal.anchor_date is None or p.effective_date >= bal.anchor_date
+            if (
+                not p.is_reversal
+                and p.entry_id not in reversed_entries
+                and (bal.anchor_date is None or p.effective_date >= bal.anchor_date)
             ):
                 bal.anchor_entry, bal.anchor_date = p.entry_id, p.effective_date
     return sorted(out.values(), key=lambda b: (_section(b.account), b.account.label, b.currency))

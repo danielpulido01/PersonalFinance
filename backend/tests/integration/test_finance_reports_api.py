@@ -46,6 +46,7 @@ from app.ledger.service import (
     create_account,
     post_entry,
     post_opening_balance,
+    suspense_account,
     transfer_clearing_account,
 )
 from app.main import create_app
@@ -335,3 +336,96 @@ def test_other_workspace_sees_nothing(
         body = client.get(f"{V1}/finance/net-worth").json()
     assert body["items"] == []
     assert _total(body, "net_worth") == D("0")
+
+
+def test_recategorized_suspense_import_leaves_cash_flow_complete(
+    api: TestClient, session_factory: sessionmaker[Session], new_workspace: Workspace
+) -> None:
+    """Same correction shape as ``categorize_event``: suspense leg re-pointed by reversal +
+    replacement. The reversed original and its reversal net out, so nothing is unreconciled."""
+    ws = new_workspace.id
+    with transaction(session_factory) as s:
+        bank = create_account(
+            s,
+            ws,
+            label="Synthetic bank USD",
+            type=AccountType.ASSET,
+            subtype=AccountSubtype.CHECKING,
+            currency="USD",
+        )
+        spend = create_account(
+            s,
+            ws,
+            label="Synthetic spending",
+            type=AccountType.EXPENSE,
+            subtype=AccountSubtype.CONSUMPTION,
+            currency=None,
+        )
+        suspense = suspense_account(s, ws, "USD")
+        post_opening_balance(s, ws, bank, balance="1000", effective_date=date(2033, 3, 1))
+
+        def imported(day: str, amount: str) -> uuid.UUID:
+            return post_entry(
+                s,
+                ws,
+                DraftEntry(
+                    effective_date=date.fromisoformat(day),
+                    type=EntryType.STANDARD,
+                    description="Synthetic imported row",
+                    postings=(
+                        DraftPosting(bank.id, -D(amount), "USD"),
+                        DraftPosting(suspense.id, D(amount), "USD"),
+                    ),
+                ),
+            ).entry.id
+
+        booked = imported("2033-03-05", "40")
+        correct_entry(
+            s,
+            ws,
+            booked,
+            idempotency_key=f"wi11-categorize:{booked}",
+            reason_code="recategorized",
+            replacement=DraftEntry(
+                effective_date=date(2033, 3, 5),
+                type=EntryType.STANDARD,
+                description="Synthetic imported row",
+                postings=(
+                    DraftPosting(bank.id, D("-40"), "USD"),
+                    DraftPosting(spend.id, D("40"), "USD"),
+                ),
+            ),
+        )
+
+    params = {"start": "2033-03-01", "end": "2033-03-31"}
+    body = api.get(f"{V1}/finance/cash-flow", params=params).json()
+    assert body["status"] == "complete", body["missing_inputs"]
+    assert body["missing_inputs"] == []
+    assert body["data_coverage"]["postings_unclassified"] == 0
+    assert _total(body, "consumption") == D("40")
+    assert body["totals"]["consumption"]["status"] == "complete"
+    assert all(i["quality"] == "ok" for i in body["items"])
+
+    # A second import left in suspense is still reported as unreconciled.
+    with transaction(session_factory) as s:
+        imported_open = post_entry(
+            s,
+            ws,
+            DraftEntry(
+                effective_date=date(2033, 3, 6),
+                type=EntryType.STANDARD,
+                description="Synthetic imported row",
+                postings=(
+                    DraftPosting(bank.id, D("-25"), "USD"),
+                    DraftPosting(suspense.id, D("25"), "USD"),
+                ),
+            ),
+        )
+        assert imported_open.entry.id
+    body = api.get(f"{V1}/finance/cash-flow", params=params).json()
+    assert body["status"] == "partial"
+    assert [(m["reason"], m["count"]) for m in body["missing_inputs"]] == [
+        ("suspense_unreconciled", 1)
+    ]
+    assert _total(body, "unclassified_outflows") == D("25")
+    assert body["totals"]["consumption"]["status"] == "partial"

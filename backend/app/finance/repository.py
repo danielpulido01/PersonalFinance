@@ -89,6 +89,7 @@ def load_snapshot(
                 category_id=posting.category_id,
                 category_flow_group=flow_group,
                 source_event_ids=tuple(sorted(links)),
+                reverses_entry_id=entry.reversal_of,
             )
         )
 

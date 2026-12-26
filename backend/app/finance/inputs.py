@@ -35,6 +35,7 @@ class PostingRow:
     ``entry_kind`` is the entry type that determines the reporting classification: for a
     reversal entry it is the type of the entry it reverses (a reversed transfer is still a
     transfer), and ``is_reversal`` is set so gross flows can be netted in the right bucket.
+    ``reverses_entry_id`` is the reversed original's entry id (reversal postings only).
     """
 
     posting_id: uuid.UUID
@@ -51,6 +52,7 @@ class PostingRow:
     category_id: uuid.UUID | None = None
     category_flow_group: str | None = None
     source_event_ids: tuple[uuid.UUID, ...] = ()
+    reverses_entry_id: uuid.UUID | None = None
 
     @property
     def direction(self) -> int:
