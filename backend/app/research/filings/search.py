@@ -224,9 +224,8 @@ def search_chunks(
     if page:
         ids = [r[0].id for r in page]
         headline = func.ts_headline(_config(), Chunk.text, tsquery, _HEADLINE_OPTIONS)
-        headlines = dict(
-            session.execute(select(Chunk.id, headline).where(Chunk.id.in_(ids))).tuples().all()
-        )
+        headline_rows = session.execute(select(Chunk.id, headline).where(Chunk.id.in_(ids)))
+        headlines = {chunk_id: text for chunk_id, text in headline_rows}
     hits = [
         SearchHit(
             chunk_id=chunk.id,

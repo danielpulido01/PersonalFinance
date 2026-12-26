@@ -392,18 +392,15 @@ def get_chunk(chunk_id: Annotated[uuid.UUID, Path()], session: DbSession) -> Chu
         ).first()
         if row is None:
             raise AppError("chunk_not_found", "The chunk was not found.", status_code=404)
-        chunk, revision, filing, issuer_name = row.tuple()
-        siblings = dict(
-            session.execute(
-                select(Chunk.ordinal, Chunk.id).where(
-                    Chunk.filing_revision_id == chunk.filing_revision_id,
-                    Chunk.index_version == chunk.index_version,
-                    Chunk.ordinal.in_([chunk.ordinal - 1, chunk.ordinal + 1]),
-                )
+        chunk, revision, filing, issuer_name = row
+        sibling_rows = session.execute(
+            select(Chunk.ordinal, Chunk.id).where(
+                Chunk.filing_revision_id == chunk.filing_revision_id,
+                Chunk.index_version == chunk.index_version,
+                Chunk.ordinal.in_([chunk.ordinal - 1, chunk.ordinal + 1]),
             )
-            .tuples()
-            .all()
         )
+        siblings = {ordinal: sibling_id for ordinal, sibling_id in sibling_rows}
     return ChunkResponse(
         chunk_id=chunk.id,
         index_version=chunk.index_version,
