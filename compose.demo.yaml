@@ -1,0 +1,40 @@
+# Override for the local demo and the backup/restore drill (WI-24). Use together with
+# compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.demo.yaml up --build -d
+#
+# Adds what the base stack leaves to the owner: a host directory for private blobs, public
+# documents and backups, a read-only secrets directory with the blob key, and the OFFLINE
+# SEC/FRED replay of the synthetic public fixtures (nothing goes to the network). The database
+# still has no host port. Paths are relative to the repo root unless overridden:
+#
+#   WI_DATA_DIR     host dir for blobs/public/backups (default ./data/compose; git-ignored)
+#   WI_SECRETS_DIR  host dir holding blob.key (default ./secrets; git-ignored)
+#
+# Create the key once (refuses to overwrite):
+#   cd backend && python -m uv run python scripts/generate_blob_key.py ../secrets/blob.key
+x-demo-env: &demo-env
+  WI_BLOB_DIR: /srv/wi-data/blobs
+  WI_PUBLIC_BLOB_DIR: /srv/wi-data/public
+  WI_BACKUP_DIR: /srv/wi-data/backups
+  WI_PRIVATE_CACHE_DIR: /srv/wi-data/cache
+  WI_MODEL_ARTIFACT_DIR: /srv/wi-data/models
+  WI_BLOB_KEY_FILE: /run/wi-secrets/blob.key
+  # Offline replay of the SYNTHETIC public fixtures (demo/public). Remove these three lines
+  # (and set your own User-Agent / FRED key) to use the live public providers instead.
+  WI_PUBLIC_REPLAY_DIR: /srv/demo-public
+  WI_SEC_USER_AGENT: ${WI_SEC_USER_AGENT:-Wealth Intelligence synthetic demo demo@example.com}
+  WI_FRED_API_KEY: ${WI_DEMO_FRED_API_KEY:-synthetic0demo0fred0key000000000}
+
+x-demo-volumes: &demo-volumes
+  - ${WI_DATA_DIR:-./data/compose}:/srv/wi-data
+  - ${WI_SECRETS_DIR:-./secrets}:/run/wi-secrets:ro
+  - ./demo/public:/srv/demo-public:ro
+
+services:
+  api:
+    environment: *demo-env
+    volumes: *demo-volumes
+  worker:
+    environment: *demo-env
+    volumes: *demo-volumes
