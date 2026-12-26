@@ -892,6 +892,266 @@
         "title": "Calculation",
         "type": "object"
       },
+      "CashFlowItem": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_label": {
+            "title": "Account Label",
+            "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Entry Ids",
+            "type": "array"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "last_date": {
+            "format": "date",
+            "title": "Last Date",
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "month": {
+            "description": "YYYY-MM of the effective dates",
+            "title": "Month",
+            "type": "string"
+          },
+          "native_amount": {
+            "description": "Metric-positive amount in ``currency``.",
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Native Amount",
+            "type": "string"
+          },
+          "posting_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Posting Ids",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "rate_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Rate Dates",
+            "type": "array"
+          },
+          "rate_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Rate Ids",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reporting_amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In report currency; null if unknown.",
+            "title": "Reporting Amount"
+          },
+          "source_event_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Source Event Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "metric",
+          "month",
+          "account_id",
+          "account_label",
+          "category_id",
+          "currency",
+          "native_amount",
+          "reporting_amount",
+          "quality",
+          "first_date",
+          "last_date",
+          "entry_ids",
+          "posting_ids",
+          "source_event_ids",
+          "rate_ids",
+          "rate_dates"
+        ],
+        "title": "CashFlowItem",
+        "type": "object"
+      },
+      "CashFlowReport": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "calculation_version": {
+            "default": "finance-v1",
+            "title": "Calculation Version",
+            "type": "string"
+          },
+          "data_coverage": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Data Coverage",
+            "type": "object"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CashFlowItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/MissingInput"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "monthly": {
+            "items": {
+              "$ref": "#/components/schemas/MonthTotals"
+            },
+            "title": "Monthly",
+            "type": "array"
+          },
+          "report": {
+            "enum": [
+              "cash_flow",
+              "net_worth"
+            ],
+            "title": "Report",
+            "type": "string"
+          },
+          "report_currency": {
+            "title": "Report Currency",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "totals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Total"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "report",
+          "as_of",
+          "report_currency",
+          "status",
+          "data_coverage",
+          "missing_inputs",
+          "input_manifest_hash",
+          "totals",
+          "start",
+          "end",
+          "account_id",
+          "items",
+          "monthly"
+        ],
+        "title": "CashFlowReport",
+        "type": "object"
+      },
       "CategorizeIn": {
         "additionalProperties": false,
         "properties": {
@@ -5890,6 +6150,28 @@
         "title": "MatchedEventRead",
         "type": "object"
       },
+      "Metric": {
+        "enum": [
+          "operating_income",
+          "investment_income",
+          "realized_gain_loss",
+          "consumption",
+          "refunds",
+          "fees",
+          "taxes",
+          "rounding",
+          "transfers_out",
+          "transfers_in",
+          "card_repayments",
+          "card_cash_advances",
+          "investment_purchases",
+          "investment_disposals",
+          "unclassified_outflows",
+          "unclassified_inflows"
+        ],
+        "title": "Metric",
+        "type": "string"
+      },
       "MetricRead": {
         "properties": {
           "accepted_tags": {
@@ -5953,6 +6235,79 @@
           "values"
         ],
         "title": "MetricRead",
+        "type": "object"
+      },
+      "MissingInput": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "count": {
+            "default": 1,
+            "description": "How many postings/items this affects.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "currency_pair": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "e.g. CRC/USD (from/to)",
+            "title": "Currency Pair"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "kind": {
+            "description": "fx_rate / opening_balance / market_value / classification",
+            "title": "Kind",
+            "type": "string"
+          },
+          "rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "title": "MissingInput",
         "type": "object"
       },
       "ModelInfo": {
@@ -6021,6 +6376,311 @@
           "used"
         ],
         "title": "ModelInfo",
+        "type": "object"
+      },
+      "MonthTotals": {
+        "properties": {
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "totals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Total"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "month",
+          "totals"
+        ],
+        "title": "MonthTotals",
+        "type": "object"
+      },
+      "NetWorthItem": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_label": {
+            "title": "Account Label",
+            "type": "string"
+          },
+          "account_subtype": {
+            "title": "Account Subtype",
+            "type": "string"
+          },
+          "account_type": {
+            "title": "Account Type",
+            "type": "string"
+          },
+          "carrying_value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ledger carrying value of securities (never added).",
+            "title": "Carrying Value"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "included_in_total": {
+            "title": "Included In Total",
+            "type": "boolean"
+          },
+          "last_posting_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Posting Date"
+          },
+          "movement_sum": {
+            "description": "Sum of ledger postings through as_of.",
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Movement Sum",
+            "type": "string"
+          },
+          "native_balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ledger-signed balance (or market value) in ``currency``; null if unknown.",
+            "title": "Native Balance"
+          },
+          "opening_anchor_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Anchor Date"
+          },
+          "opening_anchor_entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Anchor Entry Id"
+          },
+          "posting_count": {
+            "title": "Posting Count",
+            "type": "integer"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Price Ids",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/Quality"
+          },
+          "rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Date"
+          },
+          "rate_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Rate Ids",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reporting_value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In report currency; null if unknown.",
+            "title": "Reporting Value"
+          },
+          "section": {
+            "description": "cash / investments / other_assets / liabilities / in_transit / unreconciled",
+            "title": "Section",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "account_label",
+          "account_type",
+          "account_subtype",
+          "section",
+          "currency",
+          "native_balance",
+          "movement_sum",
+          "reporting_value",
+          "included_in_total",
+          "quality",
+          "posting_count",
+          "last_posting_date",
+          "rate_ids"
+        ],
+        "title": "NetWorthItem",
+        "type": "object"
+      },
+      "NetWorthReport": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "calculation_version": {
+            "default": "finance-v1",
+            "title": "Calculation Version",
+            "type": "string"
+          },
+          "data_coverage": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Data Coverage",
+            "type": "object"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NetWorthItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "missing_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/MissingInput"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "report": {
+            "enum": [
+              "cash_flow",
+              "net_worth"
+            ],
+            "title": "Report",
+            "type": "string"
+          },
+          "report_currency": {
+            "title": "Report Currency",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "totals": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Total"
+            },
+            "title": "Totals",
+            "type": "object"
+          }
+        },
+        "required": [
+          "report",
+          "as_of",
+          "report_currency",
+          "status",
+          "data_coverage",
+          "missing_inputs",
+          "input_manifest_hash",
+          "totals",
+          "items"
+        ],
+        "title": "NetWorthReport",
         "type": "object"
       },
       "NumberFormat": {
@@ -6529,6 +7189,19 @@
         "title": "PurgeResponse",
         "type": "object"
       },
+      "Quality": {
+        "enum": [
+          "ok",
+          "stale_fx",
+          "missing_fx",
+          "missing_opening_balance",
+          "market_value_unavailable",
+          "unreconciled",
+          "in_transit"
+        ],
+        "title": "Quality",
+        "type": "string"
+      },
       "RateBasis": {
         "description": "Published reference rates vs rates realized by an executed conversion.",
         "enum": [
@@ -6732,6 +7405,14 @@
         ],
         "title": "ReplacementIn",
         "type": "object"
+      },
+      "ReportStatus": {
+        "enum": [
+          "complete",
+          "partial"
+        ],
+        "title": "ReportStatus",
+        "type": "string"
       },
       "ResearchAnswer": {
         "description": "Structured answer: claims with resolvable source/calculation IDs, or an abstention.",
@@ -8576,6 +9257,55 @@
         ],
         "title": "SyncResponse",
         "type": "object"
+      },
+      "Total": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TotalStatus"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In report currency; null if unknown.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "status"
+        ],
+        "title": "Total",
+        "type": "object"
+      },
+      "TotalStatus": {
+        "enum": [
+          "complete",
+          "partial",
+          "not_applicable"
+        ],
+        "title": "TotalStatus",
+        "type": "string"
       },
       "TransferKind": {
         "description": "What an internal transfer is, from the owner's point of view (never consumption).",
@@ -10498,6 +11228,236 @@
         "summary": "Update Rule",
         "tags": [
           "categories"
+        ]
+      }
+    },
+    "/api/v1/finance/cash-flow": {
+      "get": {
+        "description": "Income, consumption, fees, taxes, savings and transfers between ``start`` and ``end``.",
+        "operationId": "getCashFlowReport",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Report currency (USD or CRC); default home.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Report currency (USD or CRC); default home.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashFlowReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Account not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Cash Flow",
+        "tags": [
+          "finance"
+        ]
+      }
+    },
+    "/api/v1/finance/net-worth": {
+      "get": {
+        "description": "Balances, debts and net worth as of ``as_of`` (default today), converted as of then.",
+        "operationId": "getNetWorthReport",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "description": "Report currency (USD or CRC); default home.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Report currency (USD or CRC); default home.",
+              "title": "Currency"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetWorthReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Net Worth",
+        "tags": [
+          "finance"
         ]
       }
     },
