@@ -55,6 +55,11 @@ from app.jobs.queue import enqueue
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import AccountStatus, AccountSubtype
 from app.ledger.models import Account
+from app.ledger.reconciliation import (
+    STATEMENT_BALANCES_KEY,
+    has_statement_balances,
+    persist_statement_balances,
+)
 from app.ledger.service import CASH_SUBTYPES, audit
 
 PARSE_JOB_TYPE = "import.parse"
@@ -548,20 +553,20 @@ def parse_batch(
     annotate_staged_rows(session, workspace_id, account, rows)  # WI-09 category suggestions
     session.add_all(rows)
     counts = counters_for(rows)
-    has_balances = bool(result.balance_snapshots) or (
-        result.statement_metadata.opening_balance is not None
-        and result.statement_metadata.closing_balance is not None
-    )
+    balances = persist_statement_balances(session, batch, account, result)
     batch.counters = {
         **counts,
         "balances_reported": len(result.balance_snapshots),
         "period_start": _iso(result.manifest.reported_period_start),
         "period_end": _iso(result.manifest.reported_period_end),
+        STATEMENT_BALANCES_KEY: balances,
     }
-    # TODO(WI-08): reconcile opening + movements = closing; until then only "unverified" when
-    # the statement reports no balances at all (never "reconciled").
+    # Reconciled after approval (app.ledger.reconciliation); without both statement balances
+    # the batch can only ever be "unverified", never "reconciled".
     batch.reconciliation_status = (
-        ReconciliationStatus.PENDING if has_balances else ReconciliationStatus.UNVERIFIED
+        ReconciliationStatus.PENDING
+        if has_statement_balances(balances)
+        else ReconciliationStatus.UNVERIFIED
     )
     batch.status = review_stage(counts)  # uploaded -> validated (-> review_required)
     batch.revision += 1

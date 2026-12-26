@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
+from app.api.reconciliation import ReconciliationRead
 from app.auth.deps import AppSettings, CurrentWorkspace
 from app.backup.retention import retention_until_for
 from app.core.db import DbSession
@@ -36,6 +37,8 @@ from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStat
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
 from app.intelligence.categorization.schemas import CategorySuggestionRead
+from app.ledger.reconciliation import compute_batch_reconciliation
+from app.portfolio.broker_import import is_broker_batch
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -84,11 +87,9 @@ class ReconciliationItemRead(BaseModel):
     reasons: list[str]
 
 
-class ReconciliationRead(BaseModel):
-    status: ReconciliationStatus
-    note: str = Field(
-        description="Reconciliation against statement balances is not computed yet (WI-08)."
-    )
+class ImportReconciliationRead(ReconciliationRead):
+    """Statement reconciliation (WI-08) plus broker snapshot checks (WI-15)."""
+
     items: list[ReconciliationItemRead] = Field(
         default_factory=list, description="Broker position and cash checks (WI-15)."
     )
@@ -113,7 +114,13 @@ class ImportRead(BaseModel):
     period_start: date | None
     period_end: date | None
     counters: ImportCounters
-    reconciliation: ReconciliationRead
+    reconciliation: ImportReconciliationRead = Field(
+        description=(
+            "Computed live against the current ledger on every read. `status` and the stored "
+            "`counters` reflect the outcome at approval and can differ after later ledger changes "
+            "(e.g. an older statement imported afterwards)."
+        )
+    )
     job: JobRead | None
     duplicate_candidates: list[DuplicateRead]
 
@@ -185,7 +192,20 @@ def _duplicates(db: DbSession, batch: ImportBatch) -> list[DuplicateRead]:
     return out
 
 
-def _read(db: DbSession, batch: ImportBatch, *, with_duplicates: bool = True) -> dict[str, Any]:
+def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRead:
+    base = ReconciliationRead.of(compute_batch_reconciliation(db, batch))
+    items = [
+        ReconciliationItemRead.model_validate(i)
+        for i in batch.counters.get("reconciliation", {}).get("items", [])
+    ]
+    fields = dict(base)
+    if is_broker_batch(batch):  # broker snapshot checks decide the status (WI-15)
+        fields["status"] = batch.reconciliation_status
+    return ImportReconciliationRead(**fields, items=items)
+
+
+def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
+    """Response fields; ``detail=False`` (history list) skips duplicates and reconciliation."""
     job = parse_job_for(db, batch)
     c = batch.counters
     return {
@@ -200,17 +220,9 @@ def _read(db: DbSession, batch: ImportBatch, *, with_duplicates: bool = True) ->
         "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
-        "reconciliation": ReconciliationRead(
-            status=batch.reconciliation_status,
-            note="TODO(WI-08): opening + movements = closing check; never reported as reconciled"
-            " without balances.",
-            items=[
-                ReconciliationItemRead.model_validate(i)
-                for i in c.get("reconciliation", {}).get("items", [])
-            ],
-        ),
+        "reconciliation": _reconciliation(db, batch) if detail else None,
         "job": JobRead.of(job) if job is not None else None,
-        "duplicate_candidates": _duplicates(db, batch) if with_duplicates else [],
+        "duplicate_candidates": _duplicates(db, batch) if detail else [],
     }
 
 
@@ -292,7 +304,7 @@ def list_imports(
     with db.begin():
         out = []
         for batch in db.scalars(stmt):
-            detail = _read(db, batch, with_duplicates=False)
+            detail = _read(db, batch, detail=False)
             out.append(
                 ImportSummary(
                     **{k: v for k, v in detail.items() if k in ImportSummary.model_fields},
@@ -304,7 +316,7 @@ def list_imports(
 
 @router.get("/{import_id}", operation_id="getImport", responses=_ERRORS)
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
-    """Status, validation counters, duplicate candidates and reconciliation placeholder."""
+    """Status, validation counters, duplicate candidates and statement reconciliation."""
     with db.begin():
         return ImportRead(**_read(db, _get_batch(db, workspace.id, import_id)))
 
@@ -562,6 +574,7 @@ def approve_import_route(
     import_id: uuid.UUID,
     body: ApproveIn,
     workspace: CurrentWorkspace,
+    settings: AppSettings,
     db: DbSession,
     response: Response,
 ) -> ApprovalRead:
@@ -578,6 +591,7 @@ def approve_import_route(
                 ],
                 fx_rate_id=body.fx_rate_id,
                 accept_suggestions=body.accept_suggestions,
+                transfer_window_business_days=settings.transfer_match_window_business_days,
             )
             out = ApprovalRead.of(result)
     except ReviewChangedError:

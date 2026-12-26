@@ -298,7 +298,7 @@ def test_crc_statement_with_repeated_rows_and_fx_rollback(
     profile = make_profile(session_factory, ws, CRC_CHECKING)
     batch = _import(api, session_factory, settings_db, crc_checking_csv(), account, profile)
     assert batch["status"] == "validated" and batch["counters"]["valid"] == 7
-    assert batch["reconciliation"]["status"] == "pending"  # balances reported; TODO(WI-08)
+    assert batch["reconciliation"]["status"] == "pending"  # balances reported, not approved yet
 
     code, body = _approve(api, batch)
     assert code == 422 and body["code"] == "fx_rate_required"

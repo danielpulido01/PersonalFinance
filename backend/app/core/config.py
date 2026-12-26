@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     # FX rates older than this many calendar days (as-of minus rate date) are labeled stale.
     fx_stale_after_days: int = Field(default=5, ge=0, le=366)
 
+    # Transfer matching: max business days (Mon-Fri; bank holidays are not excluded in the MVP)
+    # between the two legs of a candidate.
+    transfer_match_window_business_days: int = Field(default=3, ge=0, le=15)
+
     # --- Auth (single local owner, server-side sessions) ---
     # Idle timeout (sliding) and absolute lifetime of a login session.
     session_idle_minutes: int = Field(default=30, ge=1, le=24 * 60)

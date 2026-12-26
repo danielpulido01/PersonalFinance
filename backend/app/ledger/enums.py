@@ -35,6 +35,7 @@ class AccountSubtype(StrEnum):
     TAXES = "taxes"
     ROUNDING = "rounding"
     SUSPENSE = "suspense"
+    TRANSFER_CLEARING = "transfer_clearing"
     OTHER = "other"
 
 
@@ -49,6 +50,7 @@ SUBTYPES_BY_TYPE: dict[AccountType, frozenset[AccountSubtype]] = {
             AccountSubtype.BROKER_SECURITY,
             AccountSubtype.RECEIVABLE,
             AccountSubtype.SUSPENSE,
+            AccountSubtype.TRANSFER_CLEARING,
             AccountSubtype.OTHER,
         }
     ),
@@ -138,6 +140,14 @@ class TransferMatchStatus(StrEnum):
     PROPOSED = "proposed"
     CONFIRMED = "confirmed"
     REJECTED = "rejected"
+
+
+class TransferKind(StrEnum):
+    """What an internal transfer is, from the owner's point of view (never consumption)."""
+
+    CARD_REPAYMENT = "card_repayment"  # bank cash -> card liability
+    CARD_CASH_ADVANCE = "card_cash_advance"  # card liability -> bank cash
+    INTERNAL_TRANSFER = "internal_transfer"  # between owner cash accounts
 
 
 def is_entry_mutable(status: EntryStatus) -> bool:

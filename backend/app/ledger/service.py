@@ -81,6 +81,10 @@ def suspense_label(currency: str) -> str:
     return f"Review suspense {currency}"
 
 
+def transfer_clearing_label(currency: str) -> str:
+    return f"Transfers in transit {currency}"
+
+
 @dataclass(frozen=True)
 class PostResult:
     entry: JournalEntry
@@ -757,6 +761,22 @@ def suspense_account(session: Session, workspace_id: uuid.UUID, currency: str) -
     )
 
 
+def transfer_clearing_account(session: Session, workspace_id: uuid.UUID, currency: str) -> Account:
+    """Clearing account for confirmed internal transfers (one per currency).
+
+    Each leg of a confirmed transfer is booked against it on the leg's own date, so the two
+    legs net to zero here; it is never income, consumption or a holding.
+    """
+    return _system_account(
+        session,
+        workspace_id,
+        type=AccountType.ASSET,
+        subtype=AccountSubtype.TRANSFER_CLEARING,
+        label=transfer_clearing_label(currency),
+        currency=currency,
+    )
+
+
 def post_opening_balance(
     session: Session,
     workspace_id: uuid.UUID,
@@ -766,12 +786,36 @@ def post_opening_balance(
     effective_date: date,
     fx_rate_id: uuid.UUID | None = None,
     actor: str = "owner",
+    idempotency_key: str | None = None,
 ) -> JournalEntry:
     """Book an opening balance against Opening equity (never income).
 
     ``balance`` uses the account's natural sign: positive = money held (asset) or owed
-    (liability). Idempotent per account (key ``opening:<account_id>``).
+    (liability). Idempotent per account (default key ``opening:<account_id>``).
     """
+    draft = opening_balance_draft(
+        session,
+        workspace_id,
+        account,
+        balance=balance,
+        effective_date=effective_date,
+        fx_rate_id=fx_rate_id,
+        idempotency_key=idempotency_key or f"opening:{account.id}",
+    )
+    return post_entry(session, workspace_id, draft, actor=actor).entry
+
+
+def opening_balance_draft(
+    session: Session,
+    workspace_id: uuid.UUID,
+    account: Account,
+    *,
+    balance: object,
+    effective_date: date,
+    fx_rate_id: uuid.UUID | None = None,
+    idempotency_key: str | None = None,
+) -> DraftEntry:
+    """Validated (unposted) opening balance entry; see :func:`post_opening_balance`."""
     if account.type not in (AccountType.ASSET, AccountType.LIABILITY):
         raise LedgerError(
             "opening_balance_not_allowed",
@@ -800,10 +844,10 @@ def post_opening_balance(
         effective_date=effective_date,
         type=EntryType.OPENING_BALANCE,
         description="Opening balance",
-        idempotency_key=f"opening:{account.id}",
+        idempotency_key=idempotency_key,
         postings=(
             DraftPosting(account.id, signed, account.currency, fx_rate_id=fx_rate_id),
             DraftPosting(equity.id, -signed, account.currency, fx_rate_id=fx_rate_id),
         ),
     )
-    return post_entry(session, workspace_id, draft, actor=actor).entry
+    return draft

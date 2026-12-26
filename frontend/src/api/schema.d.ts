@@ -25,6 +25,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account_id}/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Account Reconciliation
+         * @description Statement balance checkpoints vs the ledger, and each imported statement's check.
+         */
+        get: operations["getAccountReconciliation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -314,7 +334,7 @@ export interface paths {
         };
         /**
          * Get Import
-         * @description Status, validation counters, duplicate candidates and reconciliation placeholder.
+         * @description Status, validation counters, duplicate candidates and statement reconciliation.
          */
         get: operations["getImport"];
         put?: never;
@@ -846,6 +866,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transfers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transfers
+         * @description Transfer candidates (default: open proposals), best score first.
+         */
+        get: operations["listTransfers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfers/{transfer_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Transfer Route
+         * @description Confirm a candidate: both legs are re-booked as an internal transfer (idempotent).
+         */
+        post: operations["confirmTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transfers/{transfer_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Transfer Route
+         * @description Dismiss a candidate; its rows stay booked as imported (idempotent).
+         */
+        post: operations["rejectTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -942,6 +1022,30 @@ export interface components {
             /** Subtype */
             subtype: string;
             type: components["schemas"]["AccountType"];
+        };
+        /** AccountReconciliationRead */
+        AccountReconciliationRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Checkpoints */
+            checkpoints: components["schemas"]["CheckpointRead"][];
+            /** Currency */
+            currency: string;
+            /** Last Reconciled Date */
+            last_reconciled_date: string | null;
+            /**
+             * Ledger Balance
+             * @example 1234.56
+             */
+            ledger_balance: string;
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /** Statements */
+            statements: components["schemas"]["StatementReconciliationRead"][];
+            status: components["schemas"]["ReconciliationStatus"];
         };
         /**
          * AccountStatus
@@ -1230,6 +1334,42 @@ export interface components {
             active?: boolean | null;
             /** Name */
             name?: string | null;
+        };
+        /** CheckpointRead */
+        CheckpointRead: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /**
+             * Difference
+             * @example 1234.56
+             */
+            difference: string;
+            /**
+             * Kind
+             * @description `opening` (balance before the day) or `closing` (end of day).
+             */
+            kind: string;
+            /**
+             * Ledger Balance
+             * @example 1234.56
+             */
+            ledger_balance: string;
+            /**
+             * Snapshot Id
+             * Format: uuid
+             */
+            snapshot_id: string;
+            /** Source File Id */
+            source_file_id: string | null;
+            /**
+             * Statement Balance
+             * @example 1234.56
+             */
+            statement_balance: string;
+            status: components["schemas"]["ReconciliationStatus"];
         };
         /** ChunkResponse */
         ChunkResponse: {
@@ -1838,7 +1978,8 @@ export interface components {
             period_start: string | null;
             /** Profile Id */
             profile_id: string | null;
-            reconciliation: components["schemas"]["ReconciliationRead"];
+            /** @description Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
+            reconciliation: components["schemas"]["ImportReconciliationRead"];
             /**
              * Reimport
              * @description True when these exact bytes were already uploaded.
@@ -2007,13 +2148,70 @@ export interface components {
             period_start: string | null;
             /** Profile Id */
             profile_id: string | null;
-            reconciliation: components["schemas"]["ReconciliationRead"];
+            /** @description Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
+            reconciliation: components["schemas"]["ImportReconciliationRead"];
             /**
              * Revision
              * @description Send back with approve (optimistic concurrency).
              */
             revision: number;
             status: components["schemas"]["ImportStage"];
+        };
+        /**
+         * ImportReconciliationRead
+         * @description Statement reconciliation (WI-08) plus broker snapshot checks (WI-15).
+         */
+        ImportReconciliationRead: {
+            /**
+             * Basis
+             * @description `booked` once approved (ledger rows); `statement_preview` before approval.
+             */
+            basis: string;
+            /**
+             * Booked Movement
+             * @example 1234.56
+             */
+            booked_movement: string;
+            /** Closing Balance */
+            closing_balance: string | null;
+            /**
+             * Difference
+             * @description closing - expected_closing
+             */
+            difference: string | null;
+            /**
+             * Expected Closing
+             * @description opening + booked movements
+             */
+            expected_closing: string | null;
+            /**
+             * Items
+             * @description Broker position and cash checks (WI-15).
+             */
+            items?: components["schemas"]["ReconciliationItemRead"][];
+            /**
+             * Ledger Closing
+             * @description Ledger balance at period_end (when the ledger is anchored).
+             */
+            ledger_closing: string | null;
+            /** Ledger Difference */
+            ledger_difference: string | null;
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /** Opening Balance */
+            opening_balance: string | null;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /**
+             * Statement Movement
+             * @description Sum of every statement row (null if a row has no readable amount).
+             */
+            statement_movement: string | null;
+            status: components["schemas"]["ReconciliationStatus"];
+            /** Unmatched Rows */
+            unmatched_rows: components["schemas"]["UnmatchedRowRead"][];
         };
         /** ImportRowError */
         ImportRowError: {
@@ -2712,20 +2910,6 @@ export interface components {
              */
             status: "matched" | "discrepancy" | "unverified" | "blocked";
         };
-        /** ReconciliationRead */
-        ReconciliationRead: {
-            /**
-             * Items
-             * @description Broker position and cash checks (WI-15).
-             */
-            items?: components["schemas"]["ReconciliationItemRead"][];
-            /**
-             * Note
-             * @description Reconciliation against statement balances is not computed yet (WI-08).
-             */
-            note: string;
-            status: components["schemas"]["ReconciliationStatus"];
-        };
         /**
          * ReconciliationStatus
          * @description ``unverified`` when balances are missing - never reported as reconciled.
@@ -3237,6 +3421,60 @@ export interface components {
             /** Period Start */
             period_start?: string | null;
         };
+        /** StatementReconciliationRead */
+        StatementReconciliationRead: {
+            /**
+             * Basis
+             * @description `booked` once approved (ledger rows); `statement_preview` before approval.
+             */
+            basis: string;
+            /**
+             * Booked Movement
+             * @example 1234.56
+             */
+            booked_movement: string;
+            /** Closing Balance */
+            closing_balance: string | null;
+            /**
+             * Difference
+             * @description closing - expected_closing
+             */
+            difference: string | null;
+            /**
+             * Expected Closing
+             * @description opening + booked movements
+             */
+            expected_closing: string | null;
+            /**
+             * Import Id
+             * Format: uuid
+             */
+            import_id: string;
+            import_status: components["schemas"]["ImportStage"];
+            /**
+             * Ledger Closing
+             * @description Ledger balance at period_end (when the ledger is anchored).
+             */
+            ledger_closing: string | null;
+            /** Ledger Difference */
+            ledger_difference: string | null;
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /** Opening Balance */
+            opening_balance: string | null;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /**
+             * Statement Movement
+             * @description Sum of every statement row (null if a row has no readable amount).
+             */
+            statement_movement: string | null;
+            status: components["schemas"]["ReconciliationStatus"];
+            /** Unmatched Rows */
+            unmatched_rows: components["schemas"]["UnmatchedRowRead"][];
+        };
         /** SyncCoverage */
         SyncCoverage: {
             /**
@@ -3296,6 +3534,118 @@ export interface components {
             older_filing_pages_skipped: number;
             /** Sources */
             sources: components["schemas"]["SourceProvenance"][];
+        };
+        /**
+         * TransferKind
+         * @description What an internal transfer is, from the owner's point of view (never consumption).
+         * @enum {string}
+         */
+        TransferKind: "card_repayment" | "card_cash_advance" | "internal_transfer";
+        /** TransferLegRead */
+        TransferLegRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Account Subtype */
+            account_subtype: string;
+            /**
+             * Amount
+             * @description Signed from the account's view (+ = money in).
+             * @example 1234.56
+             */
+            amount: string;
+            /**
+             * Booked Date
+             * Format: date
+             */
+            booked_date: string;
+            /** Currency */
+            currency: string;
+            /** Description */
+            description: string | null;
+            /** Reference */
+            reference: string | null;
+            /**
+             * Source Event Id
+             * Format: uuid
+             */
+            source_event_id: string;
+        };
+        /**
+         * TransferMatchStatus
+         * @enum {string}
+         */
+        TransferMatchStatus: "proposed" | "confirmed" | "rejected";
+        /** TransferRead */
+        TransferRead: {
+            /**
+             * Ambiguous
+             * @description A leg also appears in another open candidate; the owner must choose.
+             */
+            ambiguous: boolean;
+            /** Business Days Apart */
+            business_days_apart: number | null;
+            /**
+             * Confidence
+             * @description high / medium / low
+             */
+            confidence: string;
+            /** Confirmed At */
+            confirmed_at: string | null;
+            /** Cross Currency */
+            cross_currency: boolean;
+            /** Entry Ids */
+            entry_ids: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Implied Rate
+             * @description Executed CRC per USD implied by both amounts (cross-currency only).
+             */
+            implied_rate: string | null;
+            inflow: components["schemas"]["TransferLegRead"];
+            /** @description card_repayment / card_cash_advance / internal_transfer (never consumption). */
+            kind: components["schemas"]["TransferKind"];
+            /**
+             * Match Score
+             * @description 0..1 confidence score (decimal string).
+             */
+            match_score: string;
+            outflow: components["schemas"]["TransferLegRead"];
+            /** Reference Match */
+            reference_match: boolean;
+            /** Rejected Reason */
+            rejected_reason: string | null;
+            /**
+             * Requires Confirmation
+             * @description True while the candidate is proposed.
+             */
+            requires_confirmation: boolean;
+            status: components["schemas"]["TransferMatchStatus"];
+        };
+        /** UnmatchedRowRead */
+        UnmatchedRowRead: {
+            /**
+             * Amount
+             * @description Ledger sign; null when the row has no amount.
+             */
+            amount: string | null;
+            /** Booked Date */
+            booked_date: string | null;
+            /** Row Number */
+            row_number: number;
+            /**
+             * Status
+             * @description Staged row status (rejected, invalid, valid, ...).
+             */
+            status: string;
         };
         /**
          * ValueStatus
@@ -3468,6 +3818,73 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAccountReconciliation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountReconciliationRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7010,6 +7427,218 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CorrectionRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTransfers: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["TransferMatchStatus"] | null;
+                account_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferRead"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirmTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rejectTransfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transfer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferRead"];
                 };
             };
             /** @description Authentication required */
