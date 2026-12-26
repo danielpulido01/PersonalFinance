@@ -330,11 +330,12 @@ def known_revisions() -> frozenset[str] | None:
     return frozenset(rev.revision for rev in script.walk_revisions())
 
 
+# Constant query (the schema names are fixed literals), usable through psql in prefix mode.
 _TARGET_TABLES_SQL = (
     "SELECT count(*) FROM information_schema.tables "
-    "WHERE table_schema IN ({schemas}) "
+    "WHERE table_schema IN ('private', 'market', 'research', 'ops') "
     "OR (table_schema = 'public' AND table_name = 'alembic_version')"
-).format(schemas=", ".join(f"'{name}'" for name in APP_SCHEMAS))
+)
 
 
 def _assert_target_empty(database_url: str, pg_prefix: Sequence[str] = ()) -> None:
