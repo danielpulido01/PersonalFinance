@@ -9,8 +9,8 @@
 
 Public data only. This revision is self-contained: it must not import application code.
 
-Revision ID: 0004_research_filing_index
-Revises: 0003_research_watchlist
+Revision ID: 0005_research_filing_index
+Revises: 0004
 Create Date: 2026-12-25 23:00:00
 """
 
@@ -19,8 +19,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0004_research_filing_index"
-down_revision: str | Sequence[str] | None = "0003_research_watchlist"
+revision: str = "0005_research_filing_index"
+down_revision: str | Sequence[str] | None = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
