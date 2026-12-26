@@ -1,0 +1,542 @@
+"""Import staging: upload -> encrypted source file -> import batch -> parse job -> staged rows.
+
+Flow (blueprint section 4, steps 1-4):
+
+1. :func:`create_import` validates the upload (WI-04 helpers: size cap, extension, signature,
+   macro/zip-bomb checks, streamed SHA-256), stores the bytes encrypted in the private blob
+   store under an opaque id, records ``private.source_file`` (UQ(workspace, sha256)) and an
+   ``import_batch``, and enqueues an idempotent ``import.parse`` job. Uploading the exact same
+   bytes again with the same profile is a no-op that returns the existing batch.
+2. :func:`parse_import_job` (worker) runs the adapter and writes one ``staged_row`` per data
+   row: normalized fields, fingerprint, external id, row error code, duplicate classification
+   (:mod:`app.ingestion.dedup`) and a *reference* to the raw row inside the encrypted source
+   file (raw text is never copied into the database). Nothing is posted here.
+
+Approval lives in :mod:`app.ingestion.approval`.
+"""
+
+from __future__ import annotations
+
+import io
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, BinaryIO
+
+from sqlalchemy import or_, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
+
+from app.core.errors import AppError
+from app.core.storage import BlobStore, StorageError, open_blob_store
+from app.ingestion.adapters import adapter_for
+from app.ingestion.contracts import CashTransactionEvent, ImportResult
+from app.ingestion.dedup import ExistingEvent, RowIdentity, classify_rows
+from app.ingestion.enums import (
+    ImportStage,
+    ReconciliationStatus,
+    SourceType,
+    StagedRowStatus,
+)
+from app.ingestion.errors import ImportFileError
+from app.ingestion.file_validation import validate_upload
+from app.ingestion.fingerprint import row_fingerprint
+from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
+from app.ingestion.profile_service import to_ref
+from app.ingestion.profiles import ImportProfileConfig
+from app.jobs.models import Job
+from app.jobs.queue import enqueue
+from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
+from app.ledger.enums import AccountStatus, AccountSubtype
+from app.ledger.models import Account
+from app.ledger.service import CASH_SUBTYPES, audit
+
+PARSE_JOB_TYPE = "import.parse"
+#: Source namespace of bank/card statement IDs (scoped to the account by the UQ constraint).
+STATEMENT_NAMESPACE = "statement"
+CASH_EVENT_TYPE = "cash_transaction"
+
+#: Row statuses whose duplicate classification is (re)computed against the database.
+CLASSIFIABLE = frozenset(
+    {StagedRowStatus.VALID, StagedRowStatus.DUPLICATE, StagedRowStatus.DUPLICATE_CANDIDATE}
+)
+
+
+def _not_found(what: str) -> AppError:
+    return AppError("not_found", f"The {what} was not found.", status_code=404)
+
+
+@dataclass(frozen=True)
+class CreatedImport:
+    batch: ImportBatch
+    job: Job | None
+    created: bool
+
+
+def parser_version_for(config: ImportProfileConfig) -> str:
+    adapter = adapter_for(config.format)
+    return f"{adapter.name}/{adapter.version}"[:32]
+
+
+def file_error(exc: ImportFileError) -> AppError:
+    status = 413 if exc.code.value == "file_too_large" else 422
+    return AppError(exc.code.value, exc.message, status_code=status, field="file")
+
+
+def _source_type(config: ImportProfileConfig, account: Account) -> SourceType:
+    card = account.subtype == AccountSubtype.CREDIT_CARD
+    if config.format == "xlsx":
+        return SourceType.CARD_XLSX if card else SourceType.BANK_XLSX
+    return SourceType.CARD_CSV if card else SourceType.BANK_CSV
+
+
+def load_import_account(
+    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
+) -> Account:
+    account = session.scalars(
+        select(Account).where(Account.workspace_id == workspace_id, Account.id == account_id)
+    ).first()
+    if account is None:
+        raise _not_found("account")
+    if (
+        account.status != AccountStatus.ACTIVE
+        or account.subtype not in CASH_SUBTYPES
+        or account.subtype == AccountSubtype.BROKER_CASH
+        or account.currency is None
+    ):
+        # TODO(WI-15): broker accounts import through the IBKR mapping instead.
+        raise AppError(
+            "account_not_importable",
+            "Statements can be imported into active bank, cash or card accounts only.",
+            status_code=422,
+            field="account_id",
+        )
+    return account
+
+
+def _store_source_file(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    data: bytes,
+    sha256: str,
+    source_type: SourceType,
+    parser_version: str,
+    store: BlobStore,
+) -> SourceFile:
+    """Get or create the ``source_file`` for these bytes (stored encrypted once)."""
+    stmt = select(SourceFile).where(
+        SourceFile.workspace_id == workspace_id, SourceFile.content_sha256 == sha256
+    )
+    existing = session.scalars(stmt).first()
+    if existing is not None:
+        return existing
+    blob_id = store.put(data)
+    try:
+        new_id = session.scalar(
+            insert(SourceFile)
+            .values(
+                workspace_id=workspace_id,
+                source_type=source_type,
+                content_sha256=sha256,
+                encrypted_blob_ref=blob_id,
+                byte_size=len(data),
+                parser_version=parser_version,
+            )
+            .on_conflict_do_nothing(index_elements=["workspace_id", "content_sha256"])
+            .returning(SourceFile.id)
+        )
+    except BaseException:
+        store.delete(blob_id)
+        raise
+    if new_id is None:  # a concurrent upload of the same bytes won the race
+        store.delete(blob_id)
+        return session.scalars(stmt).one()
+    source_file = session.get(SourceFile, new_id)
+    assert source_file is not None  # noqa: S101 - just inserted
+    return source_file
+
+
+def create_import(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    account_id: uuid.UUID,
+    profile_id: uuid.UUID,
+    stream: BinaryIO,
+    filename: str,
+    store: BlobStore,
+    max_bytes: int,
+    actor: str = "owner",
+) -> CreatedImport:
+    """Validate, store and stage an upload in the caller's transaction (flushes only).
+
+    The client file name is used for the extension check only and never stored.
+    """
+    account = load_import_account(session, workspace_id, account_id)
+    profile = session.scalars(
+        select(ImportProfile).where(
+            ImportProfile.workspace_id == workspace_id, ImportProfile.id == profile_id
+        )
+    ).first()
+    if profile is None:
+        raise _not_found("import profile")
+    ref = to_ref(profile)
+    config = ref.configuration
+    if not isinstance(config, ImportProfileConfig):
+        # TODO(WI-15): IBKR Flex XML statements import through the broker mapping.
+        raise AppError(
+            "profile_not_supported",
+            "Only CSV/XLSX statement profiles can be used here.",
+            status_code=422,
+            field="profile_id",
+        )
+    try:
+        validated = validate_upload(
+            stream, filename, max_bytes=max_bytes, expected_format=config.format
+        )
+    except ImportFileError as exc:
+        raise file_error(exc) from None
+    parser_version = parser_version_for(config)
+    # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+        {"k": f"import_upload:{workspace_id}:{validated.sha256}"},
+    )
+    source_file = _store_source_file(
+        session,
+        workspace_id,
+        data=validated.data,
+        sha256=validated.sha256,
+        source_type=_source_type(config, account),
+        parser_version=parser_version,
+        store=store,
+    )
+    existing = session.scalars(
+        select(ImportBatch).where(
+            ImportBatch.workspace_id == workspace_id,
+            ImportBatch.file_id == source_file.id,
+            ImportBatch.profile_id == profile.id,
+            ImportBatch.parser_version == parser_version,
+        )
+    ).first()
+    if existing is not None:
+        return CreatedImport(existing, parse_job_for(session, existing), created=False)
+    batch = ImportBatch(
+        workspace_id=workspace_id,
+        file_id=source_file.id,
+        account_id=account.id,
+        profile_id=profile.id,
+        parser_version=parser_version,
+        status=ImportStage.UPLOADED,
+        counters={},
+        reconciliation_status=ReconciliationStatus.PENDING,
+        revision=1,
+    )
+    session.add(batch)
+    session.flush()
+    job, _ = enqueue(
+        session,
+        job_type=PARSE_JOB_TYPE,
+        idempotency_key=f"{PARSE_JOB_TYPE}:{batch.id}",
+        resource_id=str(batch.id),
+        workspace_id=workspace_id,
+    )
+    audit(session, workspace_id, "import_batch.created", "import_batch", batch.id, actor=actor)
+    session.flush()
+    return CreatedImport(batch, job, created=True)
+
+
+def parse_job_for(session: Session, batch: ImportBatch) -> Job | None:
+    return session.scalars(
+        select(Job).where(Job.idempotency_key == f"{PARSE_JOB_TYPE}:{batch.id}")
+    ).first()
+
+
+# --------------------------------------------------------------------------- parse
+
+
+def load_existing_events(
+    session: Session,
+    workspace_id: uuid.UUID,
+    account_id: uuid.UUID,
+    *,
+    fingerprints: set[str],
+    external_ids: set[str],
+) -> list[ExistingEvent]:
+    """Existing source events of the account that share a fingerprint or a stable ID."""
+    if not fingerprints and not external_ids:
+        return []
+    conds: list[ColumnElement[bool]] = []
+    if fingerprints:
+        conds.append(SourceEvent.row_fingerprint.in_(sorted(fingerprints)))
+    if external_ids:
+        conds.append(
+            (SourceEvent.source_namespace == STATEMENT_NAMESPACE)
+            & SourceEvent.external_id.in_(sorted(external_ids))
+        )
+    rows = session.execute(
+        select(
+            SourceEvent.id,
+            SourceEvent.row_fingerprint,
+            SourceEvent.occurrence,
+            SourceEvent.external_id,
+            SourceEvent.source_namespace,
+        ).where(
+            SourceEvent.workspace_id == workspace_id,
+            SourceEvent.account_id == account_id,
+            or_(*conds),
+        )
+    )
+    return [
+        ExistingEvent(
+            id=r.id,
+            fingerprint=r.row_fingerprint,
+            occurrence=r.occurrence,
+            external_id=r.external_id if r.source_namespace == STATEMENT_NAMESPACE else None,
+        )
+        for r in rows
+    ]
+
+
+def _event_fields(event: CashTransactionEvent) -> dict[str, Any]:
+    return {
+        "event_type": CASH_EVENT_TYPE,
+        "booked_date": event.booked_date.isoformat(),
+        "value_date": event.value_date.isoformat() if event.value_date else None,
+        "amount": str(event.amount),
+        "currency": event.currency,
+        "description": event.description,
+        "original_description": event.original_description,
+        "reference": event.reference,
+        "external_id": event.external_id,
+    }
+
+
+def _staged_rows(
+    batch: ImportBatch, account: Account, result: ImportResult, blob_ref: str
+) -> list[StagedRow]:
+    rows: dict[int, StagedRow] = {}
+    for err in result.row_errors:
+        row = rows.get(err.row_number)
+        detail = {"code": err.code.value, "column": err.column}
+        if row is None:
+            rows[err.row_number] = StagedRow(
+                workspace_id=batch.workspace_id,
+                batch_id=batch.id,
+                row_number=err.row_number,
+                raw_payload_ref=f"{blob_ref}#row={err.row_number}",
+                normalized={"errors": [detail]},
+                status=StagedRowStatus.INVALID,
+                error_code=err.code.value,
+            )
+        else:
+            row.normalized = {"errors": [*row.normalized.get("errors", []), detail]}
+    for event in result.typed_events:
+        if event.row_number in rows:
+            continue  # an invalid row never also becomes an event
+        if not isinstance(event, CashTransactionEvent):
+            rows[event.row_number] = StagedRow(
+                workspace_id=batch.workspace_id,
+                batch_id=batch.id,
+                row_number=event.row_number,
+                raw_payload_ref=f"{blob_ref}#row={event.row_number}",
+                normalized={"errors": [{"code": "unsupported_event_type", "column": None}]},
+                status=StagedRowStatus.INVALID,
+                error_code="unsupported_event_type",
+            )
+            continue
+        fields = _event_fields(event)
+        status, code = StagedRowStatus.PENDING, None
+        if event.currency != account.currency:
+            status, code = StagedRowStatus.INVALID, "account_currency_mismatch"
+            fields["errors"] = [{"code": code, "column": "currency"}]
+        rows[event.row_number] = StagedRow(
+            workspace_id=batch.workspace_id,
+            batch_id=batch.id,
+            row_number=event.row_number,
+            raw_payload_ref=f"{blob_ref}#row={event.row_number}",
+            normalized=fields,
+            fingerprint=row_fingerprint(
+                account_id=account.id,
+                booked_date=event.booked_date,
+                amount=event.amount,
+                currency=event.currency,
+                description=event.description,
+                reference=event.reference,
+            ),
+            external_id=event.external_id,
+            status=status,
+            error_code=code,
+        )
+    return [rows[n] for n in sorted(rows)]
+
+
+def classify_staged(
+    session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
+) -> dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]]:
+    """Fresh classification of the classifiable rows: ``row_number -> (status, dup, k)``."""
+    assert batch.account_id is not None  # noqa: S101 - statement batches always have one
+    targets = [r for r in rows if r.fingerprint is not None and r.status != StagedRowStatus.INVALID]
+    existing = load_existing_events(
+        session,
+        batch.workspace_id,
+        batch.account_id,
+        fingerprints={r.fingerprint for r in targets if r.fingerprint},
+        external_ids={r.external_id for r in targets if r.external_id},
+    )
+    result = classify_rows(
+        [RowIdentity(r.row_number, r.fingerprint or "", r.external_id) for r in targets],
+        existing,
+    )
+    return {c.row_number: (c.status, c.as_json(), c.occurrence_in_file) for c in result}
+
+
+def apply_classification(
+    rows: Sequence[StagedRow],
+    fresh: dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]],
+) -> bool:
+    """Write classification into pending/classifiable rows; returns True if anything changed."""
+    changed = False
+    for row in rows:
+        if row.row_number not in fresh:
+            continue
+        if row.status not in CLASSIFIABLE and row.status != StagedRowStatus.PENDING:
+            continue
+        status, dup, k = fresh[row.row_number]
+        normalized = dict(row.normalized)
+        if row.status != status or normalized.get("duplicate") != dup:
+            changed = changed or row.status != StagedRowStatus.PENDING
+            row.status = status
+            normalized["duplicate"] = dup
+            normalized["occurrence_in_file"] = k
+            row.normalized = normalized
+    return changed
+
+
+def counters_for(rows: Sequence[StagedRow]) -> dict[str, int]:
+    def count(*statuses: StagedRowStatus) -> int:
+        return sum(1 for r in rows if r.status in statuses)
+
+    return {
+        "rows": len(rows),
+        "valid": count(StagedRowStatus.VALID),
+        "invalid": count(StagedRowStatus.INVALID),
+        "duplicates": count(StagedRowStatus.DUPLICATE),
+        "duplicate_candidates": count(StagedRowStatus.DUPLICATE_CANDIDATE),
+    }
+
+
+def review_stage(counts: dict[str, int]) -> ImportStage:
+    """``review_required`` when anything needs a look (errors, duplicates), else ``validated``."""
+    if counts["invalid"] or counts["duplicates"] or counts["duplicate_candidates"]:
+        return ImportStage.REVIEW_REQUIRED
+    return ImportStage.VALIDATED
+
+
+def _lock_batch(
+    session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID
+) -> ImportBatch | None:
+    return session.scalars(
+        select(ImportBatch)
+        .where(ImportBatch.workspace_id == workspace_id, ImportBatch.id == batch_id)
+        .with_for_update()
+    ).first()
+
+
+def lock_batch(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
+    batch = _lock_batch(session, workspace_id, batch_id)
+    if batch is None:
+        raise _not_found("import batch")
+    return batch
+
+
+def lock_account_imports(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> None:
+    """Serialize duplicate classification + event creation per account (transaction-scoped)."""
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+        {"k": f"import_account:{workspace_id}:{account_id}"},
+    )
+
+
+def parse_batch(
+    session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID, store: BlobStore
+) -> ImportBatch:
+    """Parse an ``uploaded`` batch into staged rows (idempotent: other states are left alone)."""
+    batch = lock_batch(session, workspace_id, batch_id)
+    if batch.status != ImportStage.UPLOADED:
+        return batch
+    source_file = session.get(SourceFile, batch.file_id)
+    profile = session.get(ImportProfile, batch.profile_id) if batch.profile_id else None
+    account = session.get(Account, batch.account_id) if batch.account_id else None
+    if source_file is None or profile is None or account is None:
+        raise PermanentJobError("import_batch_incomplete")
+    try:
+        data = store.get(source_file.encrypted_blob_ref)
+    except StorageError as exc:
+        raise RetryableJobError(exc.code) from None
+    ref = to_ref(profile)
+    try:
+        result = adapter_for(ref.configuration.format).parse(io.BytesIO(data), ref)
+    except ImportFileError as exc:
+        batch.status = ImportStage.FAILED
+        batch.counters = {"file_error": exc.code.value}
+        batch.revision += 1
+        audit(
+            session,
+            workspace_id,
+            "import_batch.failed",
+            "import_batch",
+            batch.id,
+            actor="worker",
+            reason_code=exc.code.value,
+        )
+        session.flush()
+        return batch
+    rows = _staged_rows(batch, account, result, source_file.encrypted_blob_ref)
+    apply_classification(rows, classify_staged(session, batch, rows))
+    session.add_all(rows)
+    counts = counters_for(rows)
+    has_balances = bool(result.balance_snapshots) or (
+        result.statement_metadata.opening_balance is not None
+        and result.statement_metadata.closing_balance is not None
+    )
+    batch.counters = {
+        **counts,
+        "balances_reported": len(result.balance_snapshots),
+        "period_start": _iso(result.manifest.reported_period_start),
+        "period_end": _iso(result.manifest.reported_period_end),
+    }
+    # TODO(WI-08): reconcile opening + movements = closing; until then only "unverified" when
+    # the statement reports no balances at all (never "reconciled").
+    batch.reconciliation_status = (
+        ReconciliationStatus.PENDING if has_balances else ReconciliationStatus.UNVERIFIED
+    )
+    batch.status = review_stage(counts)  # uploaded -> validated (-> review_required)
+    batch.revision += 1
+    audit(session, workspace_id, "import_batch.parsed", "import_batch", batch.id, actor="worker")
+    session.flush()
+    return batch
+
+
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def parse_import_job(session: Session, ctx: JobContext) -> None:
+    """``import.parse`` handler: ``resource_id`` is the batch id."""
+    if ctx.workspace_id is None or ctx.resource_id is None:
+        raise PermanentJobError("job_missing_resource")
+    try:
+        batch_id = uuid.UUID(ctx.resource_id)
+    except ValueError:
+        raise PermanentJobError("job_missing_resource") from None
+    try:
+        store = open_blob_store(ctx.settings)
+    except StorageError as exc:
+        raise RetryableJobError(exc.code) from None
+    try:
+        parse_batch(session, ctx.workspace_id, batch_id, store)
+    except AppError as exc:
+        raise PermanentJobError(exc.code) from None

@@ -14,7 +14,7 @@
 
 On-disk format: ``MAGIC (4 bytes) || nonce (12 bytes) || ciphertext || GCM tag (16 bytes)``.
 
-TODO(WI-04): wire ``open_blob_store`` into the upload/import flow; TODO(WI-23): purge/backup.
+``app.ingestion.staging`` stores uploads here (WI-05). TODO(WI-23): purge/backup.
 """
 
 from __future__ import annotations

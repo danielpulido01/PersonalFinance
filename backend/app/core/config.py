@@ -47,6 +47,8 @@ class Settings(BaseSettings):
 
     # Worker polling interval in seconds.
     worker_poll_interval_seconds: float = Field(default=2.0, gt=0, le=300)
+    # Job lease length; a running job's lease is renewed by heartbeats every lease/3 seconds.
+    worker_lease_seconds: float = Field(default=60.0, gt=0, le=3600)
 
     # Upper bound for one uploaded import file (CSV/XLSX), in bytes. Default 15 MB.
     import_max_file_bytes: int = Field(default=15 * 1024 * 1024, gt=0, le=100 * 1024 * 1024)

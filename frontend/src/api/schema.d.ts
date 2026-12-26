@@ -174,6 +174,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Import Route
+         * @description Validate and store the file encrypted, create the batch and enqueue its parse job.
+         */
+        post: operations["createImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Import
+         * @description Status, validation counters, duplicate candidates and reconciliation placeholder.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Import Route
+         * @description Atomically create source events and post entries for accepted rows.
+         */
+        post: operations["approveImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Import Rows
+         * @description Staged rows in file order, optionally filtered by status (all statuses stay visible).
+         */
+        get: operations["listImportRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job Route */
+        get: operations["getJob"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market-data/fx": {
         parameters: {
             query?: never;
@@ -497,12 +594,74 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["FactVersionRead"][];
         };
+        /** ApprovalRead */
+        ApprovalRead: {
+            /** Accepted */
+            accepted: number;
+            /** Entry Ids */
+            entry_ids: string[];
+            /**
+             * Import Id
+             * Format: uuid
+             */
+            import_id: string;
+            /** Rejected */
+            rejected: number;
+            /**
+             * Replayed
+             * @description True when this exact approval was already applied.
+             */
+            replayed: boolean;
+            /** Revision */
+            revision: number;
+            /** Skipped */
+            skipped: number;
+            status: components["schemas"]["ImportStage"];
+        };
+        /** ApproveIn */
+        ApproveIn: {
+            /**
+             * Decisions
+             * @description Overrides per row. Defaults: valid=accept, duplicate=skip, invalid=reject; duplicate candidates require a decision.
+             */
+            decisions?: components["schemas"]["DecisionIn"][];
+            /**
+             * Fx Rate Id
+             * @description Recorded rate for accounts outside the book currency (required there).
+             */
+            fx_rate_id?: string | null;
+            /**
+             * Revision
+             * @description The `revision` the review was based on.
+             */
+            revision: number;
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Authenticated */
             authenticated: boolean;
             /** Setup Required */
             setup_required: boolean;
+        };
+        /** Body_createImport */
+        Body_createImport: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * File
+             * Format: binary
+             * @description CSV or XLSX statement (max size enforced).
+             */
+            file: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             * @description A stored import profile version.
+             */
+            profile_id: string;
         };
         /** Body_importMarketData */
         Body_importMarketData: {
@@ -575,6 +734,33 @@ export interface components {
              */
             replayed: boolean;
             reversal: components["schemas"]["EntryRead"];
+        };
+        /** DecisionIn */
+        DecisionIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "skip" | "reject";
+            /** Row Number */
+            row_number: number;
+        };
+        /** DuplicateInfo */
+        DuplicateInfo: {
+            /** Matched Source Event Id */
+            matched_source_event_id: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** DuplicateRead */
+        DuplicateRead: {
+            /** Matched Source Event Id */
+            matched_source_event_id: string | null;
+            /** Reason */
+            reason: string;
+            /** Row Number */
+            row_number: number;
+            status: components["schemas"]["StagedRowStatus"];
         };
         /** EntryPage */
         EntryPage: {
@@ -774,6 +960,71 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ImportCounters */
+        ImportCounters: {
+            /**
+             * Accepted
+             * @description Set once approved.
+             */
+            accepted?: number | null;
+            /** Balances Reported */
+            balances_reported?: number | null;
+            /** Duplicate Candidates */
+            duplicate_candidates?: number | null;
+            /** Duplicates */
+            duplicates?: number | null;
+            /** Invalid */
+            invalid?: number | null;
+            /** Rejected */
+            rejected?: number | null;
+            /** Rows */
+            rows?: number | null;
+            /** Skipped */
+            skipped?: number | null;
+            /** Valid */
+            valid?: number | null;
+        };
+        /** ImportCreated */
+        ImportCreated: {
+            /** Account Id */
+            account_id: string | null;
+            counters: components["schemas"]["ImportCounters"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duplicate Candidates */
+            duplicate_candidates: components["schemas"]["DuplicateRead"][];
+            /** File Error */
+            file_error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["JobRead"] | null;
+            /** Parser Version */
+            parser_version: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /** Profile Id */
+            profile_id: string | null;
+            reconciliation: components["schemas"]["ReconciliationRead"];
+            /**
+             * Reimport
+             * @description True when these exact bytes were already uploaded.
+             */
+            reimport: boolean;
+            /**
+             * Revision
+             * @description Send back with approve (optimistic concurrency).
+             */
+            revision: number;
+            status: components["schemas"]["ImportStage"];
+        };
         /**
          * ImportProfileConfig
          * @description Immutable parsing configuration stored in ``private.import_profile.configuration``.
@@ -900,6 +1151,42 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ImportRead */
+        ImportRead: {
+            /** Account Id */
+            account_id: string | null;
+            counters: components["schemas"]["ImportCounters"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duplicate Candidates */
+            duplicate_candidates: components["schemas"]["DuplicateRead"][];
+            /** File Error */
+            file_error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["JobRead"] | null;
+            /** Parser Version */
+            parser_version: string;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /** Profile Id */
+            profile_id: string | null;
+            reconciliation: components["schemas"]["ReconciliationRead"];
+            /**
+             * Revision
+             * @description Send back with approve (optimistic concurrency).
+             */
+            revision: number;
+            status: components["schemas"]["ImportStage"];
+        };
         /** ImportRowError */
         ImportRowError: {
             /** Code */
@@ -912,6 +1199,16 @@ export interface components {
              */
             row: number;
         };
+        /**
+         * ImportStage
+         * @description Import batch lifecycle.
+         *
+         *     ``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.
+         *     ``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal
+         *     state for files that cannot be parsed/validated at all. A re-run is a new batch revision.
+         * @enum {string}
+         */
+        ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";
         /** IssuerFactsResponse */
         IssuerFactsResponse: {
             /** Annual Forms */
@@ -936,6 +1233,46 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** JobRead */
+        JobRead: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Job Type */
+            job_type: string;
+            /** Max Attempts */
+            max_attempts: number;
+            /**
+             * Next Run At
+             * Format: date-time
+             */
+            next_run_at: string;
+            state: components["schemas"]["JobState"];
+        };
+        /**
+         * JobState
+         * @description ``queued -> running -> succeeded | failed | dead_letter``.
+         *
+         *     A retryable failure goes back to ``queued`` with a later ``next_run_at`` (exponential
+         *     backoff). ``failed`` is terminal for permanent (non-retryable) errors; ``dead_letter`` is
+         *     terminal when the retry limit is exhausted (including repeated lease expiry). A ``running``
+         *     job whose lease expired is reclaimable by another worker.
+         * @enum {string}
+         */
+        JobState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1237,6 +1574,21 @@ export interface components {
          * @enum {string}
          */
         RateBasis: "reference" | "actual";
+        /** ReconciliationRead */
+        ReconciliationRead: {
+            /**
+             * Note
+             * @description Reconciliation against statement balances is not computed yet (WI-08).
+             */
+            note: string;
+            status: components["schemas"]["ReconciliationStatus"];
+        };
+        /**
+         * ReconciliationStatus
+         * @description ``unverified`` when balances are missing - never reported as reconciled.
+         * @enum {string}
+         */
+        ReconciliationStatus: "pending" | "unverified" | "reconciled" | "discrepancy";
         /** ReplacementIn */
         ReplacementIn: {
             /** Description */
@@ -1253,6 +1605,13 @@ export interface components {
              * @default standard
              */
             type: string;
+        };
+        /** RowError */
+        RowError: {
+            /** Code */
+            code: string;
+            /** Column */
+            column: string | null;
         };
         /** SessionResponse */
         SessionResponse: {
@@ -1314,6 +1673,65 @@ export interface components {
              */
             validated_at: string;
         };
+        /** StagedRowPage */
+        StagedRowPage: {
+            /** Items */
+            items: components["schemas"]["StagedRowRead"][];
+            /**
+             * Next Cursor
+             * @description Opaque; pass as `cursor` for the next page.
+             */
+            next_cursor: string | null;
+        };
+        /** StagedRowRead */
+        StagedRowRead: {
+            /** Amount */
+            amount: string | null;
+            /** Booked Date */
+            booked_date: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Description */
+            description: string | null;
+            duplicate: components["schemas"]["DuplicateInfo"] | null;
+            /** Entry Id */
+            entry_id: string | null;
+            /** Error Code */
+            error_code: string | null;
+            /** Errors */
+            errors: components["schemas"]["RowError"][];
+            /** External Id */
+            external_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Occurrence In File */
+            occurrence_in_file: number | null;
+            /** Original Description */
+            original_description: string | null;
+            /** Reference */
+            reference: string | null;
+            /** Row Number */
+            row_number: number;
+            /** Source Event Id */
+            source_event_id: string | null;
+            status: components["schemas"]["StagedRowStatus"];
+            /** Value Date */
+            value_date: string | null;
+        };
+        /**
+         * StagedRowStatus
+         * @description Candidate status of a staged row (no DB CHECK).
+         *
+         *     After parsing: ``valid`` (new event), ``invalid`` (row error), ``duplicate`` (provider stable
+         *     ID already imported), ``duplicate_candidate`` (fingerprint/occurrence matches an existing
+         *     event; needs an explicit decision). After approval: ``posted``, ``skipped`` (kept visible as
+         *     a duplicate of an existing event) or ``rejected``; ``invalid`` rows stay ``invalid``.
+         * @enum {string}
+         */
+        StagedRowStatus: "pending" | "valid" | "invalid" | "duplicate" | "duplicate_candidate" | "needs_review" | "approved" | "rejected" | "posted" | "skipped";
         /**
          * StatementLabels
          * @description Labels of key/value lines in the rows *above* the header (the statement preamble).
@@ -2053,6 +2471,423 @@ export interface operations {
                 };
             };
             /** @description Workspace or profile not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_createImport"];
+            };
+        };
+        responses: {
+            /** @description Exact re-upload: existing import */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCreated"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportCreated"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Encrypted storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approveImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveIn"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRead"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listImportRows: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["StagedRowStatus"] | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                import_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagedRowPage"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
             404: {
                 headers: {
                     [name: string]: unknown;

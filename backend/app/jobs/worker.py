@@ -1,10 +1,8 @@
 """Background worker entrypoint: ``python -m app.jobs.worker``.
 
-Shares the ``app`` package and Docker image with the API. For now it only idles and shuts down
-cleanly on SIGINT/SIGTERM.
-
-TODO(WI-05): claim jobs from the Postgres jobs table (SELECT ... FOR UPDATE SKIP LOCKED, lease
-with heartbeat, idempotency key, retry limit with backoff); handlers must be idempotent.
+Shares the ``app`` package and Docker image with the API. Polls ``ops.job`` (see
+:mod:`app.jobs.queue`), runs due jobs through the handler registry and shuts down cleanly on
+SIGINT/SIGTERM (the current job finishes first).
 """
 
 from __future__ import annotations
@@ -13,35 +11,61 @@ import argparse
 import logging
 import signal
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from types import FrameType
 
 from app.core.config import Settings, get_settings
+from app.core.db import create_db_engine, make_session_factory
 from app.core.logging import configure_logging
 from app.core.redaction import settings_secrets
+from app.jobs import runner
+from app.jobs.registry import default_registry
 
 logger = logging.getLogger("app.worker")
 
-
-def run_once(settings: Settings) -> int:
-    """Process one batch of due jobs; returns the number processed."""
-    # TODO(WI-05): poll and run jobs.
-    return 0
+#: Processes one poll cycle and returns how many jobs ran.
+PollFn = Callable[[], int]
 
 
-def run(settings: Settings, stop: threading.Event, *, once: bool = False) -> None:
+def make_poll(settings: Settings) -> tuple[PollFn, Callable[[], None]]:
+    """Build the real poll function (engine + registry) and a cleanup callback."""
+    engine = create_db_engine(settings)
+    factory = make_session_factory(engine)
+    registry = default_registry()
+
+    def poll() -> int:
+        return runner.run_once(factory, settings, registry)
+
+    return poll, engine.dispose
+
+
+def run(
+    settings: Settings, stop: threading.Event, *, once: bool = False, poll: PollFn | None = None
+) -> None:
+    cleanup: Callable[[], None] | None = None
+    if poll is None:
+        poll, cleanup = make_poll(settings)
     logger.info("worker_started", extra={"poll_interval_s": settings.worker_poll_interval_seconds})
-    while not stop.is_set():
-        processed = run_once(settings)
-        if processed:
-            logger.info("worker_batch", extra={"processed": processed})
-        if once:
-            break
-        stop.wait(settings.worker_poll_interval_seconds)
+    try:
+        while not stop.is_set():
+            try:
+                processed = poll()
+            except Exception as exc:  # e.g. database briefly unavailable: log type, keep going
+                logger.error("worker_poll_error", extra={"exc_type": type(exc).__name__})
+                processed = 0
+            if processed:
+                logger.info("worker_batch", extra={"processed": processed})
+            if once:
+                break
+            if not processed:
+                stop.wait(settings.worker_poll_interval_seconds)
+    finally:
+        if cleanup is not None:
+            cleanup()
     logger.info("worker_stopped")
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, poll: PollFn | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.jobs.worker")
     parser.add_argument("--once", action="store_true", help="run a single poll cycle and exit")
     args = parser.parse_args(argv)
@@ -58,7 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
-    run(settings, stop, once=args.once)
+    run(settings, stop, once=args.once, poll=poll)
     return 0
 
 
