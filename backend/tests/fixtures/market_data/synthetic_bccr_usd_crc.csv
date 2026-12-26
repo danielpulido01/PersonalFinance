@@ -1,0 +1,8 @@
+# SYNTHETIC test data shaped like a BCCR USD/CRC buy/sell reference export. NOT real exchange rates.
+Fecha;Tipo de cambio de compra;Tipo de cambio de venta
+02/01/2026;500,00;510,00
+05/01/2026;500,50;510,50
+06/01/2026;501,00;511,00
+07/01/2026;501,25;511,25
+08/01/2026;;
+09/01/2026;502,00;512,00

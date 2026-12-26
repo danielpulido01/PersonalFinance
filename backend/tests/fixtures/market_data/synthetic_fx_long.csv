@@ -1,0 +1,6 @@
+# SYNTHETIC FX observations for tests (round illustrative values, not real market data).
+date,base_currency,quote_currency,kind,rate,source,source_uri
+2026-01-02,USD,CRC,reference,505.00,SYNTHETIC-REF,https://example.invalid/synthetic-fx
+2026-01-05,USD,CRC,reference,505.50,SYNTHETIC-REF,https://example.invalid/synthetic-fx
+2026-01-05,USD,CRC,actual,503.00,SYNTHETIC-BANK,
+2026-01-09,USD,CRC,mid,507.00,SYNTHETIC-REF,
