@@ -30,6 +30,16 @@ describe("apiFetch", () => {
     });
   });
 
+  it("sends FormData as multipart without forcing a JSON content type", async () => {
+    const fetchMock = stubFetch(jsonResponse({ ok: true }));
+    const form = new FormData();
+    form.append("account_id", "synthetic");
+    await api.post("/imports", form);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.body).toBe(form);
+    expect(init.headers).not.toHaveProperty("Content-Type");
+  });
+
   it("keeps decimal strings as strings", async () => {
     stubFetch(jsonResponse({ amount: "12345678901234.12345678", qty: "0.000000000001" }));
     const data = await apiFetch<{ amount: string; qty: string }>("/x");

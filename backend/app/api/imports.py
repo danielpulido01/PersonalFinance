@@ -32,7 +32,7 @@ from app.ingestion.approval import (
     refresh_review,
 )
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
-from app.ingestion.models import ImportBatch, StagedRow
+from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
 
 router = APIRouter(prefix="/imports", tags=["imports"])
@@ -40,6 +40,8 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 DEFAULT_PAGE_SIZE = 100
 MAX_PAGE_SIZE = 500
 MAX_LISTED_DUPLICATES = 500
+DEFAULT_HISTORY_SIZE = 50
+MAX_HISTORY_SIZE = 200
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "Not found"},
@@ -94,6 +96,22 @@ class ImportCreated(ImportRead):
     reimport: bool = Field(description="True when these exact bytes were already uploaded.")
 
 
+class ImportSummary(BaseModel):
+    """One import in the history list (no per-row detail)."""
+
+    id: uuid.UUID
+    status: ImportStage
+    account_id: uuid.UUID | None
+    profile_id: uuid.UUID | None
+    created_at: datetime
+    file_error: str | None
+    period_start: date | None
+    period_end: date | None
+    counters: ImportCounters
+    reconciliation_status: ReconciliationStatus
+    job: JobRead | None
+
+
 def _counters(batch: ImportBatch) -> ImportCounters:
     c = batch.counters
     approval = c.get("approval", {})
@@ -138,7 +156,7 @@ def _duplicates(db: DbSession, batch: ImportBatch) -> list[DuplicateRead]:
     return out
 
 
-def _read(db: DbSession, batch: ImportBatch) -> dict[str, Any]:
+def _read(db: DbSession, batch: ImportBatch, *, with_duplicates: bool = True) -> dict[str, Any]:
     job = parse_job_for(db, batch)
     c = batch.counters
     return {
@@ -159,7 +177,7 @@ def _read(db: DbSession, batch: ImportBatch) -> dict[str, Any]:
             " without balances.",
         ),
         "job": JobRead.of(job) if job is not None else None,
-        "duplicate_candidates": _duplicates(db, batch),
+        "duplicate_candidates": _duplicates(db, batch) if with_duplicates else [],
     }
 
 
@@ -218,6 +236,31 @@ def create_import_route(
     return out
 
 
+@router.get("", operation_id="listImports")
+def list_imports(
+    workspace: CurrentWorkspace,
+    db: DbSession,
+    account_id: uuid.UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_SIZE)] = DEFAULT_HISTORY_SIZE,
+) -> list[ImportSummary]:
+    """Import history of the workspace, newest first (bounded by ``limit``)."""
+    stmt = select(ImportBatch).where(ImportBatch.workspace_id == workspace.id)
+    if account_id is not None:
+        stmt = stmt.where(ImportBatch.account_id == account_id)
+    stmt = stmt.order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc()).limit(limit)
+    with db.begin():
+        out = []
+        for batch in db.scalars(stmt):
+            detail = _read(db, batch, with_duplicates=False)
+            out.append(
+                ImportSummary(
+                    **{k: v for k, v in detail.items() if k in ImportSummary.model_fields},
+                    reconciliation_status=batch.reconciliation_status,
+                )
+            )
+        return out
+
+
 @router.get("/{import_id}", operation_id="getImport", responses=_ERRORS)
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
     """Status, validation counters, duplicate candidates and reconciliation placeholder."""
@@ -225,14 +268,53 @@ def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession)
         return ImportRead(**_read(db, _get_batch(db, workspace.id, import_id)))
 
 
+def uid_or_none(value: str | None) -> uuid.UUID | None:
+    return uuid.UUID(value) if value else None
+
+
 class RowError(BaseModel):
     code: str
     column: str | None
 
 
+class MatchedEventRead(BaseModel):
+    """The already-imported event a duplicate (candidate) row matched, for side-by-side review."""
+
+    id: uuid.UUID
+    import_batch_id: uuid.UUID | None
+    booked_date: date
+    value_date: date | None
+    amount: MoneyStr | None
+    currency: str | None
+    description: str | None
+    reference: str | None
+    external_id: str | None
+    occurrence: int
+
+    @classmethod
+    def of(cls, e: SourceEvent) -> MatchedEventRead:
+        p = e.canonical_payload
+        value_date = p.get("value_date")
+        return cls(
+            id=e.id,
+            import_batch_id=e.import_batch_id,
+            booked_date=e.booked_date,
+            value_date=date.fromisoformat(value_date) if value_date else None,
+            amount=Decimal(p["amount"]) if p.get("amount") is not None else None,
+            currency=p.get("currency"),
+            description=p.get("description"),
+            reference=p.get("reference"),
+            external_id=e.external_id,
+            occurrence=e.occurrence,
+        )
+
+
 class DuplicateInfo(BaseModel):
     reason: str
     matched_source_event_id: uuid.UUID | None
+    matched_event: MatchedEventRead | None = Field(
+        default=None, description="The existing event, when it is still present."
+    )
 
 
 class StagedRowRead(BaseModel):
@@ -255,16 +337,15 @@ class StagedRowRead(BaseModel):
     entry_id: uuid.UUID | None
 
     @classmethod
-    def of(cls, r: StagedRow) -> StagedRowRead:
+    def of(cls, r: StagedRow, events: dict[uuid.UUID, SourceEvent] | None = None) -> StagedRowRead:
         n = r.normalized
         dup = n.get("duplicate")
+        matched_id = uid_or_none(dup.get("matched_source_event_id")) if dup else None
+        matched = (events or {}).get(matched_id) if matched_id else None
 
         def day(key: str) -> date | None:
             value = n.get(key)
             return date.fromisoformat(value) if value else None
-
-        def uid(value: str | None) -> uuid.UUID | None:
-            return uuid.UUID(value) if value else None
 
         return cls(
             id=r.id,
@@ -283,13 +364,30 @@ class StagedRowRead(BaseModel):
             occurrence_in_file=n.get("occurrence_in_file"),
             duplicate=DuplicateInfo(
                 reason=dup["reason"],
-                matched_source_event_id=uid(dup.get("matched_source_event_id")),
+                matched_source_event_id=matched_id,
+                matched_event=MatchedEventRead.of(matched) if matched else None,
             )
             if dup
             else None,
-            source_event_id=uid(n.get("source_event_id")),
-            entry_id=uid(n.get("entry_id")),
+            source_event_id=uid_or_none(n.get("source_event_id")),
+            entry_id=uid_or_none(n.get("entry_id")),
         )
+
+
+def _matched_events(
+    db: DbSession, workspace_id: uuid.UUID, rows: list[StagedRow]
+) -> dict[uuid.UUID, SourceEvent]:
+    ids = set()
+    for r in rows:
+        dup = r.normalized.get("duplicate")
+        if dup and dup.get("matched_source_event_id"):
+            ids.add(uuid.UUID(dup["matched_source_event_id"]))
+    if not ids:
+        return {}
+    events = db.scalars(
+        select(SourceEvent).where(SourceEvent.workspace_id == workspace_id, SourceEvent.id.in_(ids))
+    )
+    return {e.id: e for e in events}
 
 
 class StagedRowPage(BaseModel):
@@ -334,8 +432,9 @@ def list_import_rows(
             stmt = stmt.where(StagedRow.row_number > _decode_cursor(cursor))
         rows = list(db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)))
         page, more = rows[:limit], len(rows) > limit
+        events = _matched_events(db, workspace.id, page)
         return StagedRowPage(
-            items=[StagedRowRead.of(r) for r in page],
+            items=[StagedRowRead.of(r, events) for r in page],
             next_cursor=_encode_cursor(page[-1].row_number) if more else None,
         )
 
