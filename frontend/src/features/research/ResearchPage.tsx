@@ -1,10 +1,10 @@
 import { useWatchlist } from "./api";
+import { AskResearch } from "./AskResearch";
 import { FilingSearch } from "./FilingSearch";
 import { MacroCharts } from "./MacroCharts";
 import { MetricComparison } from "./MetricComparison";
 import { Watchlist } from "./Watchlist";
 
-// TODO(WI-22): question + grounded answer with expandable cited sources.
 export function ResearchPage() {
   const watchlist = useWatchlist();
   const issuers = watchlist.data ?? [];
@@ -14,12 +14,13 @@ export function ResearchPage() {
       <p className="scope-banner" role="note" aria-label="Data scope">
         <strong>Public research only.</strong> This page uses public SEC EDGAR and FRED data. Your
         private accounts, transactions and holdings are never read or sent here, and no AI model
-        key is required.
+        key is required (an optional model only ever receives public evidence).
       </p>
       <Watchlist />
       <MetricComparison issuers={issuers} />
       <MacroCharts />
       <FilingSearch issuers={issuers} />
+      <AskResearch issuers={issuers} />
     </section>
   );
 }
