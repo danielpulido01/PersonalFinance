@@ -4,6 +4,10 @@ Used to reject ungrounded quantitative claims. Years, ISO dates, form names (10-
 numbers, accession numbers and CIKs are not quantities. A written number matches a value when
 the value, expressed at the written scale (thousand/million/billion, percent) and rounded to
 the written number of decimals, equals it, and the relative difference is at most 5 %.
+
+Sign: a number written with an explicit minus ("-25.00%") matches only a negative value. A
+negative value may be written either with a minus or as its unsigned magnitude, because the
+direction is often carried by words ("a net loss of 5,000,000", "decreased by 25.00%").
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ _NOT_QUANTITIES = re.compile(
     r"november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+\d{1,2}\b)"
 )
 _NUMBER = re.compile(
-    r"(?<![\w.])[-\u2212]?\$?\s?"
+    r"(?<![\w.])(?P<sign>[-\u2212])?\$?\s?"
     r"(?P<int>\d{1,3}(?:,\d{3})+|\d+)(?P<frac>\.\d+)?"
     r"(?:\s?(?P<pct>%|percent\b|per\s?cent\b)"
     r"|\s?(?P<scale>thousand|million|billion|trillion|bn|tn|mm|k|m|b)\b)?",
@@ -57,6 +61,7 @@ class Quantity:
     decimals: int
     scale: Decimal
     percent: bool
+    negative: bool = False
 
     @property
     def value(self) -> Decimal:
@@ -91,6 +96,7 @@ def extract_quantities(text: str) -> list[Quantity]:
                 decimals=len(frac) - 1 if frac else 0,
                 scale=_SCALES.get(scale_word, Decimal(1)),
                 percent=percent,
+                negative=m.group("sign") is not None,
             )
         )
     return found
@@ -101,6 +107,8 @@ def matches(quantity: Quantity, value: Decimal) -> bool:
     target = abs(value)
     if target == 0:
         return quantity.mantissa == 0
+    if quantity.negative and value > 0:
+        return False
     exponent = Decimal(1).scaleb(-quantity.decimals)
     scaled = DECIMAL_CONTEXT.divide(target, quantity.scale)
     rounded = {
