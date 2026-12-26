@@ -42,6 +42,8 @@ from app.portfolio.analytics.flows import (
     summarize_flows,
 )
 from app.portfolio.analytics.returns import (
+    TOO_MANY_FLOW_DATES,
+    VALUATION_MISSING_AT_FLOW,
     DietzResult,
     Metric,
     TwrResult,
@@ -70,6 +72,8 @@ class PerformanceInputs:
     fx: Sequence[FxObservation]
     blocked_from: Mapping[Key, date] = field(default_factory=dict)
     fx_stale_after_days: int = 5
+    #: The period has more flow dates than the gatherer values: exact TWR is not attempted.
+    flow_dates_over_limit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,7 +203,9 @@ def manifest_hash(inputs: PerformanceInputs) -> str:
             for t in inputs.trades
         ),
         "blocked": sorted(
-            [str(a), str(i), d.isoformat()] for (a, i), d in inputs.blocked_from.items()
+            [str(a), str(i), d.isoformat()]
+            for (a, i), d in inputs.blocked_from.items()
+            if d <= inputs.end
         ),
         "fx": sorted({str(o.id) for o in inputs.fx if o.id is not None}),
     }
@@ -227,12 +233,15 @@ def compute_performance(inputs: PerformanceInputs) -> PerformanceResult:
         flows,
         fresh_points,
     )
+    if inputs.flow_dates_over_limit and twr.reason == VALUATION_MISSING_AT_FLOW:
+        twr = TwrResult("unavailable", None, reason=TOO_MANY_FLOW_DATES)
     fifo = run_fifo(
         [t for t in inputs.trades if t.trade_date <= inputs.end],
         inputs.reporting_currency,
         inputs.fx,
         blocked_from=inputs.blocked_from,
         fx_stale_after_days=inputs.fx_stale_after_days,
+        end=inputs.end,
     )
     return PerformanceResult(
         start=inputs.start,

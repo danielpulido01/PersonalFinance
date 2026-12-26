@@ -2,14 +2,17 @@
 
 * Valuations (WI-16 ``compute_valuation``, read-only) at ``start``, ``end`` and every external
   flow date strictly inside the period (at most :data:`MAX_FLOW_VALUATIONS` dates; beyond that
-  exact TWR is unavailable instead of slow).
+  exact TWR is unavailable with reason ``too_many_flow_dates`` instead of slow).
 * Journal entries dated in ``(start, end]`` that touch a broker cash/security account, with all
   their postings (``posted`` and ``reversed`` entries: a reversal is itself posted, so the pair
   nets out), each leg tagged with its role for flow classification.
 * Broker trades (``broker_event`` kind ``buy``/``sell`` with a resolved instrument) through
-  ``end``: approved imports only, including sales kept for review because of unknown basis -
+  ``end``. Broker event rows are only written when an import batch is approved (WI-15), so no
+  status filter is needed; this includes sales kept for review because of unknown basis -
   they are real economic events and FIFO reports them as N/A instead of dropping them. The
-  trade's cash account is mapped to the broker security account of the same alias/currency.
+  trade's cash account is mapped to the broker security account of the same alias/currency
+  (if several security accounts share it the mapping is ambiguous and skipped, so the trades
+  stay keyed on the cash account and FIFO reports the position as a quantity mismatch).
   Same-day trades replay in import order (source event creation, then external trade id).
 * Corporate actions (``broker_event`` kind ``corporate_action``) block FIFO for their
   account/instrument from their date.
@@ -116,11 +119,12 @@ def _security_accounts(session: Session, ws: uuid.UUID) -> dict[uuid.UUID, uuid.
     accounts = session.scalars(
         select(Account).where(Account.workspace_id == ws, Account.subtype.in_(_PORTFOLIO))
     ).all()
-    security = {
-        (a.institution_alias, a.currency): a.id
-        for a in sorted(accounts, key=lambda a: (a.created_at, str(a.id)), reverse=True)
-        if a.subtype == AccountSubtype.BROKER_SECURITY
-    }
+    candidates: dict[tuple[str | None, str | None], list[uuid.UUID]] = {}
+    for a in accounts:
+        if a.subtype == AccountSubtype.BROKER_SECURITY:
+            candidates.setdefault((a.institution_alias, a.currency), []).append(a.id)
+    # Ambiguous alias/currency (several security accounts): do not guess one.
+    security = {k: ids[0] for k, ids in candidates.items() if len(ids) == 1}
     return {
         a.id: security[(a.institution_alias, a.currency)]
         for a in accounts
@@ -238,6 +242,7 @@ def gather_performance_inputs(
         fx=load_reference_fx(session, currencies, reporting_currency, first, end),
         blocked_from=blocked,
         fx_stale_after_days=fx_stale_after_days,
+        flow_dates_over_limit=len(flow_dates) > MAX_FLOW_VALUATIONS,
     )
 
 

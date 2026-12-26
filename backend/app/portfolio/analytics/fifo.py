@@ -12,7 +12,9 @@ instrument, oldest lot first (ties: input order).
   its own currency's rate). Unrealized P&L therefore includes currency effects.
 * **Unknown basis is never fabricated**: a sale beyond the open lots (opening position not in
   the imported history) creates an unknown-cost slice; a missing trade-date FX rate makes the
-  lot cost/proceeds unknown; a corporate action blocks the account/instrument from its date.
+  lot cost/proceeds unknown; a corporate action blocks the account/instrument from its date
+  (disposals on/after it and the open position, even when no trade follows the action - the
+  ledger does not post unsupported actions, so quantities still agree but the basis is stale).
   Any of those makes the affected realized/unrealized figure ``None`` (N/A) with a reason.
 
 Realized P&L = net proceeds - allocated cost (incl. allocated buy commissions).
@@ -142,12 +144,18 @@ def run_fifo(
     *,
     blocked_from: Mapping[Key, date] | None = None,
     fx_stale_after_days: int = 5,
+    end: date | None = None,
 ) -> FifoResult:
-    """Replay ``trades`` (whole history up to the report end) into lots and disposals."""
-    blocked_from = blocked_from or {}
+    """Replay ``trades`` (whole history up to the report end) into lots and disposals.
+
+    ``blocked_from`` maps an account/instrument to its first corporate action; entries dated
+    after ``end`` (when given) are ignored. Every remaining key is blocked for disposals on or
+    after its date and for its open position, whether or not a trade follows the action.
+    """
+    blocked_from = {k: d for k, d in (blocked_from or {}).items() if end is None or d <= end}
     ids: list[str] = []
     lots: dict[Key, list[Lot]] = defaultdict(list)
-    blocked: set[Key] = set()
+    blocked: set[Key] = set(blocked_from)
     disposals: list[Disposal] = []
     ordered = sorted(enumerate(trades), key=lambda it: (it[1].trade_date, it[0]))
     for _, t in ordered:
@@ -155,8 +163,7 @@ def run_fifo(
             raise ValueError("trade quantity must be positive and gross amount non-negative")
         key = (t.account_id, t.instrument_id)
         block_day = blocked_from.get(key)
-        if block_day is not None and t.trade_date >= block_day:
-            blocked.add(key)
+        trade_blocked = block_day is not None and t.trade_date >= block_day
         gross = _reporting(
             t.gross_amount,
             t.currency,
@@ -193,7 +200,7 @@ def run_fifo(
             continue
         net = (gross or Decimal(0)) - (commission or Decimal(0)) if known else None
         slices, reason = _take(lots[key], t.quantity)
-        if key in blocked:
+        if trade_blocked:
             reason = CORPORATE_ACTION
         elif not known:
             reason = TRADE_FX_MISSING
@@ -214,7 +221,8 @@ def run_fifo(
             )
         )
     positions: dict[Key, OpenPosition] = {}
-    for key, key_lots in lots.items():
+    for key in sorted({*lots, *blocked}, key=lambda k: (str(k[0]), str(k[1]))):
+        key_lots = lots.get(key, [])
         open_lots = tuple(lot for lot in key_lots if lot.remaining_quantity > 0)
         qty = sum((lot.remaining_quantity for lot in open_lots), Decimal(0))
         if qty == 0 and key not in blocked:

@@ -43,6 +43,8 @@ from app.portfolio.analytics.returns import (
     FLOW_UNKNOWN,
     NON_POSITIVE_DENOMINATOR,
     NON_POSITIVE_SUBPERIOD_START,
+    TOO_MANY_FLOW_DATES,
+    VALUATION_MISSING_AT_FLOW,
     ValuePoint,
     absolute_gain,
     modified_dietz,
@@ -59,6 +61,7 @@ from app.portfolio.valuation import (
 from tests.unit.test_portfolio_analytics_golden import (
     BANK,
     CASH,
+    S1_END,
     SEC,
     SYNA,
     buy,
@@ -262,6 +265,73 @@ def test_corporate_action_blocks_pnl() -> None:
     assert realized.status == "unavailable" and realized.reason == CORPORATE_ACTION
     pos = fifo.positions[(SEC, SYNA)]
     assert pos.blocked and pos.basis is None
+
+
+def _syna_line(day: date, qty: str, value: str) -> ValuationLine:
+    return ValuationLine(
+        kind="security",
+        account_id=SEC,
+        native_currency="USD",
+        native_value=Decimal(value),
+        reporting_value=Decimal(value),
+        flags=(),
+        instrument_id=SYNA,
+        quantity=Decimal(qty),
+    )
+
+
+def test_corporate_action_after_last_trade_blocks_open_position() -> None:
+    # Review round 1: the action is the last event for the key (no trade follows it). The
+    # ledger does not post unsupported actions, so the valued quantity still equals the FIFO
+    # quantity; after e.g. a 2:1 split the halved price against the old basis would be a fake
+    # loss. The position must be blocked and unrealized P&L N/A.
+    fifo = run_fifo(
+        [buy(D(2026, 1, 5), "10", "1000")], "USD", [], blocked_from={(SEC, SYNA): D(2026, 3, 1)}
+    )
+    pos = fifo.positions[(SEC, SYNA)]
+    assert pos.blocked and pos.basis is None and pos.reason == CORPORATE_ACTION
+    assert pos.quantity == Decimal(10)
+    unrealized = unrealized_pnl(fifo, [_syna_line(D(2026, 3, 31), "10", "500")])
+    assert unrealized.status == "unavailable" and unrealized.value is None
+    assert unrealized.reason == CORPORATE_ACTION
+    # Disposals before the action are still known.
+    trades = [buy(D(2026, 1, 5), "10", "1000"), sell(D(2026, 2, 1), "4", "480")]
+    fifo = run_fifo(trades, "USD", [], blocked_from={(SEC, SYNA): D(2026, 3, 1)})
+    assert realized_pnl(fifo, D(2026, 1, 1), D(2026, 3, 31)).value == Decimal("80")
+    assert fifo.positions[(SEC, SYNA)].blocked
+
+
+def test_corporate_action_without_trades_is_a_blocked_position() -> None:
+    fifo = run_fifo([], "USD", [], blocked_from={(SEC, SYNA): D(2026, 3, 1)})
+    pos = fifo.positions[(SEC, SYNA)]
+    assert pos.blocked and pos.quantity == 0 and pos.reason == CORPORATE_ACTION
+    unrealized = unrealized_pnl(fifo, [_syna_line(D(2026, 3, 31), "10", "500")])
+    assert unrealized.status == "unavailable" and unrealized.reason == CORPORATE_ACTION
+
+
+def test_corporate_action_after_end_is_ignored() -> None:
+    trades = [buy(D(2026, 1, 5), "10", "1000")]
+    blocked = {(SEC, SYNA): D(2026, 3, 1)}
+    fifo = run_fifo(trades, "USD", [], blocked_from=blocked, end=D(2026, 2, 28))
+    pos = fifo.positions[(SEC, SYNA)]
+    assert not pos.blocked and pos.basis == Decimal(1000)
+    # The pure performance path applies the report end too.
+    later = {(SEC, SYNA): D(2026, 3, 1)}  # after S1_END
+    base = s1_inputs(trades=trades)
+    r = compute_performance(replace(base, blocked_from=later))
+    assert not r.fifo.positions[(SEC, SYNA)].blocked
+    assert manifest_hash(replace(base, blocked_from=later)) == manifest_hash(base)
+    inside = {(SEC, SYNA): S1_END}
+    r = compute_performance(s1_inputs(trades=trades, blocked_from=inside))
+    assert r.fifo.positions[(SEC, SYNA)].blocked
+
+
+def test_too_many_flow_dates_has_a_distinct_twr_reason() -> None:
+    r = compute_performance(s1_inputs(flow_valuations={}, flow_dates_over_limit=True))
+    assert r.twr.status == "unavailable" and r.twr.reason == TOO_MANY_FLOW_DATES
+    assert r.twr.missing_dates == ()
+    plain = compute_performance(s1_inputs(flow_valuations={}))
+    assert plain.twr.reason == VALUATION_MISSING_AT_FLOW
 
 
 def test_missing_trade_fx_makes_pnl_unavailable() -> None:

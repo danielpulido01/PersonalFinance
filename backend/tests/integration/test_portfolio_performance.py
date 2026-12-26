@@ -166,8 +166,8 @@ def _broker_event(
     b: Book,
     day: date,
     kind: str,
-    qty: str,
-    proceeds: str,
+    qty: str | None,
+    proceeds: str | None,
     fee: str | None,
 ) -> None:
     with transaction(factory) as s:
@@ -190,9 +190,9 @@ def _broker_event(
                 account_id=b.cash,
                 kind=kind,
                 trade_date=day,
-                quantity=Decimal(qty),
+                quantity=Decimal(qty) if qty is not None else None,
                 trade_currency="USD",
-                proceeds=Decimal(proceeds),
+                proceeds=Decimal(proceeds) if proceeds is not None else None,
                 fee=Decimal(fee) if fee else None,
                 fee_currency="USD" if fee else None,
             )
@@ -387,6 +387,37 @@ def test_unknown_lot_sale_reports_na_not_a_number(
     assert realized["reason"] == "opening_lot_not_in_history"
     assert realized["items"][0]["realized"] is None
     assert realized["items"][0]["net_proceeds"] == "399.00000000"
+
+
+def test_corporate_action_after_last_trade_blocks_unrealized_pnl(
+    api: TestClient, session_factory: sessionmaker[Session], new_workspace: Workspace
+) -> None:
+    # A synthetic 2:1 split is imported as an unsupported corporate action (kept for review,
+    # not posted): the ledger still holds 10 units at the pre-split basis while the price
+    # halves. FIFO must block the position instead of reporting a fake 50 % loss.
+    f = session_factory
+    b = make_book(f, new_workspace.id)
+    _transfer(f, b, D(2098, 1, 2), "1000")
+    _post(
+        f,
+        b,
+        D(2098, 1, 5),
+        EntryType.TRADE,
+        DraftPosting(
+            b.security, Decimal(1000), "USD", instrument_id=b.instrument, quantity=Decimal(10)
+        ),
+        DraftPosting(b.cash, Decimal(-1000), "USD"),
+    )
+    _broker_event(f, b, D(2098, 1, 5), "buy", "10", "-1000", None)
+    _broker_event(f, b, D(2098, 2, 10), "corporate_action", None, None, None)
+    _prices(f, b, {START: "100", END: "50"})
+    body = _performance(api)
+    unrealized = body["pnl"]["unrealized"]
+    assert unrealized["status"] == "unavailable" and unrealized["value"] is None
+    assert unrealized["reason"] == "unsupported_corporate_action"
+    (item,) = unrealized["items"]
+    assert item["unrealized"] is None and item["basis"] is None
+    assert body["status"] == "partial"
 
 
 def test_rejects_bad_period_and_currency(api: TestClient) -> None:

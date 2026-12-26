@@ -73,6 +73,9 @@ class ExternalFlow:
 
 
 def is_external(entry: EntryLegs) -> bool:
+    # MVP: any balance-sheet counterparty is external, including a liability such as a margin
+    # loan (borrowing into the broker counts as a contribution). Leverage is rejected
+    # elsewhere in the MVP, so this is acceptable until margin accounts are modelled.
     roles = {leg.role for leg in entry.legs}
     touches = bool(roles & {"portfolio_cash", "portfolio_security"})
     return touches and "balance_sheet" in roles
