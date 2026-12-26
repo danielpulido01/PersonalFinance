@@ -1,8 +1,17 @@
-"""Research code never imports private-schema modules (CLAUDE.md hard rule)."""
+"""Research code never imports private-schema modules (CLAUDE.md hard rule).
+
+Two static (AST) checks:
+
+* every research module imports only allowlisted ``app.*`` modules;
+* the transitive ``app.*`` import closure of the research packages and research API modules
+  (WI-22 assistant included) contains no private module (ledger, ingestion, portfolio,
+  intelligence, auth, private models), and no research source mentions the private schema.
+"""
 
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
@@ -18,11 +27,25 @@ ALLOWED_PREFIXES = (
     # The public research API modules share helpers (CIK parsing, SEC client dependency).
     "app.api.research",
 )
-RESEARCH_FILES = [
-    *sorted((APP_DIR / "research").rglob("*.py")),
+PRIVATE_MODULES = (
+    "app.ledger",
+    "app.ingestion",
+    "app.portfolio",
+    "app.intelligence",
+    "app.auth",
+    "app.jobs",
+    "app.core.models",
+    "app.core.workspaces",
+    "app.core.storage",
+    "app.models",
+)
+RESEARCH_API_FILES = [
     APP_DIR / "api" / "research.py",
     APP_DIR / "api" / "research_filings.py",
+    APP_DIR / "api" / "research_assistant.py",
 ]
+RESEARCH_FILES = [*sorted((APP_DIR / "research").rglob("*.py")), *RESEARCH_API_FILES]
+ASSISTANT_DIR = APP_DIR / "research" / "assistant"
 
 
 def _app_imports(path: Path) -> set[str]:
@@ -33,7 +56,46 @@ def _app_imports(path: Path) -> set[str]:
             found |= {a.name for a in node.names if a.name.startswith("app")}
         elif isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("app"):
             found.add(node.module)
+            # ``from app.api import research`` style imports name submodules.
+            for alias in node.names:
+                candidate = f"{node.module}.{alias.name}"
+                if _module_path(candidate) is not None:
+                    found.add(candidate)
     return found
+
+
+def _module_path(module: str) -> Path | None:
+    base = APP_DIR.parent.joinpath(*module.split("."))
+    for candidate in (base.with_suffix(".py"), base / "__init__.py"):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def _module_name(path: Path) -> str:
+    rel = path.relative_to(APP_DIR.parent).with_suffix("")
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _closure(start: list[Path]) -> set[str]:
+    seen: set[str] = set()
+    stack = [_module_name(p) for p in start]
+    while stack:
+        module = stack.pop()
+        if module in seen:
+            continue
+        seen.add(module)
+        path = _module_path(module)
+        if path is None:
+            continue
+        stack.extend(_app_imports(path) - seen)
+        # Importing a submodule imports its parent packages too.
+        parts = module.split(".")
+        stack.extend(".".join(parts[:i]) for i in range(2, len(parts)))
+    return seen
 
 
 def test_research_imports_only_public_modules() -> None:
@@ -41,3 +103,21 @@ def test_research_imports_only_public_modules() -> None:
     for path in RESEARCH_FILES:
         for module in _app_imports(path):
             assert module.startswith(ALLOWED_PREFIXES), (path.name, module)
+
+
+def test_assistant_is_covered_by_the_scan() -> None:
+    names = {p.name for p in RESEARCH_FILES if p.parent == ASSISTANT_DIR}
+    assert {"service.py", "provider.py", "evidence.py", "prompt.py"} <= names
+
+
+def test_research_import_closure_has_no_private_module() -> None:
+    closure = _closure(RESEARCH_FILES)
+    assert "app.research.assistant.service" in closure
+    leaked = sorted(m for m in closure if m.startswith(PRIVATE_MODULES))
+    assert leaked == []
+
+
+def test_research_sources_never_reference_private_schema() -> None:
+    pattern = re.compile(r"""["']private\.|schema\s*=\s*["']private|\bPRIVATE\b""")
+    for path in RESEARCH_FILES:
+        assert not pattern.search(path.read_text(encoding="utf-8")), path.name
