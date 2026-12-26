@@ -1,0 +1,9 @@
+{
+ "benchmark": "research_benchmark_v1",
+ "notice": "Known, reported failures of the current deterministic pipeline. The benchmark test fails if a question outside this list fails (regression) or a listed one starts passing (update this file and docs/evaluation/results.md).",
+ "failures": {
+  "N05": "Fiscal-year labels of 52/53-week years: 'fiscal 2018' is mapped to the period ending 2018-02-03 (SEC fy=2017) instead of the year ending 2019-02-02 (fy=2018). TODO(WI-22): honor the issuer fiscal-year label.",
+  "N06": "Same fiscal-year mapping: 'net income in 2019' answers the year ending 2019-02-02 (SEC fy=2018) instead of abstaining for fy=2019, which only has quarterly facts.",
+  "C05": "Same root cause, plus both requested years resolve to the same fiscal period, so the answer compares a period with itself (difference 0). TODO(WI-22): reject comparisons whose two periods are identical."
+ }
+}

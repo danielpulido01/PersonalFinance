@@ -1,0 +1,5 @@
+# Reviewed false positives (gitleaks fingerprints). Only add entries that are verifiably not
+# secrets, with a reason.
+# WI-09 test: `_review(api, uncategorized="true")` - a boolean query parameter, not a key.
+6660fdb53aff4a91d4eea95293edc62eae67a564:backend/tests/integration/test_categorization.py:generic-api-key:266
+6660fdb53aff4a91d4eea95293edc62eae67a564:backend/tests/integration/test_categorization.py:generic-api-key:332

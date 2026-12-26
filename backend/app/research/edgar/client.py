@@ -155,6 +155,7 @@ class EdgarClient:
         max_backoff_seconds: float = 60.0,
         timeout_seconds: float = 30.0,
         clock: Callable[[], datetime] = utcnow,
+        transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.user_agent = validate_user_agent(user_agent)
         self._cache = cache
@@ -165,6 +166,7 @@ class EdgarClient:
         self._max_backoff = max_backoff_seconds
         self._clock = clock
         self._http = httpx.Client(
+            transport=transport,
             follow_redirects=False,
             timeout=timeout_seconds,
             headers={
