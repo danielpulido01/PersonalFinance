@@ -6,6 +6,7 @@
   Flex ``t=`` tokens, FRED ``api_key=``).
 * :class:`RedactionFilter` - logging filter applying :func:`redact_text` to the message and
   every string ``extra`` field; installed on the WI log handler by ``configure_logging``.
+* :func:`register_secret` - add a secret literal loaded at runtime (masked by every filter).
 * :func:`settings_secrets` - the literal values of every secret setting (``SecretStr`` fields
   and the database password), registered with the filter at startup.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from collections.abc import Iterable, Mapping
 
 from pydantic import SecretStr
@@ -52,6 +54,23 @@ _AUTH_HEADER_RE = re.compile(
 _BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+")
 
 _STANDARD_RECORD_ATTRS = frozenset(vars(logging.makeLogRecord({})).keys()) | {"message"}
+
+# Secret literals loaded at runtime (e.g. an IBKR Flex token read from a file), masked by every
+# RedactionFilter in the process in addition to its own secrets.
+_registered_secrets: set[str] = set()
+_registry_lock = threading.Lock()
+
+
+def register_secret(value: str) -> None:
+    """Mask ``value`` in every log record from now on (process-wide; short values ignored)."""
+    if len(value) >= MIN_SECRET_LENGTH:
+        with _registry_lock:
+            _registered_secrets.add(value)
+
+
+def registered_secrets() -> frozenset[str]:
+    with _registry_lock:
+        return frozenset(_registered_secrets)
 
 
 def redact_text(text: str, secrets: Iterable[str] = ()) -> str:
@@ -100,9 +119,10 @@ class RedactionFilter(logging.Filter):
             message = record.getMessage()
         except Exception:  # malformed %-args: keep the template only
             message = str(record.msg)
-        record.msg = redact_text(message, self.secrets)
+        secrets = self.secrets | registered_secrets()
+        record.msg = redact_text(message, secrets)
         record.args = None
         for key, value in list(record.__dict__.items()):
             if key not in _STANDARD_RECORD_ATTRS and isinstance(value, str):
-                setattr(record, key, redact_text(value, self.secrets))
+                setattr(record, key, redact_text(value, secrets))
         return True
