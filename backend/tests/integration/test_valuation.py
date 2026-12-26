@@ -509,17 +509,17 @@ def test_net_worth_is_partial_without_prices(
 def test_missing_fx_gives_partial_holdings(
     api: TestClient, new_workspace: Workspace, session_factory: sessionmaker[Session]
 ) -> None:
-    # FX rates are global and carried forward, so this book lives in 1991, before any USD/CRC
+    # FX rates are global and carried forward, so this book lives in 1971, before any USD/CRC
     # observation any test stores: the USD -> CRC conversion is genuinely missing.
-    old = make_book(session_factory, new_workspace.id, date(1991, 3, 2))
-    _import_prices(api, HEADER + f"1991-03-29,ISIN:{old.isin},USD,50,,SYNTHETIC-EOD\n")
-    crc = _holdings(api, "CRC", date(1991, 3, 31))
+    old = make_book(session_factory, new_workspace.id, date(1971, 3, 2))
+    _import_prices(api, HEADER + f"1971-03-29,ISIN:{old.isin},USD,50,,SYNTHETIC-EOD\n")
+    crc = _holdings(api, "CRC", date(1971, 3, 31))
     assert crc["status"] == "partial" and crc["total"] is None
     assert crc["known_total"] == "0"
     assert all(i["market_value"] is None for i in crc["items"])
     assert all(i["quality_reason"] == "fx_missing" for i in crc["items"])
     sec = next(i for i in crc["items"] if i["kind"] == "security")
     assert sec["native_value"] == "500.00000000"  # known in USD, never 0 in CRC
-    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "1991-03-31"} in crc["missing_inputs"]
-    usd = _holdings(api, "USD", date(1991, 3, 31))
+    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "1971-03-31"} in crc["missing_inputs"]
+    usd = _holdings(api, "USD", date(1971, 3, 31))
     assert usd["status"] == "complete" and usd["total"] == "1100.00000000"
