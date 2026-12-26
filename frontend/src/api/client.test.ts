@@ -75,6 +75,32 @@ describe("apiFetch", () => {
   });
 });
 
+describe("CSRF header", () => {
+  it("adds X-CSRF-Token from the wi_csrf cookie on unsafe methods only", async () => {
+    document.cookie = "wi_csrf=csrf-synthetic%2Fvalue; path=/";
+    try {
+      const fetchMock = stubFetch(jsonResponse({ ok: true }));
+      await api.post("/things", {});
+      const [, postInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(postInit.headers).toMatchObject({ "X-CSRF-Token": "csrf-synthetic/value" });
+
+      const getMock = stubFetch(jsonResponse({ ok: true }));
+      await api.get("/things");
+      const [, getInit] = getMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(getInit.headers).not.toHaveProperty("X-CSRF-Token");
+    } finally {
+      document.cookie = "wi_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    }
+  });
+
+  it("omits the header when no CSRF cookie exists", async () => {
+    const fetchMock = stubFetch(jsonResponse({ ok: true }));
+    await api.post("/auth/login", { username: "u", password: "p" });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.headers).not.toHaveProperty("X-CSRF-Token");
+  });
+});
+
 describe("buildUrl", () => {
   it("encodes query params and drops null/undefined", () => {
     expect(buildUrl("/tx", { start: "2026-01-01", account: undefined, q: "a&b", n: null })).toBe(

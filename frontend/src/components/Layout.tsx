@@ -1,8 +1,15 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useNavigate } from "react-router";
+import { useLogout } from "../api/auth";
 import { NAV_ITEMS } from "./nav";
 
-
 export function Layout() {
+  const logout = useLogout();
+  const navigate = useNavigate();
+
+  function onLogout() {
+    logout.mutate(undefined, { onSettled: () => void navigate("/login", { replace: true }) });
+  }
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -18,6 +25,9 @@ export function Layout() {
             ))}
           </ul>
         </nav>
+        <button type="button" className="logout" onClick={onLogout} disabled={logout.isPending}>
+          Log out
+        </button>
       </header>
       <main className="app-main">
         <Outlet />
