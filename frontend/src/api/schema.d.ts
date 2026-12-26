@@ -217,6 +217,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/issuers/{cik}/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Issuer Facts
+         * @description Annual comparable US-GAAP metrics with original and restated values and provenance.
+         */
+        get: operations["getResearchIssuerFacts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/issuers/{cik}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Issuer Sync
+         * @description Fetch SEC submissions + companyfacts for a watchlisted issuer and store them.
+         *
+         *     Runs synchronously for now. TODO(WI-05): enqueue a job and return its id instead.
+         */
+        post: operations["syncResearchIssuer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/macro/{series_id}": {
         parameters: {
             query?: never;
@@ -251,6 +293,27 @@ export interface paths {
          * @description Fetch metadata + observations from FRED and store new values/revisions.
          */
         post: operations["syncMacroSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Watchlist */
+        get: operations["listResearchWatchlist"];
+        put?: never;
+        /**
+         * Post Watchlist
+         * @description Add an issuer by CIK, or by ticker (resolved through SEC ``company_tickers.json``).
+         */
+        post: operations["addResearchWatchlistIssuer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -404,6 +467,34 @@ export interface components {
          * @enum {string}
          */
         AccountType: "asset" | "liability" | "income" | "expense" | "equity";
+        /** AnnualValueRead */
+        AnnualValueRead: {
+            /** Definition Changed */
+            definition_changed: boolean;
+            latest: components["schemas"]["FactVersionRead"] | null;
+            original: components["schemas"]["FactVersionRead"] | null;
+            /**
+             * Period End
+             * Format: date
+             */
+            period_end: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Reason */
+            reason: string | null;
+            /** Restated */
+            restated: boolean;
+            status: components["schemas"]["ValueStatus"];
+            /** Tag */
+            tag: string | null;
+            /** Value */
+            value: string | null;
+            /** Versions */
+            versions: components["schemas"]["FactVersionRead"][];
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Authenticated */
@@ -543,6 +634,26 @@ export interface components {
             message: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /** FactVersionRead */
+        FactVersionRead: {
+            /** Accession */
+            accession: string;
+            /** Fact Id */
+            fact_id: string | null;
+            /**
+             * Filed
+             * Format: date
+             */
+            filed: string;
+            /** Filing Url */
+            filing_url: string | null;
+            /** Form */
+            form: string;
+            /** Tag */
+            tag: string;
+            /** Value */
+            value: string;
         };
         /**
          * FxAsOfRead
@@ -799,6 +910,30 @@ export interface components {
              */
             row: number;
         };
+        /** IssuerFactsResponse */
+        IssuerFactsResponse: {
+            /** Annual Forms */
+            annual_forms: string[];
+            /** As Of */
+            as_of: string | null;
+            /** Cik */
+            cik: string;
+            /** Companyfacts Url */
+            companyfacts_url: string;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Metrics */
+            metrics: components["schemas"]["MetricRead"][];
+            /** Name */
+            name: string;
+            /** Source */
+            source: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -963,6 +1098,26 @@ export interface components {
          * @enum {string}
          */
         MarketDataKind: "fx";
+        /** MetricRead */
+        MetricRead: {
+            /** Accepted Tags */
+            accepted_tags: string[];
+            /** Description */
+            description: string;
+            /** Label */
+            label: string;
+            /** Metric */
+            metric: string;
+            /** Reason */
+            reason: string | null;
+            status: components["schemas"]["ValueStatus"];
+            /** Taxonomy */
+            taxonomy: string;
+            /** Unit */
+            unit: string;
+            /** Values */
+            values: components["schemas"]["AnnualValueRead"][];
+        };
         /**
          * NumberFormat
          * @description Locale number format. ``thousands_separator=None`` means no grouping is accepted.
@@ -1131,6 +1286,32 @@ export interface components {
             /** Workspace Name */
             workspace_name: string;
         };
+        /** SourceProvenance */
+        SourceProvenance: {
+            /** Content Sha256 */
+            content_sha256: string;
+            /** Etag */
+            etag: string | null;
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Last Modified */
+            last_modified: string | null;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "network" | "not_modified" | "cache";
+            /** Url */
+            url: string;
+            /**
+             * Validated At
+             * Format: date-time
+             */
+            validated_at: string;
+        };
         /**
          * StatementLabels
          * @description Labels of key/value lines in the rows *above* the header (the statement preamble).
@@ -1147,6 +1328,79 @@ export interface components {
             period_end?: string | null;
             /** Period Start */
             period_start?: string | null;
+        };
+        /** SyncResponse */
+        SyncResponse: {
+            /** Cik */
+            cik: string;
+            /** Companyfacts Available */
+            companyfacts_available: boolean;
+            /** Facts Duplicate */
+            facts_duplicate: number;
+            /** Facts Inserted */
+            facts_inserted: number;
+            /** Facts Other Forms */
+            facts_other_forms: number;
+            /** Facts Seen */
+            facts_seen: number;
+            /** Facts Skipped */
+            facts_skipped: number;
+            /** Filings Inserted */
+            filings_inserted: number;
+            /** Filings Seen */
+            filings_seen: number;
+            /**
+             * Mode
+             * @default synchronous
+             * @constant
+             */
+            mode: "synchronous";
+            /** Name */
+            name: string;
+            /** Older Filing Pages Skipped */
+            older_filing_pages_skipped: number;
+            /** Sources */
+            sources: components["schemas"]["SourceProvenance"][];
+        };
+        /**
+         * ValueStatus
+         * @enum {string}
+         */
+        ValueStatus: "available" | "unavailable" | "conflict";
+        /**
+         * WatchlistAdd
+         * @example {
+         *       "cik": "320193"
+         *     }
+         * @example {
+         *       "ticker": "SYNW"
+         *     }
+         */
+        WatchlistAdd: {
+            /** Cik */
+            cik?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Ticker */
+            ticker?: string | null;
+        };
+        /** WatchlistItem */
+        WatchlistItem: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /** Cik */
+            cik: string;
+            /** Label */
+            label: string | null;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Name */
+            name: string | null;
+            /** Ticker */
+            ticker: string | null;
         };
         /** WorkspaceResponse */
         WorkspaceResponse: {
@@ -1975,6 +2229,174 @@ export interface operations {
             };
         };
     };
+    getResearchIssuerFacts: {
+        parameters: {
+            query?: {
+                /** @description One metric; all when omitted */
+                metric?: ("revenue" | "net_income" | "operating_cash_flow" | "capex") | null;
+                /** @description Only facts filed on or before this date */
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description CIK (zero-padding optional) */
+                cik: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssuerFactsResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not found / not synced */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    syncResearchIssuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description CIK (zero-padding optional) */
+                cik: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not found / not synced */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Watchlist constraint */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or User-Agent not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getMacroSeries: {
         parameters: {
             query?: {
@@ -2145,6 +2567,158 @@ export interface operations {
                 };
             };
             /** @description FRED disabled (no key) or rate limited */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listResearchWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addResearchWatchlistIssuer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchlistAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistItem"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Issuer not found / not synced */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Watchlist constraint */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC returned an unexpected response */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description SEC unavailable or User-Agent not configured */
             503: {
                 headers: {
                     [name: string]: unknown;

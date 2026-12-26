@@ -15,7 +15,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from app.api import auth, health, import_profiles, market_data, research_macro, workspace
+from app.api import (
+    auth,
+    health,
+    import_profiles,
+    market_data,
+    research,
+    research_macro,
+    workspace,
+)
 from app.auth.deps import require_auth, verify_origin
 from app.core.errors import ErrorResponse
 from app.ledger import routes as ledger_routes
@@ -54,4 +62,5 @@ api_v1.include_router(research_macro.router)
 api_v1.include_router(market_data.router)
 api_v1.include_router(ledger_routes.accounts_router)
 api_v1.include_router(ledger_routes.transactions_router)
+api_v1.include_router(research.router)
 # Feature routers (one line each).
