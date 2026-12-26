@@ -1,0 +1,52 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). All data referenced here is synthetic.
+
+## [0.1.0] - 2026-12-26
+
+First local release of the MVP (blueprint milestones M1-M8, issues WI-01 to WI-25).
+
+### Added
+
+- **Foundation**: reproducible monorepo (uv, pnpm, Docker Compose bound to 127.0.0.1, CI with
+  lint, types, tests, OpenAPI drift check, E2E and gitleaks) (WI-01); whole logical schema in
+  Alembic `0001` with ledger invariants (WI-02); single-owner auth with Argon2id, server-side
+  sessions, CSRF/Origin checks, login throttling, encrypted blob storage and log redaction
+  (WI-03).
+- **Ingestion**: CSV/XLSX import profiles and validation (WI-04); import staging, stable IDs,
+  fingerprints and duplicate review (WI-05); upload and preview UI (WI-06); IBKR Activity Flex XML
+  adapter (WI-13) and read-only Flex Web Service client (WI-14); broker activity mapped to the
+  ledger with lots and snapshots (WI-15).
+- **Ledger and finance**: double-entry posting, reversals and corrections (WI-07); transfers and
+  account reconciliation (WI-08); category rules and transaction review (WI-09); USD/CRC
+  reference and executed FX (WI-10); cash-flow and net-worth services (WI-11); Overview with the
+  USD/CRC currency switch (WI-12).
+- **Portfolio**: instrument prices and as-of valuations (WI-16); allocation, contribution vs gain,
+  TWR / Modified Dietz and FIFO P&L (WI-17); Investments dashboard (WI-18).
+- **Research**: SEC submissions and XBRL facts (WI-19); FRED observations with vintages (WI-20);
+  filing index and research view (WI-21); grounded, cited, public-only answers with abstention and
+  an optional model (WI-22).
+- **Evaluation and release**: seeded synthetic demo dataset and API-only demo ingest, offline
+  SEC/FRED replay, research benchmark v1 (31 questions), performance measurements, release
+  security suite and Playwright E2E smoke (WI-23); encrypted backup/restore, purge, raw-source
+  retention and settings (WI-25).
+- **Documentation and demo** (WI-24): ADRs 001-007, architecture, calculations, runbook and
+  completed threat model; `compose.demo.yaml`; scripted backup/restore drill on the Compose stack
+  (`scripts/backup_restore_drill.sh`) with a recorded PASS log; Playwright screenshots of every
+  main page with synthetic data; README with quick start, 3-minute walkthrough, results and known
+  limitations.
+
+### Fixed
+
+- Host-driven backup/restore with `--pg-exec` (Compose database without a host port) now reads
+  the Alembic revision and checks the restore target through `psql` inside the container instead
+  of connecting directly (WI-24).
+
+### Known limitations
+
+See the README "Known limitations" section and `docs/evaluation/results.md` (3 pinned research
+benchmark failures; portfolio performance p95 above its 500 ms goal).
+
+[0.1.0]: https://github.com/danielpulido01/PersonalFinance/releases/tag/v0.1.0
