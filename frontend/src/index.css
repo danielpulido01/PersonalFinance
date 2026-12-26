@@ -62,3 +62,10 @@ body { margin: 0; }
 .lineage-list dt { font-weight: 600; }
 .lineage-list dd { margin: 0 0 0.5rem 0; word-break: break-all; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.research-answer .claims { padding-left: 1.25rem; }
+.claim { margin-bottom: 0.75rem; }
+.citations { list-style: none; padding-left: 0; }
+.citation button { text-align: left; }
+.citation-detail { margin: 0.25rem 0 0.5rem 1rem; }
+.citation-detail dt { font-weight: 600; }
+.abstention { padding: 0.5rem 0.75rem; border-left: 4px solid #f47230; background: #fff4ec; }

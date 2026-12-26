@@ -445,6 +445,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Ask
+         * @description Answer a public research question with cited claims, or abstain.
+         */
+        post: operations["askResearchQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/chunks/{chunk_id}": {
         parameters: {
             query?: never;
@@ -581,6 +601,26 @@ export interface paths {
          * @description Fetch metadata + observations from FRED and store new values/revisions.
          */
         post: operations["syncMacroSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Research Run
+         * @description A stored public-only research run with its structured answer and citations.
+         */
+        get: operations["getResearchRun"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1159,6 +1199,39 @@ export interface components {
              */
             revision: number;
         };
+        /**
+         * AskRequest
+         * @example {
+         *       "as_of": "2024-12-31",
+         *       "question": "What was Synthetic Widgets revenue in 2023?"
+         *     }
+         */
+        AskRequest: {
+            /**
+             * As Of
+             * @description Point-in-time date (default: today, UTC)
+             */
+            as_of?: string | null;
+            /**
+             * Cik
+             * @description Optional issuer override
+             */
+            cik?: string | null;
+            /** Question */
+            question: string;
+            /**
+             * Scope
+             * @default public_research
+             * @constant
+             */
+            scope: "public_research";
+            /**
+             * Use Model
+             * @description Use the optional model if it is configured and enabled
+             * @default true
+             */
+            use_model: boolean;
+        };
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Authenticated */
@@ -1226,6 +1299,32 @@ export interface components {
              * @description IBKR Activity Flex Query XML statement.
              */
             file: string;
+        };
+        /**
+         * Calculation
+         * @description A deterministic calculation over cited structured sources (full precision).
+         */
+        Calculation: {
+            /** Calculation Id */
+            calculation_id: string;
+            /** Description */
+            description: string;
+            /** Formula */
+            formula: string;
+            /** Inputs */
+            inputs: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "difference" | "percent_change";
+            /**
+             * Result
+             * @example 1234.56
+             */
+            result: string;
+            /** Unit */
+            unit: string;
         };
         /** CategorizeIn */
         CategorizeIn: {
@@ -1416,6 +1515,55 @@ export interface components {
             text_hash: string;
         };
         /**
+         * CitationRead
+         * @description A persisted ``research.citation`` row (one cited source of one claim).
+         */
+        CitationRead: {
+            /** Chunk Id */
+            chunk_id: string | null;
+            /**
+             * Citation Id
+             * Format: uuid
+             */
+            citation_id: string;
+            /** Claim Id */
+            claim_id: string;
+            /** Fact Id */
+            fact_id: string | null;
+            /** Filing Revision Id */
+            filing_revision_id: string | null;
+            /** Observation Date */
+            observation_date: string | null;
+            /** Quoted Span */
+            quoted_span: string | null;
+            /**
+             * Retrieval Date
+             * Format: date
+             */
+            retrieval_date: string;
+            /** Series Id */
+            series_id: string | null;
+            /** Source Kind */
+            source_kind: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Span End */
+            span_end: number | null;
+            /** Span Start */
+            span_start: number | null;
+        };
+        /** Claim */
+        Claim: {
+            /** Calculation Ids */
+            calculation_ids?: string[];
+            /** Claim Id */
+            claim_id: string;
+            /** Source Ids */
+            source_ids: string[];
+            /** Text */
+            text: string;
+        };
+        /**
          * ColumnMap
          * @description Header names (exact match after trimming) of the columns the adapter reads.
          */
@@ -1583,6 +1731,74 @@ export interface components {
             message: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /**
+         * Evidence
+         * @description One public source supplied to the answer, with provenance for its citation.
+         */
+        Evidence: {
+            /** Accession */
+            accession?: string | null;
+            /** Chunk Id */
+            chunk_id?: string | null;
+            /** Cik */
+            cik?: string | null;
+            /** Fact Id */
+            fact_id?: string | null;
+            /** Filed Date */
+            filed_date?: string | null;
+            /** Filing Revision Id */
+            filing_revision_id?: string | null;
+            /** Form */
+            form?: string | null;
+            /**
+             * Is Original
+             * @default false
+             */
+            is_original: boolean;
+            /** Issuer Name */
+            issuer_name?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fact" | "chunk" | "macro_observation";
+            /** Metric */
+            metric?: string | null;
+            /** Observation Date */
+            observation_date?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Period Start */
+            period_start?: string | null;
+            /** Quote */
+            quote?: string | null;
+            /** Quote End */
+            quote_end?: number | null;
+            /** Quote Start */
+            quote_start?: number | null;
+            /** Retrieved At */
+            retrieved_at?: string | null;
+            /** Section */
+            section?: string | null;
+            /** Section Title */
+            section_title?: string | null;
+            /** Series Id */
+            series_id?: string | null;
+            /** Source Id */
+            source_id: string;
+            /** Source Url */
+            source_url?: string | null;
+            /** Tag */
+            tag?: string | null;
+            /** Title */
+            title: string;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value?: string | null;
+            /** Vintage Date */
+            vintage_date?: string | null;
         };
         /** ExcerptRead */
         ExcerptRead: {
@@ -2706,6 +2922,21 @@ export interface components {
             /** Values */
             values: components["schemas"]["AnnualValueRead"][];
         };
+        /** ModelInfo */
+        ModelInfo: {
+            /** Input Tokens */
+            input_tokens?: number | null;
+            /** Model Id */
+            model_id?: string | null;
+            /** Output Tokens */
+            output_tokens?: number | null;
+            /** Prompt Version */
+            prompt_version?: string | null;
+            /** Rejected Reason */
+            rejected_reason?: string | null;
+            /** Used */
+            used: boolean;
+        };
         /**
          * NumberFormat
          * @description Locale number format. ``thousands_separator=None`` means no grouping is accepted.
@@ -2747,6 +2978,47 @@ export interface components {
              * @description Recorded rate, required when currency != book currency.
              */
             fx_rate_id?: string | null;
+        };
+        /**
+         * ParsedQuestion
+         * @description Deterministic parse of a question into entity, metric, period, as-of date and scope.
+         */
+        ParsedQuestion: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Cik */
+            cik?: string | null;
+            /**
+             * Comparison
+             * @default false
+             */
+            comparison: boolean;
+            /** Fiscal Years */
+            fiscal_years?: number[];
+            /** Issuer Name */
+            issuer_name?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "numeric" | "narrative" | "macro" | "unsupported" | "private";
+            /** Metric */
+            metric?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Scope
+             * @default public_research
+             * @constant
+             */
+            scope: "public_research";
+            /** Search Query */
+            search_query?: string | null;
+            /** Series Id */
+            series_id?: string | null;
         };
         /** PostingIn */
         PostingIn: {
@@ -2932,6 +3204,72 @@ export interface components {
              * @default standard
              */
             type: string;
+        };
+        /**
+         * ResearchAnswer
+         * @description Structured answer: claims with resolvable source/calculation IDs, or an abstention.
+         */
+        ResearchAnswer: {
+            /** Abstention Reason */
+            abstention_reason?: string | null;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Calculations */
+            calculations: components["schemas"]["Calculation"][];
+            /** Claims */
+            claims: components["schemas"]["Claim"][];
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Limitations */
+            limitations: string[];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "model" | "template" | "evidence" | "abstention";
+            model: components["schemas"]["ModelInfo"];
+            parsed: components["schemas"]["ParsedQuestion"];
+            /**
+             * Question
+             * @description The question as stored (redacted, public-only)
+             */
+            question: string;
+            /** Retrieval Version */
+            retrieval_version: string;
+            /**
+             * Scope
+             * @default public_research
+             * @constant
+             */
+            scope: "public_research";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "evidence_only" | "abstained";
+        };
+        /** ResearchRunResponse */
+        ResearchRunResponse: {
+            answer: components["schemas"]["ResearchAnswer"];
+            /** Citations */
+            citations: components["schemas"]["CitationRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Latency Ms */
+            latency_ms: number | null;
+            /** Model Available */
+            model_available: boolean;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
         };
         /** RetentionStatus */
         RetentionStatus: {
@@ -5729,6 +6067,75 @@ export interface operations {
             };
         };
     };
+    askResearchQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchRunResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Research run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getResearchChunk: {
         parameters: {
             query?: never;
@@ -6358,6 +6765,73 @@ export interface operations {
             };
             /** @description FRED disabled (no key) or rate limited */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getResearchRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchRunResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Research run not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

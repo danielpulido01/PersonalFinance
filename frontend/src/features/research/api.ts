@@ -13,6 +13,12 @@ export type SearchHit = components["schemas"]["SearchHitRead"];
 export type ChunkDetail = components["schemas"]["ChunkResponse"];
 export type FilingList = components["schemas"]["FilingListResponse"];
 export type IndexResponse = components["schemas"]["IndexResponse"];
+export type AskRequest = components["schemas"]["AskRequest"];
+export type ResearchRun = components["schemas"]["ResearchRunResponse"];
+export type ResearchAnswer = components["schemas"]["ResearchAnswer"];
+export type ResearchEvidence = components["schemas"]["Evidence"];
+export type ResearchClaim = components["schemas"]["Claim"];
+export type ResearchCalculation = components["schemas"]["Calculation"];
 
 /** The initial FRED series of the research view (blueprint 5.4). */
 export const MACRO_SERIES = ["CPIAUCSL", "FEDFUNDS", "DGS10"] as const;
@@ -103,5 +109,12 @@ export function useChunk(chunkId: string | null) {
     queryKey: [KEY, "chunk", chunkId],
     enabled: chunkId !== null,
     queryFn: () => api.get<ChunkDetail>(`/research/chunks/${chunkId ?? ""}`),
+  });
+}
+
+/** Ask a grounded, public-only research question (POST /research/ask). */
+export function useAskResearch() {
+  return useMutation({
+    mutationFn: (body: AskRequest) => api.post<ResearchRun>("/research/ask", body),
   });
 }
