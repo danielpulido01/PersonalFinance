@@ -45,7 +45,7 @@ from app.backup.errors import (
     BackupNotFoundError,
     RestoreTargetNotEmptyError,
 )
-from app.backup.pgtools import PgConnection, pg_dump, pg_restore
+from app.backup.pgtools import PgConnection, pg_dump, pg_restore, psql_scalar
 
 FORMAT = "wi-backup"
 FORMAT_VERSION = 1
@@ -107,8 +107,22 @@ def _iter_blobs(blob_dir: Path) -> Iterator[tuple[str, Path]]:
                 yield path.name, path
 
 
-def database_info(database_url: str) -> tuple[str | None, str]:
-    """``(alembic revision or None, server_version)`` of a database."""
+def database_info(database_url: str, pg_prefix: Sequence[str] = ()) -> tuple[str | None, str]:
+    """``(alembic revision or None, server_version)`` of a database.
+
+    With a ``pg_prefix`` (Compose: the database has no host port) the queries run through
+    ``psql`` inside the container instead of a direct connection from this process.
+    """
+    if pg_prefix:
+        conn_info = PgConnection.from_url(database_url)
+        server_version = psql_scalar(conn_info, "SHOW server_version", prefix=pg_prefix) or ""
+        revision = psql_scalar(
+            conn_info,
+            "SELECT CASE WHEN to_regclass('public.alembic_version') IS NULL THEN NULL "
+            "ELSE (SELECT version_num FROM public.alembic_version LIMIT 1) END",
+            prefix=pg_prefix,
+        )
+        return revision, server_version
     engine = create_engine(database_url, hide_parameters=True)
     try:
         with engine.connect() as conn:
@@ -152,7 +166,7 @@ def create_backup(
     with tempfile.TemporaryDirectory(prefix="wi-backup-") as tmp:
         dump = Path(tmp) / "database.dump"
         pg_dump(PgConnection.from_url(database_url), dump, prefix=pg_prefix)
-        revision, server_version = database_info(database_url)
+        revision, server_version = database_info(database_url, pg_prefix)
         files: list[dict[str, Any]] = []
         fd = os.open(
             part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), FILE_MODE
@@ -316,20 +330,26 @@ def known_revisions() -> frozenset[str] | None:
     return frozenset(rev.revision for rev in script.walk_revisions())
 
 
-def _assert_target_empty(database_url: str) -> None:
-    engine = create_engine(database_url, hide_parameters=True)
-    try:
-        with engine.connect() as conn:
-            count = conn.execute(
-                text(
-                    "SELECT count(*) FROM information_schema.tables "
-                    "WHERE table_schema = ANY(:schemas) "
-                    "OR (table_schema = 'public' AND table_name = 'alembic_version')"
-                ),
-                {"schemas": list(APP_SCHEMAS)},
-            ).scalar_one()
-    finally:
-        engine.dispose()
+_TARGET_TABLES_SQL = (
+    "SELECT count(*) FROM information_schema.tables "
+    "WHERE table_schema IN ({schemas}) "
+    "OR (table_schema = 'public' AND table_name = 'alembic_version')"
+).format(schemas=", ".join(f"'{name}'" for name in APP_SCHEMAS))
+
+
+def _assert_target_empty(database_url: str, pg_prefix: Sequence[str] = ()) -> None:
+    if pg_prefix:
+        value = psql_scalar(
+            PgConnection.from_url(database_url), _TARGET_TABLES_SQL, prefix=pg_prefix
+        )
+        count = int(value or "0")
+    else:
+        engine = create_engine(database_url, hide_parameters=True)
+        try:
+            with engine.connect() as conn:
+                count = conn.execute(text(_TARGET_TABLES_SQL)).scalar_one()
+        finally:
+            engine.dispose()
     if count:
         raise RestoreTargetNotEmptyError
 
@@ -392,7 +412,7 @@ def restore_backup(
             raise BackupManifestError
         if revisions is not None and revision is not None and revision not in revisions:
             raise BackupIncompatibleError
-        _assert_target_empty(database_url)
+        _assert_target_empty(database_url, pg_prefix)
         todo = _plan_blobs(blob_dir, verified.blobs)
         pg_restore(PgConnection.from_url(database_url), verified.dump, prefix=pg_prefix)
         for blob_id, source in todo:

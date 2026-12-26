@@ -129,3 +129,44 @@ def pg_restore(
         ["--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges"],
     )
     _run("pg_restore", args, env, stdin=dump, timeout=timeout)
+
+
+def psql_scalar(
+    conn: PgConnection,
+    sql: str,
+    *,
+    prefix: Sequence[str] = (),
+    timeout: float = 120,
+) -> str | None:
+    """Run one fixed, parameter-free query with ``psql`` and return the first value (or None).
+
+    Used in prefix mode (e.g. the Compose database, which has no host port) for the small
+    metadata queries a backup/restore needs, so the host never connects to PostgreSQL directly.
+    ``sql`` must be a constant from this package, never user input.
+    """
+    args, env = _command(
+        "psql",
+        conn,
+        prefix,
+        ["--no-psqlrc", "--tuples-only", "--no-align", "--quiet", "--set=ON_ERROR_STOP=1"],
+    )
+    args += ["--command", sql]
+    try:
+        completed = subprocess.run(  # noqa: S603 - fixed tool, list argv, no shell
+            args,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            env=env,
+            timeout=timeout,
+            check=False,
+        )
+    except FileNotFoundError as exc:
+        raise PgToolError("pg_tool_unavailable") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise PgToolError("pg_tool_timeout") from exc
+    if completed.returncode != 0:
+        logger.warning("pg tool failed", extra={"tool": "psql", "returncode": completed.returncode})
+        raise PgToolError("psql_failed")
+    lines = completed.stdout.decode("utf-8", errors="replace").strip().splitlines()
+    value = lines[0].strip() if lines else ""
+    return value or None
