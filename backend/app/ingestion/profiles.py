@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import re
 import zoneinfo
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.money import SUPPORTED_CURRENCIES
 
+#: Tabular formats (handled by :class:`~app.ingestion.tabular.TabularMapper`).
 ImportFormat = Literal["csv", "xlsx"]
+#: Every profile/adapter format, tabular or not.
+ProfileFormat = Literal["csv", "xlsx", "ibkr_flex_xml"]
 Encoding = Literal["utf-8", "utf-8-sig", "latin-1", "cp1252"]
 Delimiter = Literal[",", ";", "\t", "|"]
 DecimalSeparator = Literal[".", ","]
@@ -159,12 +162,60 @@ class ImportProfileConfig(_Frozen):
         return self
 
 
+FlexSection = Literal[
+    "AccountInformation",
+    "Trades",
+    "CashTransactions",
+    "OpenPositions",
+    "CashReport",
+    "CorporateActions",
+]
+FLEX_DEFAULT_REQUIRED_SECTIONS: tuple[FlexSection, ...] = (
+    "AccountInformation",
+    "Trades",
+    "CashTransactions",
+    "OpenPositions",
+    "CashReport",
+)
+
+
+class IbkrFlexProfileConfig(_Frozen):
+    """How to read an IBKR Activity Flex Query XML report (blueprint section 5.1).
+
+    Exact Flex columns depend on how the owner set the query up, so the section/attribute
+    mapping is versioned (``mapping_version``; the mapping itself lives in
+    :mod:`app.ingestion.adapters.ibkr_xml`) and the sections the import relies on are
+    validated up front (``required_sections``). ``CorporateActions`` is optional by default:
+    an absent section means "none reported", which the adapter records as a coverage gap.
+    """
+
+    schema_version: Literal[1] = 1
+    format: Literal["ibkr_flex_xml"] = "ibkr_flex_xml"
+    mapping_version: Literal["flex-v1"] = "flex-v1"
+    required_sections: tuple[FlexSection, ...] = Field(
+        default=FLEX_DEFAULT_REQUIRED_SECTIONS, min_length=1
+    )
+
+    @field_validator("required_sections")
+    @classmethod
+    def _unique_sections(cls, value: tuple[FlexSection, ...]) -> tuple[FlexSection, ...]:
+        if len(set(value)) != len(value):
+            raise ValueError("required sections must be unique")
+        return value
+
+
+#: Any stored profile configuration, discriminated by ``format``.
+ProfileConfiguration = Annotated[
+    ImportProfileConfig | IbkrFlexProfileConfig, Field(discriminator="format")
+]
+
+
 class ImportProfileRef(_Frozen):
     """A stored profile version as the adapters see it."""
 
     name: str = Field(min_length=1, max_length=120)
     version: int = Field(ge=1)
-    configuration: ImportProfileConfig
+    configuration: ProfileConfiguration
 
     @property
     def scope(self) -> str:

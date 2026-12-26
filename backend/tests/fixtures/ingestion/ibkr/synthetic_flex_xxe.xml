@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE FlexQueryResponse [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<FlexQueryResponse queryName="x" type="AF"><FlexStatements count="1"><FlexStatement accountId="SYNTH0001" fromDate="20260401" toDate="20260430"><AccountInformation accountId="SYNTH0001" currency="USD" accountType="&xxe;" /></FlexStatement></FlexStatements></FlexQueryResponse>

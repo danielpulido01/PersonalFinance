@@ -123,7 +123,10 @@ class _RowContext:
 class TabularMapper:
     def __init__(self, profile: ImportProfileRef) -> None:
         self.profile = profile
-        self.config: ImportProfileConfig = profile.configuration
+        config = profile.configuration
+        if not isinstance(config, ImportProfileConfig):
+            raise ImportFileError(FileErrorCode.FORMAT_PROFILE_MISMATCH)
+        self.config: ImportProfileConfig = config
 
     # -- cell parsers bound to the profile ------------------------------------------------
     def _amount(self, cell: Cell) -> Decimal | None:

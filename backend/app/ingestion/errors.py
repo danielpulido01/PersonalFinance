@@ -34,6 +34,11 @@ class FileErrorCode(StrEnum):
     MISSING_HEADER = "missing_header"
     MISSING_COLUMNS = "missing_columns"
     DUPLICATE_COLUMNS = "duplicate_columns"
+    MALFORMED_XML = "malformed_xml"
+    XML_FORBIDDEN_CONSTRUCT = "xml_forbidden_construct"
+    TOO_MANY_ELEMENTS = "too_many_elements"
+    UNSUPPORTED_REPORT = "unsupported_report"
+    MISSING_SECTIONS = "missing_sections"
 
 
 _FILE_MESSAGES: dict[FileErrorCode, str] = {
@@ -57,6 +62,13 @@ _FILE_MESSAGES: dict[FileErrorCode, str] = {
     FileErrorCode.MISSING_HEADER: "The header row was not found.",
     FileErrorCode.MISSING_COLUMNS: "Columns required by the import profile are missing.",
     FileErrorCode.DUPLICATE_COLUMNS: "A column mapped by the import profile appears twice.",
+    FileErrorCode.MALFORMED_XML: "The XML document is malformed.",
+    FileErrorCode.XML_FORBIDDEN_CONSTRUCT: (
+        "The XML document uses DTDs, entities or external references, which are not accepted."
+    ),
+    FileErrorCode.TOO_MANY_ELEMENTS: "The XML document has more elements than allowed.",
+    FileErrorCode.UNSUPPORTED_REPORT: "The XML document is not an IBKR Activity Flex report.",
+    FileErrorCode.MISSING_SECTIONS: "Sections required by the import profile are missing.",
 }
 
 
@@ -88,6 +100,10 @@ class RowErrorCode(StrEnum):
     EXTRA_CELLS = "extra_cells"
     VALUE_TOO_LONG = "value_too_long"
     CONTROL_CHARACTERS = "control_characters"
+    UNSUPPORTED_TYPE = "unsupported_type"
+    INVALID_VALUE = "invalid_value"
+    SIGN_MISMATCH = "sign_mismatch"
+    CONFLICTING_DUPLICATE = "conflicting_duplicate"
 
 
 ROW_ERROR_MESSAGES: dict[RowErrorCode, str] = {
@@ -108,6 +124,12 @@ ROW_ERROR_MESSAGES: dict[RowErrorCode, str] = {
     RowErrorCode.EXTRA_CELLS: "The row has more values than the header has columns.",
     RowErrorCode.VALUE_TOO_LONG: "The value is longer than allowed.",
     RowErrorCode.CONTROL_CHARACTERS: "The value contains control characters.",
+    RowErrorCode.UNSUPPORTED_TYPE: "The record type is not supported by this importer.",
+    RowErrorCode.INVALID_VALUE: "The value is not one of the accepted values.",
+    RowErrorCode.SIGN_MISMATCH: "The signs of quantity/amount do not match the record type.",
+    RowErrorCode.CONFLICTING_DUPLICATE: (
+        "The record repeats the ID of an earlier record with different content."
+    ),
 }
 
 
