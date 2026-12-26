@@ -31,7 +31,7 @@ REPORT="${WI_DRILL_REPORT:-}"
 DB=wealth_intelligence
 RESTORE_DB=wi_restore
 WRONG_DB=wi_restore_wrong_key
-PW="wi-drill-only"   # synthetic, throwaway project only
+PW="wi-drill-synthetic-only"   # throwaway project only
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
