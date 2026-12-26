@@ -197,7 +197,7 @@ class EdgarClient:
             if cached.last_modified:
                 headers["If-Modified-Since"] = cached.last_modified
 
-        response = self._send(url, headers)
+        response, body = self._send(url, headers)
         now = self._clock()
         if response.status_code == 304:
             if cached is None:
@@ -210,9 +210,6 @@ class EdgarClient:
         if response.status_code != 200:
             raise EdgarHttpError(response.status_code)
 
-        body = response.content
-        if len(body) > MAX_BODY_BYTES:
-            raise EdgarHttpError(413)
         entry = CachedResponse(
             url=url,
             body=body,
@@ -257,8 +254,26 @@ class EdgarClient:
                 delay = max(delay, hinted)
         return min(delay, self._max_backoff)
 
-    def _send(self, url: str, headers: dict[str, str]) -> httpx.Response:
-        """GET with rate limiting, bounded retries and allowlisted manual redirects."""
+    @staticmethod
+    def _read_limited(response: httpx.Response) -> bytes:
+        """Read a streamed body, stopping as soon as it exceeds ``MAX_BODY_BYTES``.
+
+        The count is of decoded (decompressed) bytes, so it bounds memory, not just the wire.
+        """
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in response.iter_bytes():
+            total += len(chunk)
+            if total > MAX_BODY_BYTES:
+                raise EdgarHttpError(413)
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def _send(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
+        """GET with rate limiting, bounded retries and allowlisted manual redirects.
+
+        Returns the (closed) final response and its body; the body is read only for a 200.
+        """
         attempt = 0
         redirects = 0
         target = url
@@ -266,9 +281,17 @@ class EdgarClient:
             attempt += 1
             self._limiter.acquire()
             response: httpx.Response | None = None
+            body = b""
             try:
-                response = self._http.get(target, headers=headers)
+                request = self._http.build_request("GET", target, headers=headers)
+                response = self._http.send(request, stream=True)
+                try:
+                    if response.status_code == 200:
+                        body = self._read_limited(response)
+                finally:
+                    response.close()
             except httpx.TransportError as exc:
+                response = None  # a body that broke off mid-read is retried like a lost request
                 logger.warning(
                     "sec_transport_error", extra={"url": target, "exc_type": type(exc).__name__}
                 )
@@ -286,7 +309,7 @@ class EdgarClient:
                 attempt -= 1  # a redirect is not a failed attempt
                 continue
             if response is not None and response.status_code not in RETRYABLE_STATUS:
-                return response
+                return response, body
             if attempt >= self._max_attempts:
                 raise EdgarUnavailableError("sec_unavailable")
             delay = self._backoff(attempt, response)

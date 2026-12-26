@@ -12,6 +12,9 @@ ALLOWED_PREFIXES = (
     "app.core.config",
     "app.core.db",
     "app.core.errors",
+    # Pure helpers with no private-schema access (used by the WI-20 FRED module).
+    "app.core.money",
+    "app.core.redaction",
 )
 RESEARCH_FILES = [*sorted((APP_DIR / "research").rglob("*.py")), APP_DIR / "api" / "research.py"]
 

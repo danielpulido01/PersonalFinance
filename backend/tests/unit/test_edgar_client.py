@@ -5,6 +5,7 @@ All HTTP is mocked with respx (no network). Bodies are synthetic SEC-shaped fixt
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -17,6 +18,7 @@ from app.research.edgar.client import (
     EdgarClient,
     EdgarConfigError,
     EdgarHostError,
+    EdgarHttpError,
     EdgarNotFoundError,
     EdgarRedirectError,
     EdgarUnavailableError,
@@ -187,6 +189,42 @@ def test_transport_errors_are_retried(fake: FakeTime) -> None:
         route.side_effect = [httpx.ConnectError("down"), httpx.Response(200, content=SUB_BODY)]
         assert client.get(SUB_URL).body == SUB_BODY
     assert fake.sleeps == [1.0]
+
+
+def test_oversized_body_is_rejected_while_streaming(
+    fake: FakeTime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.research.edgar.client.MAX_BODY_BYTES", 1000)
+    pulled: list[int] = []
+
+    def chunks() -> Iterator[bytes]:
+        for _ in range(100):  # 100 kB on offer; the client must stop after ~1 kB
+            pulled.append(1)
+            yield b"x" * 1000
+
+    cache = MemoryResponseCache()
+    with respx.mock() as mock, _client(fake, cache) as client:
+        mock.get(SUB_URL).mock(return_value=httpx.Response(200, content=chunks()))
+        with pytest.raises(EdgarHttpError) as excinfo:
+            client.get(SUB_URL)
+    assert excinfo.value.status_code == 413
+    assert len(pulled) <= 2
+    assert cache.get(SUB_URL) is None
+
+
+def test_body_broken_mid_read_is_retried(fake: FakeTime) -> None:
+    def broken() -> Iterator[bytes]:
+        yield b"{"
+        raise httpx.ReadError("connection reset")
+
+    with respx.mock() as mock, _client(fake) as client:
+        route = mock.get(SUB_URL)
+        route.side_effect = [
+            httpx.Response(200, content=broken()),
+            httpx.Response(200, content=SUB_BODY),
+        ]
+        assert client.get(SUB_URL).body == SUB_BODY
+    assert route.call_count == 2
 
 
 def test_conditional_request_304_serves_cached_body(fake: FakeTime) -> None:

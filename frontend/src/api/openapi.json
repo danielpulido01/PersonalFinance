@@ -249,6 +249,10 @@
               }
             ]
           },
+          "newer_filing_under_other_tag": {
+            "title": "Newer Filing Under Other Tag",
+            "type": "boolean"
+          },
           "original": {
             "anyOf": [
               {
@@ -327,6 +331,7 @@
           "latest",
           "restated",
           "definition_changed",
+          "newer_filing_under_other_tag",
           "versions",
           "reason"
         ],

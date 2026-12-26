@@ -32,6 +32,7 @@ from app.research.edgar.metrics import (
     MetricSeries,
     ValueStatus,
 )
+from app.research.edgar.parse import SecPayloadError
 from app.research.edgar.ratelimit import shared_sec_limiter
 from app.research.edgar.service import (
     IssuerNotFoundError,
@@ -222,6 +223,9 @@ class AnnualValueRead(BaseModel):
     latest: FactVersionRead | None
     restated: bool
     definition_changed: bool
+    # A later filing reports this period only under another accepted tag of the metric; the
+    # value shown may predate a restatement (see the metric's tag priority).
+    newer_filing_under_other_tag: bool
     versions: list[FactVersionRead]
     reason: str | None
 
@@ -259,6 +263,7 @@ class MetricRead(BaseModel):
                     latest=FactVersionRead.of(v.latest),
                     restated=v.restated,
                     definition_changed=v.definition_changed,
+                    newer_filing_under_other_tag=v.newer_filing_under_other_tag,
                     versions=[x for x in map(FactVersionRead.of, v.versions) if x],
                     reason=v.reason,
                 )
@@ -308,6 +313,10 @@ def post_watchlist(
             ) as client:
                 cik, _title = resolve_ticker(client, body.ticker)
             ticker = body.ticker.strip().upper()
+        except SecPayloadError:  # a ValueError too, so it must be caught first
+            raise AppError(
+                "sec_bad_payload", "SEC returned an unexpected response.", status_code=502
+            ) from None
         except ValueError:
             raise AppError(
                 "invalid_ticker", "The ticker is invalid.", status_code=422, field="ticker"
@@ -347,7 +356,7 @@ def post_issuer_sync(cik: CikPath, request: Request, client: Edgar) -> SyncRespo
         raise AppError("issuer_not_found", "SEC has no such issuer.", status_code=404) from None
     except EdgarError as exc:
         raise _edgar_error(exc) from None
-    except ValueError:  # SecPayloadError: SEC returned something not shaped like expected
+    except SecPayloadError:  # SEC returned something not shaped like expected
         raise AppError(
             "sec_bad_payload", "SEC returned an unexpected response.", status_code=502
         ) from None

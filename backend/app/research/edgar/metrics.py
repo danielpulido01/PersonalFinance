@@ -15,6 +15,10 @@ Rules:
 * **Amendments are versions:** every distinct filed value of a period is kept, the original
   (earliest filed) and the latest known value are both reported, ``restated`` when they differ.
   Ties are broken by accession number, so the result is deterministic.
+* **Tag priority before recency.** The highest-priority tag with a value wins the period. When a
+  later filing reports the period only under another accepted tag of the same metric (e.g. a
+  10-K/A that switched to ASC 606 revenue), the period is flagged
+  ``newer_filing_under_other_tag`` so a possible restatement is not hidden.
 * **Unknown is unavailable**, never zero; conflicting values inside a single filing make the
   period ``conflict`` (unavailable) instead of picking one.
 """
@@ -135,6 +139,7 @@ class AnnualValue:
     restated: bool = False
     versions: tuple[FactVersion, ...] = ()
     definition_changed: bool = False
+    newer_filing_under_other_tag: bool = False
     reason: str | None = None
 
 
@@ -200,6 +205,12 @@ def _select_period(
             unique.setdefault(f.accession, f)
         versions = tuple(_version(f) for f in unique.values())
         original, latest = versions[0], versions[-1]
+        newer_elsewhere = any(
+            (f.filed, f.accession) > (latest.filed, latest.accession)
+            for other in metric.tags
+            if other != tag
+            for f in by_tag.get(other, ())
+        )
         return AnnualValue(
             start,
             end,
@@ -210,6 +221,7 @@ def _select_period(
             latest=latest,
             restated=any(v.value != original.value for v in versions),
             versions=versions,
+            newer_filing_under_other_tag=newer_elsewhere,
         )
     return AnnualValue(start, end, ValueStatus.UNAVAILABLE, reason="no_comparable_fact")
 

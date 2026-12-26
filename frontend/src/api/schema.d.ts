@@ -472,6 +472,8 @@ export interface components {
             /** Definition Changed */
             definition_changed: boolean;
             latest: components["schemas"]["FactVersionRead"] | null;
+            /** Newer Filing Under Other Tag */
+            newer_filing_under_other_tag: boolean;
             original: components["schemas"]["FactVersionRead"] | null;
             /**
              * Period End

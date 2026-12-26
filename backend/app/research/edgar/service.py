@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Table, func, literal_column, select
+from sqlalchemy import Table, case, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -289,6 +289,17 @@ def persist_issuer(
                 "accepted_at": func.coalesce(Filing.accepted_at, base.excluded.accepted_at),
                 "primary_document": func.coalesce(
                     Filing.primary_document, base.excluded.primary_document
+                ),
+                # A row first created from facts alone points at the filing index; once
+                # submissions supplies the primary document, point at that document instead.
+                # (SET expressions see the pre-update row, so this pairs with the line above.)
+                "source_url": case(
+                    (
+                        Filing.primary_document.is_(None)
+                        & base.excluded.primary_document.is_not(None),
+                        base.excluded.source_url,
+                    ),
+                    else_=Filing.source_url,
                 ),
             },
         ).returning(literal_column("(xmax = 0)"))  # true for inserted (not updated) rows

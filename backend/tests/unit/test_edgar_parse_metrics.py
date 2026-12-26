@@ -291,3 +291,47 @@ def test_selection_is_deterministic_under_input_order() -> None:
 def test_metric_filter() -> None:
     only = annual_metrics(_inputs(fx.WIDGETS_CIK), metrics=["capex"])
     assert [s.metric.key for s in only] == ["capex"]
+
+
+def _revenue_fact(tag: str, value: str, accession: str, form: str, filed: date) -> FactInput:
+    return FactInput(
+        taxonomy="us-gaap",
+        tag=tag,
+        unit="USD",
+        start=date(2024, 1, 1),
+        end=date(2024, 12, 31),
+        value=Decimal(value),
+        accession=accession,
+        form=form,
+        filed=filed,
+        fiscal_year=2024,
+        fiscal_period="FY",
+    )
+
+
+def test_later_filing_under_lower_priority_tag_is_flagged() -> None:
+    original = _revenue_fact("Revenues", "100", "0000990001-25-000001", "10-K", date(2025, 2, 1))
+    amended = _revenue_fact(
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "90",
+        "0000990001-25-000009",
+        "10-K/A",
+        date(2025, 6, 1),
+    )
+    (value,) = annual_metrics([original, amended], metrics=["revenue"])[0].values
+    assert value.tag == "Revenues" and value.value == Decimal("100")
+    assert value.newer_filing_under_other_tag is True
+    # Before the amendment was filed there is nothing newer to flag.
+    (early,) = annual_metrics([original, amended], metrics=["revenue"], as_of=date(2025, 3, 1))[
+        0
+    ].values
+    assert early.newer_filing_under_other_tag is False
+
+
+def test_older_filing_under_lower_priority_tag_is_not_flagged() -> None:
+    older = _revenue_fact(
+        "SalesRevenueNet", "100", "0000990001-25-000001", "10-K", date(2025, 2, 1)
+    )
+    newer = _revenue_fact("Revenues", "100", "0000990001-25-000009", "10-K/A", date(2025, 6, 1))
+    (value,) = annual_metrics([older, newer], metrics=["revenue"])[0].values
+    assert value.tag == "Revenues" and value.newer_filing_under_other_tag is False

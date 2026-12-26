@@ -190,6 +190,50 @@ def test_sync_persists_with_provenance_and_is_idempotent(
     assert listed[0]["name"] == "Synthetic Widgets Corp" and listed[0]["last_synced_at"]
 
 
+def test_filing_first_seen_in_facts_gets_primary_document_url_later(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _watch(api, fx.WIDGETS_CIK)
+    full = fx.widgets_submissions()
+    partial = copy.deepcopy(full)
+    recent = partial["filings"]["recent"]
+    keep = [i for i, a in enumerate(recent["accessionNumber"]) if a != fx.W_10KA_2023]
+    partial["filings"]["recent"] = {k: [v[i] for i in keep] for k, v in recent.items()}
+
+    with respx.mock() as mock:
+        subs = mock.get(submissions_url(fx.WIDGETS_CIK))
+        subs.side_effect = [
+            httpx.Response(200, content=_json(partial), headers={"ETag": '"a"'}),
+            httpx.Response(200, content=_json(full), headers={"ETag": '"b"'}),
+        ]
+        mock.get(companyfacts_url(fx.WIDGETS_CIK)).respond(
+            200, content=fx.load(f"companyfacts_CIK{fx.WIDGETS_CIK}.json")
+        )
+        assert api.post(f"{V1}/issuers/{fx.WIDGETS_CIK}/sync").status_code == 200
+        with session_factory() as s:
+            row = s.get(Filing, fx.W_10KA_2023)
+            assert row is not None and row.primary_document is None
+            assert row.source_url.endswith(f"/{fx.W_10KA_2023}-index.htm")
+        assert api.post(f"{V1}/issuers/{fx.WIDGETS_CIK}/sync").status_code == 200
+
+    with session_factory() as s:
+        row = s.get(Filing, fx.W_10KA_2023)
+        assert row is not None and row.primary_document == "syn-10ka2023.htm"
+        assert row.source_url.endswith("/syn-10ka2023.htm")
+        # Filings that already had their primary document keep their URL unchanged.
+        original = s.get(Filing, fx.W_10K_2023)
+        assert original is not None and not original.source_url.endswith("-index.htm")
+
+
+def test_bad_company_tickers_payload_is_a_bad_gateway(api: TestClient) -> None:
+    with respx.mock() as mock:
+        mock.get(COMPANY_TICKERS_URL).respond(200, content=b'["not", "a", "mapping"]')
+        response = api.post(f"{V1}/watchlist", json={"ticker": "SYNW"})
+    assert response.status_code == 502 and response.json()["code"] == "sec_bad_payload"
+    invalid = api.post(f"{V1}/watchlist", json={"ticker": "not a ticker!"})
+    assert invalid.status_code == 422 and invalid.json()["code"] == "invalid_ticker"
+
+
 def test_amendments_never_overwrite_original_facts(
     api: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
