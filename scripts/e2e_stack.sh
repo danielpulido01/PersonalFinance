@@ -7,6 +7,8 @@
 #   scripts/e2e_stack.sh                 # CI (uv on PATH)
 #   UV="python -m uv" scripts/e2e_stack.sh   # Windows host where uv is not on PATH
 #   WI_E2E_KEEP=1 scripts/e2e_stack.sh   # keep the stack running after the tests (Ctrl+C stops)
+#   WI_E2E_SPEC=e2e/screenshots.spec.ts WI_SCREENSHOTS_DIR="$PWD/docs/screenshots" \
+#     scripts/e2e_stack.sh               # run one spec (here: regenerate the docs screenshots)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -80,7 +82,8 @@ echo "demo loaded: $(grep -c '"step"' "$WORK/ingest.log") steps"
 
 cd "$REPO/frontend"
 status=0
-WI_E2E_BASE_URL="http://127.0.0.1:${WEB_PORT}" pnpm exec playwright test || status=$?
+# shellcheck disable=SC2086 # WI_E2E_SPEC may name several spec files
+WI_E2E_BASE_URL="http://127.0.0.1:${WEB_PORT}" pnpm exec playwright test ${WI_E2E_SPEC:-} || status=$?
 if [ "$status" -ne 0 ]; then
   echo "--- api log ---" >&2; tail -n 80 "$WORK/api.log" >&2 || true
   echo "--- worker log ---" >&2; tail -n 40 "$WORK/worker.log" >&2 || true
