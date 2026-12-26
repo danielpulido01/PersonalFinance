@@ -18,6 +18,7 @@ from types import FrameType
 
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.redaction import settings_secrets
 
 logger = logging.getLogger("app.worker")
 
@@ -46,7 +47,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = get_settings()
-    configure_logging(settings.log_level, json_output=settings.log_json)
+    configure_logging(
+        settings.log_level, json_output=settings.log_json, secrets=settings_secrets(settings)
+    )
     stop = threading.Event()
 
     def _handle_signal(signum: int, _frame: FrameType | None) -> None:

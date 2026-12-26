@@ -10,9 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections.abc import Iterable
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+from app.core.redaction import RedactionFilter
 
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.asgi")
 
@@ -70,11 +73,18 @@ class TextFormatter(logging.Formatter):
         return line
 
 
-def configure_logging(level: str = "INFO", *, json_output: bool = True) -> None:
-    """Configure the root logger once (idempotent: replaces previously installed handlers)."""
+def configure_logging(
+    level: str = "INFO", *, json_output: bool = True, secrets: Iterable[str] = ()
+) -> None:
+    """Configure the root logger once (idempotent: replaces previously installed handlers).
+
+    Every record passes a :class:`RedactionFilter` (secret query params, auth headers and the
+    given secret literals are masked) before formatting.
+    """
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter() if json_output else TextFormatter())
     handler.addFilter(_ContextFilter())
+    handler.addFilter(RedactionFilter(secrets))
 
     root = logging.getLogger()
     for existing in list(root.handlers):
