@@ -1,0 +1,29 @@
+# gitleaks configuration (CI job `secret-scan`). Default rules plus repo-specific ones.
+# Allowlist only *synthetic* placeholders; never allowlist a real credential.
+title = "Wealth Intelligence secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "wi-blob-key"
+description = "Wealth Intelligence blob encryption key assignment"
+regex = '''(?i)WI_BLOB_KEY\s*=\s*['"]?([A-Za-z0-9_-]{43}=)'''
+secretGroup = 1
+
+[[rules]]
+id = "ibkr-flex-token-in-url"
+description = "IBKR Flex Web Service token in a URL query string"
+regex = '''(?i)[?&]t=([0-9]{18,30})'''
+secretGroup = 1
+
+[allowlist]
+description = "Synthetic test values and generated artifacts"
+paths = [
+  '''frontend/pnpm-lock\.yaml''',
+  '''backend/uv\.lock''',
+]
+regexes = [
+  '''synthetic''',
+  '''change-me''',
+]

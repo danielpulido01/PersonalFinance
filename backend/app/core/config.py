@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Environment = Literal["local", "test", "ci", "demo"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -50,6 +50,41 @@ class Settings(BaseSettings):
 
     # Upper bound for one uploaded import file (CSV/XLSX), in bytes. Default 15 MB.
     import_max_file_bytes: int = Field(default=15 * 1024 * 1024, gt=0, le=100 * 1024 * 1024)
+
+    # --- Auth (single local owner, server-side sessions) ---
+    # Idle timeout (sliding) and absolute lifetime of a login session.
+    session_idle_minutes: int = Field(default=30, ge=1, le=24 * 60)
+    session_absolute_hours: int = Field(default=12, ge=1, le=7 * 24)
+    # Mark auth cookies Secure. Keep false for plain-HTTP loopback; set true behind HTTPS.
+    cookie_secure: bool = False
+    # Browser origins allowed to send unsafe (state-changing) requests, in addition to the
+    # API's own origin. Comma-separated in the environment.
+    allowed_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "http://127.0.0.1:8080",
+            "http://localhost:8080",
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+        ]
+    )
+    # Login throttling: failed attempts allowed per client within the window.
+    login_max_failures: int = Field(default=5, ge=1, le=100)
+    login_window_seconds: int = Field(default=900, ge=1, le=24 * 3600)
+
+    # --- Encrypted private blob storage (app.core.storage) ---
+    # Directory holding encrypted source blobs (created with owner-only permissions).
+    blob_dir: Path = Path("data/blobs")
+    # 32-byte AES-256 key, base64url. Prefer ``blob_key_file`` (a file outside the database,
+    # the blob directory and backups); the env var is a fallback.
+    blob_key_file: Path | None = None
+    blob_key: SecretStr | None = None
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip().rstrip("/") for part in value.split(",") if part.strip()]
+        return value
 
 
 @lru_cache(maxsize=1)

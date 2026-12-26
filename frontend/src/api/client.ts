@@ -5,6 +5,20 @@ export type ApiErrorBody = components["schemas"]["ErrorResponse"];
 
 export const API_BASE = "/api/v1";
 
+/** Cookie set by the API at login (readable on purpose) and echoed on unsafe requests. */
+export const CSRF_COOKIE = "wi_csrf";
+export const CSRF_HEADER = "X-CSRF-Token";
+const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+export function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  for (const part of document.cookie.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -53,12 +67,14 @@ export function buildUrl(path: string, query?: Record<string, QueryValue>): stri
  * Typed fetch wrapper for the Wealth Intelligence API.
  *
  * - Always sends cookies (`credentials: "include"`) for the server-side session.
+ * - Unsafe methods carry the CSRF token (`X-CSRF-Token`, from the `wi_csrf` cookie).
  * - JSON in/out; decimals are left as the strings the API sent (plain JSON.parse never turns a
  *   quoted value into a number).
  * - Failures throw {@link ApiError} carrying the server's sanitized error shape.
  */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, query, headers = {}, signal } = options;
+  const csrf = UNSAFE_METHODS.has(method) ? readCookie(CSRF_COOKIE) : null;
   const init: RequestInit = {
     method,
     credentials: "include",
@@ -66,6 +82,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     headers: {
       Accept: "application/json",
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
       ...headers,
     },
   };
