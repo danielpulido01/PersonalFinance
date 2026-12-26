@@ -47,6 +47,7 @@ from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import ImportProfileConfig
+from app.intelligence.categorization.service import annotate_staged_rows
 from app.jobs.models import Job
 from app.jobs.queue import enqueue
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
@@ -513,6 +514,7 @@ def parse_batch(
         return batch
     rows = _staged_rows(batch, account, result, source_file.encrypted_blob_ref)
     apply_classification(rows, classify_staged(session, batch, rows))
+    annotate_staged_rows(session, workspace_id, account, rows)  # WI-09 category suggestions
     session.add_all(rows)
     counts = counters_for(rows)
     has_balances = bool(result.balance_snapshots) or (
