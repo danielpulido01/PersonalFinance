@@ -150,6 +150,70 @@ def test_sell_credits_carrying_value_and_books_gain_or_loss() -> None:
         )
 
 
+ACC_FX = TradeAccounts(
+    cash=uuid.uuid4(),
+    security=uuid.uuid4(),
+    fees=uuid.uuid4(),
+    realized=uuid.uuid4(),
+    commission_cash=uuid.uuid4(),
+)
+EUR_RATE = uuid.uuid4()
+
+
+def test_book_currency_commission_on_a_foreign_trade_carries_no_fx_rate() -> None:
+    """EUR trade, USD commission, USD book: only the EUR legs carry the EUR rate."""
+    postings = buy_postings(
+        accounts=ACC_FX,
+        instrument_id=INSTRUMENT,
+        quantity=D(10),
+        proceeds=D(-500),
+        currency="EUR",
+        commission=D(-2),
+        commission_currency="USD",
+        fx_rate_id=EUR_RATE,
+        commission_fx_rate_id=None,
+    )
+    fees = [p for p in postings if p.account_id in (ACC_FX.fees, ACC_FX.commission_cash)]
+    assert {(p.currency, p.fx_rate_id) for p in fees} == {("USD", None)}
+    trade = [p for p in postings if p.account_id in (ACC_FX.security, ACC_FX.cash)]
+    assert {(p.currency, p.fx_rate_id) for p in trade} == {("EUR", EUR_RATE)}
+
+
+def test_foreign_commission_on_a_book_currency_trade_carries_its_own_rate() -> None:
+    """USD trade, EUR commission, USD book: the EUR commission legs get the EUR rate."""
+    postings = sell_postings(
+        accounts=ACC_FX,
+        instrument_id=INSTRUMENT,
+        quantity=D(-4),
+        proceeds=D(440),
+        carrying_value=D(401),
+        currency="USD",
+        commission=D("-1.5"),
+        commission_currency="EUR",
+        fx_rate_id=None,
+        commission_fx_rate_id=EUR_RATE,
+    )
+    fees = [p for p in postings if p.account_id in (ACC_FX.fees, ACC_FX.commission_cash)]
+    assert {(p.currency, p.fx_rate_id) for p in fees} == {("EUR", EUR_RATE)}
+    assert sum((p.amount for p in fees), D(0)) == 0
+    others = [p for p in postings if p not in fees]
+    assert {(p.currency, p.fx_rate_id) for p in others} == {("USD", None)}
+
+
+def test_same_currency_commission_uses_the_trade_rate() -> None:
+    postings = buy_postings(
+        accounts=ACC,
+        instrument_id=INSTRUMENT,
+        quantity=D(1),
+        proceeds=D(-100),
+        currency="EUR",
+        commission=D(-1),
+        commission_currency="EUR",
+        fx_rate_id=EUR_RATE,
+    )
+    assert {p.fx_rate_id for p in postings} == {EUR_RATE}
+
+
 def test_cash_event_postings_balance() -> None:
     counter = uuid.uuid4()
     postings = cash_event_postings(

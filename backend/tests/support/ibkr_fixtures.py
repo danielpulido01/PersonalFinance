@@ -105,12 +105,15 @@ def trade(
     settle_date: str,
     level: str = "EXECUTION",
     account: str = ACCOUNT_ID,
+    currency: str = "USD",
+    commission_currency: str = "USD",
 ) -> tuple[str, Attrs]:
     return (
         "Trade",
         {
             "accountId": account,
             **_instrument(symbol),
+            "currency": currency,
             "tradeID": trade_id,
             "ibExecID": f"0000e{trade_id}.01",
             "transactionType": "ExchTrade",
@@ -120,7 +123,7 @@ def trade(
             "tradePrice": price,
             "proceeds": proceeds,
             "ibCommission": commission,
-            "ibCommissionCurrency": "USD",
+            "ibCommissionCurrency": commission_currency,
             "buySell": side,
             "levelOfDetail": level,
         },
@@ -336,6 +339,44 @@ GOLDEN_POSITIONS = [
     position("SYNA", "6", "112.5", "675", "601.5"),
     position("SYNC", "2", "21", "42", None),
 ]
+
+
+def cross_currency_commissions() -> bytes:
+    """A USD trade charged a CRC commission and a CRC trade charged a USD commission."""
+    trades = [
+        trade(
+            "5000101",
+            "SYNA",
+            "BUY",
+            "2",
+            "100",
+            "-200",
+            "-750",
+            "20260406",
+            "20260408",
+            commission_currency="CRC",
+        ),
+        trade(
+            "5000102",
+            "SYNC",
+            "BUY",
+            "3",
+            "25000",
+            "-75000",
+            "-2",
+            "20260407",
+            "20260409",
+            currency="CRC",
+        ),
+    ]
+    return render(
+        [
+            (
+                _stmt(),
+                sections(trades=trades, cash_rows=[CASH[0]]),
+            )
+        ]
+    )
 
 
 def golden() -> bytes:

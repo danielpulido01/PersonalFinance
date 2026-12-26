@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import IbkrFlexProfileConfig
 from app.ledger.enums import AccountSubtype
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
+from app.market_data.models import FxRate, PriceKind
 from app.portfolio.models import (
     BrokerEvent,
     CostLot,
@@ -397,6 +399,47 @@ def test_accepting_the_overlapping_deposit_shows_a_cash_discrepancy(
 
 
 # --------------------------------------------------------------------------- corporate actions
+
+
+def test_commission_in_another_currency_uses_its_own_fx_rate(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    settings_db: Settings,
+    ws: uuid.UUID,
+    profile: uuid.UUID,
+) -> None:
+    with transaction(session_factory) as s:
+        rate = FxRate(
+            base_currency="USD",
+            quote_currency="CRC",
+            rate_date=date(2026, 4, 1),
+            price_kind=PriceKind.REFERENCE,
+            rate=Decimal("500"),
+            source=f"synthetic-{uuid.uuid4()}",
+        )
+        s.add(rate)
+        s.flush()
+        rate_id = rate.id
+    batch = _import(api, session_factory, settings_db, fx.cross_currency_commissions(), profile)
+    code, approval = _approve(api, batch, fx_rate_id=str(rate_id))
+    assert code == 201, approval
+    assert approval["accepted"] == 3
+
+    with transaction(session_factory) as s:
+        usd_cash = _account(s, ws, AccountSubtype.BROKER_CASH, "USD")
+        crc_cash = _account(s, ws, AccountSubtype.BROKER_CASH, "CRC")
+        # USD: deposit - USD trade - USD commission of the CRC trade.
+        assert _balance(s, ws, usd_cash.id) == Decimal("5000") - 200 - 2
+        # CRC: CRC trade - CRC commission of the USD trade.
+        assert _balance(s, ws, crc_cash.id) == Decimal("-75000") - 750
+        fees = _account(s, ws, AccountSubtype.FEES, None)
+        fee_rates = {
+            (p.currency, p.fx_rate_id)
+            for p in s.scalars(
+                select(Posting).where(Posting.workspace_id == ws, Posting.account_id == fees.id)
+            )
+        }
+        assert fee_rates == {("USD", None), ("CRC", rate_id)}
 
 
 def test_unsupported_corporate_action_blocks_the_instrument(

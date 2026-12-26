@@ -18,11 +18,19 @@ Dividend / PIL     Broker cash                                  Investment incom
 Withholding tax    Withholding tax (expense, not consumption)   Broker cash
 Fee                Brokerage fees (expense, not consumption)    Broker cash
 Interest received  Broker cash                                  Interest income
-Interest paid      Broker interest expense                      Broker cash
+Interest paid      Brokerage fees (expense; MVP policy)         Broker cash
 =================  ===========================================  ==============================
 
 A sale whose basis is incomplete is never turned into postings here: the caller keeps it for
 review instead of fabricating a gain.
+
+Commission legs are in the commission currency, which may differ from the trade currency:
+they carry ``commission_fx_rate_id`` (``None`` when the commission is in the book currency),
+never the trade's rate.
+
+Known limitation: the ledger rejects zero-amount postings, so a sale of lots whose known
+carrying value is exactly zero (e.g. free shares) emits no security line and the ledger
+instrument quantity is not reduced; lots/disposals and position snapshots stay authoritative.
 """
 
 from __future__ import annotations
@@ -67,6 +75,7 @@ def _commission(
     currency: str,
     fx_rate_id: uuid.UUID | None,
 ) -> tuple[DraftPosting, ...]:
+    """``currency``/``fx_rate_id`` are the commission's own currency and rate."""
     if commission is None or commission == 0:
         return ()
     cash = accounts.commission_cash or accounts.cash
@@ -75,6 +84,22 @@ def _commission(
         DraftPosting(accounts.fees, -commission, currency, fx_rate_id=fx_rate_id),
         DraftPosting(cash, commission, currency, fx_rate_id=fx_rate_id),
     )
+
+
+def _commission_terms(
+    currency: str,
+    commission_currency: str | None,
+    fx_rate_id: uuid.UUID | None,
+    commission_fx_rate_id: uuid.UUID | None,
+) -> tuple[str, uuid.UUID | None]:
+    """Currency and FX rate of the commission legs.
+
+    Same currency as the trade: the trade's rate. Different currency: its own rate
+    (``commission_fx_rate_id``, ``None`` for a book-currency commission).
+    """
+    if commission_currency is None or commission_currency == currency:
+        return currency, fx_rate_id
+    return commission_currency, commission_fx_rate_id
 
 
 def buy_postings(
@@ -87,6 +112,7 @@ def buy_postings(
     commission: Decimal | None = None,
     commission_currency: str | None = None,
     fx_rate_id: uuid.UUID | None = None,
+    commission_fx_rate_id: uuid.UUID | None = None,
 ) -> tuple[DraftPosting, ...]:
     """Asset exchange: security at cost (``-proceeds``) against broker cash."""
     if quantity <= 0 or proceeds >= 0:
@@ -102,7 +128,11 @@ def buy_postings(
             quantity=quantity,
         ),
         DraftPosting(accounts.cash, proceeds, currency, fx_rate_id=fx_rate_id),
-        *_commission(accounts, commission, commission_currency or currency, fx_rate_id),
+        *_commission(
+            accounts,
+            commission,
+            *_commission_terms(currency, commission_currency, fx_rate_id, commission_fx_rate_id),
+        ),
     )
 
 
@@ -117,6 +147,7 @@ def sell_postings(
     commission: Decimal | None = None,
     commission_currency: str | None = None,
     fx_rate_id: uuid.UUID | None = None,
+    commission_fx_rate_id: uuid.UUID | None = None,
 ) -> tuple[DraftPosting, ...]:
     """Debit cash, credit the disposed lots' carrying value, balance with realized gain/loss.
 
@@ -144,5 +175,11 @@ def sell_postings(
     gain = proceeds - carrying_value
     if gain != 0:
         lines.append(DraftPosting(accounts.realized, -gain, currency, fx_rate_id=fx_rate_id))
-    lines.extend(_commission(accounts, commission, commission_currency or currency, fx_rate_id))
+    lines.extend(
+        _commission(
+            accounts,
+            commission,
+            *_commission_terms(currency, commission_currency, fx_rate_id, commission_fx_rate_id),
+        )
+    )
     return tuple(lines)

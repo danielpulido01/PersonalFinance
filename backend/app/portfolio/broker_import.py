@@ -25,6 +25,23 @@ Steps:
    source file, so a repeated import is a no-op) and reconcile computed positions and ledger
    cash against them (:mod:`app.portfolio.reconcile`). The batch ends ``reconciled``,
    ``discrepancy`` or stays ``posted`` (unverified/blocked).
+
+Known limitations (MVP):
+
+* One ``fx_rate_id`` per approval is used for every non-book currency and event date. A report
+  with two foreign currencies, or with events dated before that rate, fails loudly as a whole
+  (``fx_rate_pair_mismatch`` / ``fx_rate_after_event``); per-(currency, date) lookup from the
+  WI-10 store is future work. Commission legs use the rate of their own currency.
+* A sell that is only partly covered by known lots still consumes those known lots (their
+  ``remaining_quantity`` is reduced and ``lot_disposal`` rows are written) while the event is
+  kept for review unposted. The ledger security account therefore still carries their value
+  and quantity; the later basis-resolution flow must post against the existing disposals and
+  must not consume the lots again.
+* Opening cash is anchored only while the cash account has no postings, and only when the
+  report gives a date (``as_of`` or the period start); otherwise it is skipped. An older
+  report imported after a newer one is not anchored, so its cash check shows a discrepancy.
+* The instrument registry is shared across workspaces (WI-02 schema has no ``workspace_id``
+  on it): fine for single-owner local use, a privacy point for any multi-tenant hosting.
 """
 
 from __future__ import annotations
@@ -424,14 +441,17 @@ class _Approver:
                 .select_from(Posting)
                 .where(Posting.workspace_id == self.ws, Posting.account_id == cash.id)
             )
-            if has_postings:
+            effective_date = bal.as_of or self.period_start
+            if has_postings or effective_date is None:
+                # No date to anchor at: skip it (the cash check then shows it) rather than
+                # inventing one.
                 continue
             entry = post_opening_balance(
                 self.session,
                 self.ws,
                 cash,
                 balance=bal.amount,
-                effective_date=bal.as_of or self.period_start or date.min,
+                effective_date=effective_date,
                 fx_rate_id=self.rate_for(bal.currency),
                 actor=self.actor,
             )
@@ -623,6 +643,7 @@ class _Approver:
                 commission=event.commission,
                 commission_currency=commission_ccy,
                 fx_rate_id=rate,
+                commission_fx_rate_id=self.rate_for(commission_ccy),
             )
             entry = self._post(source, event.trade_date, EntryType.TRADE, description, postings)
             return _Outcome(entry_id=entry)
@@ -686,6 +707,7 @@ class _Approver:
             commission=event.commission,
             commission_currency=commission_ccy,
             fx_rate_id=rate,
+            commission_fx_rate_id=self.rate_for(commission_ccy),
         )
         entry = self._post(source, event.trade_date, EntryType.TRADE, description, postings)
         return _Outcome(entry_id=entry)
