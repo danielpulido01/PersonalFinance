@@ -41,8 +41,7 @@ FAKE_FRED_KEY = "synthetic0demo0fred0key000000000"
 
 
 def demo_settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
+    values: dict[str, Any] = dict(
         env="test",
         log_level="WARNING",
         database_url=SecretStr(postgres_url),
@@ -55,8 +54,9 @@ def demo_settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
         sec_requests_per_second=10,
         sec_cache_ttl_seconds=0,
         fred_api_key=SecretStr(FAKE_FRED_KEY),
-        **kw,
     )
+    values.update(kw)
+    return Settings(_env_file=None, **values)  # type: ignore[call-arg]
 
 
 @contextmanager
