@@ -117,7 +117,7 @@ def load_import_account(
     return account
 
 
-def _store_source_file(
+def store_source_file(
     session: Session,
     workspace_id: uuid.UUID,
     *,
@@ -216,7 +216,7 @@ def create_import(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
         {"k": f"import_upload:{workspace_id}:{validated.sha256}"},
     )
-    source_file = _store_source_file(
+    source_file = store_source_file(
         session,
         workspace_id,
         data=validated.data,
@@ -481,6 +481,10 @@ def parse_batch(
     if batch.status != ImportStage.UPLOADED:
         return batch
     source_file = session.get(SourceFile, batch.file_id)
+    if source_file is not None and source_file.source_type == SourceType.IBKR_FLEX_XML:
+        from app.ingestion.ibkr_staging import parse_ibkr_batch
+
+        return parse_ibkr_batch(session, batch, source_file, store)
     profile = session.get(ImportProfile, batch.profile_id) if batch.profile_id else None
     account = session.get(Account, batch.account_id) if batch.account_id else None
     if source_file is None or profile is None or account is None:

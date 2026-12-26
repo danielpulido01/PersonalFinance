@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends
 from app.api import (
     auth,
     health,
+    ibkr_sync,
     import_profiles,
     imports,
     jobs,
@@ -71,4 +72,6 @@ api_v1.include_router(imports.router)
 api_v1.include_router(jobs.router)
 api_v1.include_router(research_filings.router)
 api_v1.include_router(settings.router)
+api_v1.include_router(ibkr_sync.sync_router)
+api_v1.include_router(ibkr_sync.upload_router)
 # Feature routers (one line each).

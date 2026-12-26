@@ -595,6 +595,22 @@
         "title": "Body_importMarketData",
         "type": "object"
       },
+      "Body_uploadIbkrFlexXml": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "IBKR Activity Flex Query XML statement.",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_uploadIbkrFlexXml",
+        "type": "object"
+      },
       "ChunkResponse": {
         "properties": {
           "chunk_id": {
@@ -1842,6 +1858,82 @@
           "end"
         ],
         "title": "Highlight",
+        "type": "object"
+      },
+      "IbkrSyncIn": {
+        "additionalProperties": false,
+        "properties": {
+          "from_date": {
+            "description": "First day of the requested period (inclusive).",
+            "format": "date",
+            "title": "From Date",
+            "type": "string"
+          },
+          "to_date": {
+            "description": "Last day (inclusive, not in the future); at most 365 days.",
+            "format": "date",
+            "title": "To Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_date",
+          "to_date"
+        ],
+        "title": "IbkrSyncIn",
+        "type": "object"
+      },
+      "IbkrSyncRead": {
+        "properties": {
+          "coverage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The staged import once the statement was fetched.",
+            "title": "Import Id"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobRead"
+          },
+          "requested_from": {
+            "format": "date",
+            "title": "Requested From",
+            "type": "string"
+          },
+          "requested_to": {
+            "format": "date",
+            "title": "Requested To",
+            "type": "string"
+          },
+          "reused": {
+            "default": false,
+            "description": "True when a sync was already queued or running.",
+            "title": "Reused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "requested_from",
+          "requested_to"
+        ],
+        "title": "IbkrSyncRead",
         "type": "object"
       },
       "ImportCounters": {
@@ -4835,6 +4927,71 @@
         "title": "StatementLabels",
         "type": "object"
       },
+      "SyncCoverage": {
+        "properties": {
+          "actual_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest period start the statement reports.",
+            "title": "Actual From"
+          },
+          "actual_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual To"
+          },
+          "coverage": {
+            "enum": [
+              "complete",
+              "partial",
+              "unknown"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "requested_from": {
+            "format": "date",
+            "title": "Requested From",
+            "type": "string"
+          },
+          "requested_to": {
+            "format": "date",
+            "title": "Requested To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_from",
+          "requested_to",
+          "actual_from",
+          "actual_to",
+          "coverage",
+          "missing_inputs"
+        ],
+        "title": "SyncCoverage",
+        "type": "object"
+      },
       "SyncResponse": {
         "properties": {
           "cik": {
@@ -6099,6 +6256,108 @@
           }
         },
         "summary": "Create Import Route",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
+    "/api/v1/imports/ibkr-flex": {
+      "post": {
+        "description": "Manual fallback: stage a Flex XML file exactly like a Flex Web Service sync.",
+        "operationId": "uploadIbkrFlexXml",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_uploadIbkrFlexXml"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCreated"
+                }
+              }
+            },
+            "description": "Exact re-upload: existing import"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "File too large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Encrypted storage unavailable"
+          }
+        },
+        "summary": "Upload Ibkr Flex Xml",
         "tags": [
           "imports"
         ]
@@ -8415,6 +8674,181 @@
         "summary": "Post Retention Run",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/api/v1/sync/ibkr": {
+      "post": {
+        "description": "Enqueue a read-only Flex statement fetch for a bounded period (manual upload remains\navailable when the Flex Web Service is not configured).",
+        "operationId": "startIbkrSync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IbkrSyncIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IbkrSyncRead"
+                }
+              }
+            },
+            "description": "A sync is already queued or running"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IbkrSyncRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Flex Web Service not configured"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Start Ibkr Sync",
+        "tags": [
+          "sync"
+        ]
+      }
+    },
+    "/api/v1/sync/ibkr/{job_id}": {
+      "get": {
+        "operationId": "getIbkrSync",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IbkrSyncRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Ibkr Sync",
+        "tags": [
+          "sync"
         ]
       }
     },
