@@ -35,6 +35,7 @@ from app.ingestion.approval import (
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
+from app.intelligence.categorization.schemas import CategorySuggestionRead
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -337,6 +338,10 @@ class StagedRowRead(BaseModel):
     duplicate: DuplicateInfo | None
     source_event_id: uuid.UUID | None
     entry_id: uuid.UUID | None
+    category_suggestion: CategorySuggestionRead | None = None
+    category_id: uuid.UUID | None = Field(
+        default=None, description="Category confirmed at approval, if any."
+    )
 
     @classmethod
     def of(cls, r: StagedRow, events: dict[uuid.UUID, SourceEvent] | None = None) -> StagedRowRead:
@@ -373,6 +378,8 @@ class StagedRowRead(BaseModel):
             else None,
             source_event_id=uid_or_none(n.get("source_event_id")),
             entry_id=uid_or_none(n.get("entry_id")),
+            category_suggestion=CategorySuggestionRead.from_json(n.get("category_suggestion")),
+            category_id=uid_or_none(n.get("category_id")),
         )
 
 
@@ -446,6 +453,10 @@ class DecisionIn(BaseModel):
 
     row_number: int = Field(ge=1)
     action: Literal["accept", "skip", "reject"]
+    category_id: uuid.UUID | None = Field(
+        default=None,
+        description="Confirmed category for an accepted row (books its income/expense leg).",
+    )
 
 
 class ApproveIn(BaseModel):
@@ -463,6 +474,11 @@ class ApproveIn(BaseModel):
     fx_rate_id: uuid.UUID | None = Field(
         default=None,
         description="Recorded rate for accounts outside the book currency (required there).",
+    )
+    accept_suggestions: bool = Field(
+        default=False,
+        description="Confirm the stored rule/keyword suggestion of accepted rows without an"
+        " explicit category (otherwise they stay in review/suspense).",
     )
 
 
@@ -511,8 +527,11 @@ def approve_import_route(
                 workspace.id,
                 import_id,
                 revision=body.revision,
-                decisions=[RowDecision(d.row_number, d.action) for d in body.decisions],
+                decisions=[
+                    RowDecision(d.row_number, d.action, d.category_id) for d in body.decisions
+                ],
                 fx_rate_id=body.fx_rate_id,
+                accept_suggestions=body.accept_suggestions,
             )
             out = ApprovalRead.of(result)
     except ReviewChangedError:

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends
 
 from app.api import (
     auth,
+    categories,
     health,
     ibkr_sync,
     import_profiles,
@@ -27,6 +28,7 @@ from app.api import (
     research_filings,
     research_macro,
     settings,
+    transaction_review,
     workspace,
 )
 from app.auth.deps import require_auth, verify_origin
@@ -74,4 +76,7 @@ api_v1.include_router(research_filings.router)
 api_v1.include_router(settings.router)
 api_v1.include_router(ibkr_sync.sync_router)
 api_v1.include_router(ibkr_sync.upload_router)
+api_v1.include_router(categories.categories_router)
+api_v1.include_router(categories.rules_router)
+api_v1.include_router(transaction_review.router)
 # Feature routers (one line each).

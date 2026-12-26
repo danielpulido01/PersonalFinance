@@ -16,8 +16,11 @@ Runs in the caller's transaction (blueprint section 4, step 6; section 7 ``POST
    decision (``accept`` as a new occurrence, or ``skip``/``reject``).
 4. For each accepted row: insert the ``source_event`` (next free occurrence for its
    fingerprint) and post a balanced entry through the WI-07 posting service: the statement
-   account against the review/suspense account in the same currency (``TODO(WI-09)``: category
-   rules replace the suspense leg). Entry idempotency keys are ``import:<batch>:row:<n>``.
+   account against the review/suspense account in the same currency. When the owner confirms a
+   category for the row (an explicit ``category_id`` on its decision, or ``accept_suggestions``
+   for the suggestion stored at parse time), the counter leg goes to that category's
+   income/expense account instead and ``category_feedback`` is recorded (WI-09). Entry
+   idempotency keys are ``import:<batch>:row:<n>``.
 5. ``validated|review_required -> approved -> posted``; counters record accepted/skipped/
    rejected. Rejected/skipped/invalid rows stay visible with their status.
 
@@ -54,8 +57,13 @@ from app.ingestion.staging import (
     lock_batch,
     review_stage,
 )
+from app.intelligence.categorization.service import (
+    counter_account_for,
+    record_feedback,
+    stored_suggestion,
+)
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
-from app.ledger.models import Account
+from app.ledger.models import Account, Category
 from app.ledger.service import audit, post_entry, suspense_account
 
 Action = Literal["accept", "skip", "reject"]
@@ -82,6 +90,7 @@ DONE = frozenset(
 class RowDecision:
     row_number: int
     action: Action
+    category_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -108,13 +117,21 @@ def _err(code: str, message: str, *, status: int = 422, field: str | None = None
 
 
 def request_digest(
-    revision: int, decisions: Sequence[RowDecision], fx_rate_id: uuid.UUID | None
+    revision: int,
+    decisions: Sequence[RowDecision],
+    fx_rate_id: uuid.UUID | None,
+    *,
+    accept_suggestions: bool = False,
 ) -> str:
-    payload = {
+    payload: dict[str, Any] = {
         "revision": revision,
         "decisions": sorted((d.row_number, d.action) for d in decisions),
         "fx_rate_id": str(fx_rate_id) if fx_rate_id else None,
     }
+    categories = sorted((d.row_number, str(d.category_id)) for d in decisions if d.category_id)
+    if categories or accept_suggestions:  # keeps pre-WI-09 digests unchanged
+        payload["categories"] = categories
+        payload["accept_suggestions"] = accept_suggestions
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
@@ -205,6 +222,46 @@ def _canonical_payload(row: StagedRow) -> dict[str, Any]:
     }
 
 
+def _chosen_categories(
+    session: Session,
+    workspace_id: uuid.UUID,
+    rows: Sequence[StagedRow],
+    actions: dict[int, str],
+    decisions: Sequence[RowDecision],
+    *,
+    accept_suggestions: bool,
+) -> dict[int, Category]:
+    """Confirmed category per accepted row: explicit choice, else the stored suggestion."""
+    explicit = {d.row_number: (i, d.category_id) for i, d in enumerate(decisions) if d.category_id}
+    out: dict[int, Category] = {}
+    for row in rows:
+        if actions[row.row_number] != "accept":
+            if row.row_number in explicit:
+                raise _err(
+                    "invalid_decision",
+                    "Only accepted rows can be given a category.",
+                    field=f"decisions.{explicit[row.row_number][0]}",
+                )
+            continue
+        category_id: uuid.UUID | None = None
+        field_name = "accept_suggestions"
+        if row.row_number in explicit:
+            index, category_id = explicit[row.row_number]
+            field_name = f"decisions.{index}.category_id"
+        elif accept_suggestions:
+            stored = stored_suggestion(row)
+            category_id = stored[0] if stored else None
+        if category_id is None:
+            continue
+        category = session.get(Category, category_id)
+        if category is None or category.workspace_id != workspace_id or not category.active:
+            raise _err(
+                "unknown_category", "The category does not exist or is inactive.", field=field_name
+            )
+        out[row.row_number] = category
+    return out
+
+
 def refresh_review(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
     """Re-run duplicate classification of an unapproved batch; bump the revision if it changed."""
     batch = lock_batch(session, workspace_id, batch_id)
@@ -247,11 +304,12 @@ def approve_import(
     revision: int,
     decisions: Sequence[RowDecision],
     fx_rate_id: uuid.UUID | None = None,
+    accept_suggestions: bool = False,
     actor: str = "owner",
 ) -> ApprovalResult:
     """Approve and post the batch in the caller's transaction (see module docstring)."""
     batch = lock_batch(session, workspace_id, batch_id)
-    digest = request_digest(revision, decisions, fx_rate_id)
+    digest = request_digest(revision, decisions, fx_rate_id, accept_suggestions=accept_suggestions)
     if batch.status in DONE:
         if batch.counters.get("approval", {}).get("digest") == digest:
             return _stored_result(batch, replayed=True)
@@ -282,6 +340,9 @@ def approve_import(
             if status != row.status or dup != row.normalized.get("duplicate"):
                 raise ReviewChangedError
     actions = resolve_actions(rows, decisions)
+    chosen = _chosen_categories(
+        session, workspace_id, rows, actions, decisions, accept_suggestions=accept_suggestions
+    )
 
     accepted_rows = [r for r in rows if actions[r.row_number] == "accept"]
     next_occ = _next_occurrences(
@@ -326,17 +387,29 @@ def approve_import(
         session.flush()
         amount = Decimal(normalized["amount"])
         currency = normalized["currency"]
+        category = chosen.get(row.row_number)
+        counter = (
+            counter_account_for(session, workspace_id, category, currency)
+            if category is not None
+            else suspense
+        )
         posted = post_entry(
             session,
             workspace_id,
             DraftEntry(
                 effective_date=event.booked_date,
                 description=normalized.get("description"),
-                # Money into the statement account is a debit there; the suspense leg balances
-                # it until a category/transfer is assigned. TODO(WI-09): category mapping.
+                # Money into the statement account is a debit there; the counter leg is the
+                # confirmed category's account, else suspense until a category is confirmed.
                 postings=(
                     DraftPosting(account.id, amount, currency, fx_rate_id=rate_id),
-                    DraftPosting(suspense.id, -amount, currency, fx_rate_id=rate_id),
+                    DraftPosting(
+                        counter.id,
+                        -amount,
+                        currency,
+                        fx_rate_id=rate_id,
+                        category_id=category.id if category is not None else None,
+                    ),
                 ),
                 sources=(SourceLink(event.id),),
                 idempotency_key=f"import:{batch.id}:row:{row.row_number}",
@@ -344,6 +417,18 @@ def approve_import(
             actor=actor,
         )
         entry_ids.append(posted.entry.id)
+        if category is not None:
+            stored = stored_suggestion(row)
+            record_feedback(
+                session,
+                workspace_id,
+                event_id=event.id,
+                chosen=category.id,
+                suggested=stored[0] if stored else None,
+                suggestion_method=stored[1] if stored else None,
+                model_version=stored[2] if stored else None,
+            )
+            normalized["category_id"] = str(category.id)
         normalized["source_event_id"] = str(event.id)
         normalized["entry_id"] = str(posted.entry.id)
         row.normalized = normalized

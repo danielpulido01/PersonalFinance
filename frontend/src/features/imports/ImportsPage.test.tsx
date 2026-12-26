@@ -243,6 +243,7 @@ describe("Imports wizard: preview and decisions", () => {
     await waitFor(() => { expect(approved).not.toBeNull(); });
     expect(approved).toEqual({
       revision: 2,
+      accept_suggestions: false,
       decisions: [
         { row_number: 2, action: "reject" },
         { row_number: 4, action: "skip" },

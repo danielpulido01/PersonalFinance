@@ -239,6 +239,8 @@ function Review({ detail }: { detail: ImportDetail }) {
     approve.mutate({
       revision: detail.revision,
       decisions: buildDecisions(rows, choices),
+      // Categories are confirmed per row on the Transactions page (WI-09); keep suggestions in review here.
+      accept_suggestions: false,
       ...(fxRateId.trim() ? { fx_rate_id: fxRateId.trim() } : {}),
     });
   }
