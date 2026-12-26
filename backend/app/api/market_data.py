@@ -1,7 +1,8 @@
 """``/api/v1/market-data``: import public market data and read FX observations.
 
-* ``POST /market-data/import`` (multipart): ``kind=fx`` today. TODO(WI-16): ``kind=prices``
-  - add a member to :class:`MarketDataKind` and a handler in ``_IMPORTERS``.
+* ``POST /market-data/import`` (multipart): ``kind=fx`` (see :mod:`app.market_data.fx_csv`) or
+  ``kind=prices`` (instrument end-of-day closes, see :mod:`app.market_data.prices_csv`; only
+  the ``long`` layout; identifiers must name registered instruments).
   A file is all-or-nothing: if any row is invalid nothing is stored and the response has
   ``status="rejected"`` with every row error. Re-importing the same file is idempotent;
   a changed value stores a new revision (see :mod:`app.market_data.fx_store`).
@@ -42,6 +43,8 @@ from app.market_data.fx import (
 from app.market_data.fx_csv import FxCsvLayout, parse_fx_csv
 from app.market_data.fx_store import import_fx_rows, load_as_of_candidates, load_fx_rows
 from app.market_data.models import FxRate, PriceKind
+from app.market_data.price_store import import_price_rows, validate_price_rows
+from app.market_data.prices_csv import parse_prices_csv
 from app.market_data.providers import DateRange
 
 router = APIRouter(prefix="/market-data", tags=["market-data"])
@@ -52,7 +55,7 @@ _PAIR_PATTERN = r"^[A-Z]{3}/[A-Z]{3}$"
 
 class MarketDataKind(StrEnum):
     FX = "fx"
-    # TODO(WI-16): PRICES = "prices"
+    PRICES = "prices"
 
 
 class ImportRowError(BaseModel):
@@ -133,8 +136,60 @@ def _import_fx(
     return result
 
 
+def _import_prices(
+    session: Session,
+    data: bytes,
+    layout: FxCsvLayout,
+    source: str | None,
+    _source_uri: str | None,
+) -> MarketDataImportResult:
+    if layout is not FxCsvLayout.LONG:
+        raise AppError(
+            "unsupported_layout",
+            "Price imports only support the long layout.",
+            status_code=422,
+            field="layout",
+        )
+    try:
+        parsed = parse_prices_csv(data, default_source=source)
+    except CellError:
+        raise AppError(
+            "invalid_source", "The source attribution is invalid.", status_code=422, field="source"
+        ) from None
+    result = MarketDataImportResult(
+        kind=MarketDataKind.PRICES,
+        status="imported",
+        records_read=parsed.records_read,
+        inserted=0,
+        revised=0,
+        unchanged=0,
+        duplicates_collapsed=parsed.duplicates_collapsed,
+        errors=[],
+    )
+    with session.begin():
+        validated = validate_price_rows(session, parsed.rows)
+        errors = sorted([*parsed.errors, *validated.errors], key=lambda e: (e.row, e.column or ""))
+        result.duplicates_collapsed += validated.duplicates_collapsed
+        if errors:
+            result.status = "rejected"
+            result.errors = [
+                ImportRowError(row=e.row, column=e.column, code=e.code) for e in errors
+            ]
+            return result
+        summary = import_price_rows(session, validated.items)
+    result.inserted, result.revised, result.unchanged = (
+        summary.inserted,
+        summary.revised,
+        summary.unchanged,
+    )
+    return result
+
+
 _Importer = Callable[[Session, bytes, FxCsvLayout, str | None, str | None], MarketDataImportResult]
-_IMPORTERS: dict[MarketDataKind, _Importer] = {MarketDataKind.FX: _import_fx}
+_IMPORTERS: dict[MarketDataKind, _Importer] = {
+    MarketDataKind.FX: _import_fx,
+    MarketDataKind.PRICES: _import_prices,
+}
 
 
 @router.post(

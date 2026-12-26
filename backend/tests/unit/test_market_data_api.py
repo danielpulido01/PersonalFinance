@@ -43,7 +43,7 @@ def test_routes_require_a_session(client: TestClient) -> None:
 
 def test_unknown_kind_is_rejected(api: TestClient) -> None:
     files = {"file": ("fx.csv", CSV, "text/csv")}
-    response = api.post(f"{URL}/import", data={"kind": "prices"}, files=files)
+    response = api.post(f"{URL}/import", data={"kind": "bogus"}, files=files)
     assert response.status_code == 422
 
 

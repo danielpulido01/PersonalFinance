@@ -445,6 +445,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portfolio/holdings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Holdings */
+        get: operations["getHoldings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolio/valuations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Valuation */
+        post: operations["createValuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/portfolio/valuations/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Valuation */
+        get: operations["getValuation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/ask": {
         parameters: {
             query?: never;
@@ -1589,6 +1640,27 @@ export interface components {
             /** Value Date */
             value_date?: string | null;
         };
+        /** ComparisonRead */
+        ComparisonRead: {
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            /** Computed */
+            computed: string | null;
+            /** Difference */
+            difference: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Reported */
+            reported: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "matched" | "discrepancy" | "unverified";
+        };
         /** ConnectorFreshness */
         ConnectorFreshness: {
             /** Connector */
@@ -2048,6 +2120,128 @@ export interface components {
             end: number;
             /** Start */
             start: number;
+        };
+        /** HoldingRead */
+        HoldingRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string | null;
+            /** Fx Derivation */
+            fx_derivation: string | null;
+            /** Fx Observation Ids */
+            fx_observation_ids: string[];
+            /**
+             * Fx Rate
+             * @description Report currency units per native unit
+             */
+            fx_rate: string | null;
+            /** Fx Rate Date */
+            fx_rate_date: string | null;
+            /** Fx Source */
+            fx_source: string | null;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "security" | "cash";
+            /**
+             * Market Value
+             * @description In the report currency; null if missing
+             */
+            market_value: string | null;
+            /** Native Currency */
+            native_currency: string;
+            /** Native Value */
+            native_value: string | null;
+            /** Price */
+            price: string | null;
+            /** Price Age Days */
+            price_age_days: number | null;
+            /** Price Currency */
+            price_currency: string | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Id */
+            price_id: string | null;
+            /**
+             * Price Source
+             * @description Imported source name, or 'broker_snapshot' for a broker-reported price
+             */
+            price_source: string | null;
+            /** Quality */
+            quality: string[];
+            /** Quality Reason */
+            quality_reason: string | null;
+            /** Quantity */
+            quantity: string | null;
+            quantity_check: components["schemas"]["ComparisonRead"] | null;
+            /** Quantity Source */
+            quantity_source: ("snapshot" | "snapshot_rollforward" | "ledger") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "valued" | "stale" | "missing";
+            /** Symbol */
+            symbol: string | null;
+            value_check: components["schemas"]["ComparisonRead"] | null;
+        };
+        /** HoldingsRead */
+        HoldingsRead: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Calculation Version */
+            calculation_version: string;
+            /** Data Coverage */
+            data_coverage: {
+                [key: string]: unknown;
+            };
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /** Items */
+            items: components["schemas"]["HoldingRead"][];
+            /**
+             * Known Cash
+             * @example 1234.56
+             */
+            known_cash: string;
+            /**
+             * Known Holdings
+             * @example 1234.56
+             */
+            known_holdings: string;
+            /**
+             * Known Total
+             * @example 1234.56
+             */
+            known_total: string;
+            /** Missing Inputs */
+            missing_inputs: {
+                [key: string]: unknown;
+            }[];
+            /** Report Currency */
+            report_currency: string;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            /**
+             * Total
+             * @description Null unless every line is valued
+             */
+            total: string | null;
         };
         /**
          * IbkrFlexProfileConfig
@@ -2869,7 +3063,7 @@ export interface components {
          * MarketDataKind
          * @enum {string}
          */
-        MarketDataKind: "fx";
+        MarketDataKind: "fx" | "prices";
         /**
          * MatchedEventRead
          * @description The already-imported event a duplicate (candidate) row matched, for side-by-side review.
@@ -3983,6 +4177,76 @@ export interface components {
              * Status
              * @description Staged row status (rejected, invalid, valid, ...).
              */
+            status: string;
+        };
+        /** ValuationCreate */
+        ValuationCreate: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Currency */
+            currency: string;
+            /** Fx Stale After Days */
+            fx_stale_after_days?: number | null;
+            /** Price Stale After Days */
+            price_stale_after_days?: number | null;
+        };
+        /** ValuationItemRead */
+        ValuationItemRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /** Native Currency */
+            native_currency: string;
+            /** Native Value */
+            native_value: string | null;
+            /** Price Id */
+            price_id: string | null;
+            /** Quality Reason */
+            quality_reason: string | null;
+            /** Rate Id */
+            rate_id: string | null;
+            /** Reporting Value */
+            reporting_value: string | null;
+        };
+        /** ValuationRunRead */
+        ValuationRunRead: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Computed At */
+            computed_at: string | null;
+            /** Coverage */
+            coverage: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /** Items */
+            items: components["schemas"]["ValuationItemRead"][];
+            /** Policy Version */
+            policy_version: string;
+            /** Report Currency */
+            report_currency: string;
+            /** Status */
             status: string;
         };
         /**
@@ -6040,6 +6304,194 @@ export interface operations {
             };
             /** @description Unsupported file type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getHoldings: {
+        parameters: {
+            query: {
+                as_of: string;
+                currency: string;
+                price_stale_after_days?: number | null;
+                fx_stale_after_days?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingsRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValuationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldingsRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationRunRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unknown valuation run */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
