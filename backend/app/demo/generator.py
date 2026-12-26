@@ -307,16 +307,17 @@ _CORE_TIMESTAMP = re.compile(rb"(<dcterms:(?:created|modified)[^>]*>)[^<]*(</dct
 
 
 def _deterministic_zip(data: bytes) -> bytes:
-    """Re-pack an XLSX with fixed member timestamps and document dates (stable bytes)."""
+    """Re-pack an XLSX with fixed member timestamps and document dates, uncompressed
+    (``ZIP_STORED``): deflate output differs between zlib builds, stored bytes do not."""
     source = zipfile.ZipFile(io.BytesIO(data))
     out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as target:
         for info in source.infolist():
             body = source.read(info.filename)
             if info.filename == "docProps/core.xml":
                 body = _CORE_TIMESTAMP.sub(rb"\g<1>2026-01-01T00:00:00Z\g<2>", body)
             member = zipfile.ZipInfo(info.filename, date_time=_FIXED_ZIP_TIME)
-            member.compress_type = zipfile.ZIP_DEFLATED
+            member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o600 << 16
             target.writestr(member, body)
     return out.getvalue()

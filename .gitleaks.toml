@@ -22,6 +22,7 @@ description = "Synthetic test values and generated artifacts"
 paths = [
   '''frontend/pnpm-lock\.yaml''',
   '''backend/uv\.lock''',
+  '''\.gitleaksignore''',
 ]
 regexes = [
   '''synthetic''',
