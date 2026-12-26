@@ -69,3 +69,34 @@ body { margin: 0; }
 .citation-detail { margin: 0.25rem 0 0.5rem 1rem; }
 .citation-detail dt { font-weight: 600; }
 .abstention { padding: 0.5rem 0.75rem; border-left: 4px solid #f47230; background: #fff4ec; }
+/* Overview (WI-12) */
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+.card { padding: 1rem; border: 1px solid #d0d7de; border-radius: 6px; background: #ffffff; }
+.card h2 { margin-top: 0; font-size: 1.1rem; }
+.card-wide { grid-column: 1 / -1; }
+.card-partial { border: 2px dashed #7a4a00; background: #fffaf0; }
+.card-partial .headline-value { color: #444444; }
+.headline-value { font-size: 1.75rem; margin: 0.25rem 0; font-variant-numeric: tabular-nums; }
+.badge-partial { border-color: #7a4a00; color: #7a4a00; font-weight: 600; }
+.reason-badge { color: #444444; }
+.missing-value { white-space: nowrap; }
+.missing-inputs { padding-left: 1.25rem; }
+.currency-switch { display: inline-flex; gap: 0; margin-left: auto; }
+.currency-switch button { border: 1px solid #666666; background: #ffffff; padding: 0.15rem 0.6rem; cursor: pointer; }
+.currency-switch button.selected { background: #191919; color: #ffffff; font-weight: 600; }
+.range-filter .presets { display: inline-flex; gap: 0.25rem; }
+.range-filter .presets button[aria-pressed="true"] { font-weight: 600; text-decoration: underline; }
+.trend-figure { margin: 0.5rem 0; }
+.chart-tooltip { padding: 0.4rem 0.6rem; background: #ffffff; border: 1px solid #d0d7de; border-radius: 4px; font-size: 0.85rem; }
+.chart-tooltip ul { list-style: none; margin: 0.25rem 0 0; padding: 0; }
+.swatch { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px; vertical-align: middle; }
+.source-dates { font-size: 0.85rem; color: #444444; }
+.alerts { list-style: none; padding: 0; }
+.alert { margin: 0.5rem 0; padding: 0.4rem 0.75rem; border-left: 4px solid; }
+.alert ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.alert-warning { border-color: #b35900; background: #fff6eb; }
+.alert-critical { border-color: #8a1c1c; background: #fdeeee; }
+.recon-discrepancy { border-color: #8a1c1c; color: #8a1c1c; }
+.recon-unverified, .recon-pending { border-style: dashed; }
+.skeleton-line { height: 0.9rem; margin: 0.4rem 0; border-radius: 4px; background: #eaeef2; }
+.skeleton-line:nth-child(odd) { width: 70%; }
