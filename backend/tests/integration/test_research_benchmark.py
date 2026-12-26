@@ -115,7 +115,7 @@ def test_research_benchmark_v1(
         "Questions file SHA-256": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest()[:16],
         "Retrieval version": ", ".join(sorted(retrieval_versions)),
         "Database": "PostgreSQL 17 (testcontainers), Postgres full-text search baseline",
-        "Commit": os.environ.get("GITHUB_SHA", "local working tree")[:12],
+        "Commit": os.environ.get("GITHUB_SHA", "")[:12] or "local working tree",
     }
     known = load_known_failures()
     markdown = render_markdown(summary, results, meta, known)
