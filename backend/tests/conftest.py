@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -33,6 +34,8 @@ from app.main import create_app
 from tests.support.db import upgrade_head
 
 POSTGRES_IMAGE = "postgres:17-alpine"
+# The running session container (set by ``postgres_url``), for tests that exec into it.
+_RUNNING: dict[str, Any] = {}
 
 
 @pytest.fixture
@@ -74,9 +77,18 @@ def postgres_url() -> Iterator[str]:
     try:
         url: str = container.get_connection_url()
         upgrade_head(url)
+        _RUNNING["postgres"] = container
         yield url
     finally:
+        _RUNNING.pop("postgres", None)
         container.stop()
+
+
+@pytest.fixture(scope="session")
+def postgres_container_id(postgres_url: str) -> str:
+    """Docker id of the session PostgreSQL container (e.g. to run pg_dump inside it)."""
+    container_id: str = _RUNNING["postgres"].get_wrapped_container().id
+    return container_id
 
 
 @pytest.fixture(scope="session")

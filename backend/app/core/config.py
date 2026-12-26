@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -87,6 +88,32 @@ class Settings(BaseSettings):
     # the blob directory and backups); the env var is a fallback.
     blob_key_file: Path | None = None
     blob_key: SecretStr | None = None
+
+    # --- Backups, purge and raw-source retention (app.backup) ---
+    # Owner-selected directory for encrypted backup archives. Keep it outside any web root and
+    # off the blob directories (enforced); ideally on another disk.
+    backup_dir: Path = Path("data/backups")
+    # SEPARATE 32-byte AES-256 backup key, base64url (never the blob key). Prefer the file; it
+    # may not live inside the backup or blob directories.
+    backup_key_file: Path | None = None
+    backup_key: SecretStr | None = None
+    # Optional command prefix used to run pg_dump/pg_restore, e.g.
+    # "docker compose exec -T postgres" (shell-style quoting). Empty: local client binaries
+    # (major version >= the server's), connecting with ``database_url``.
+    backup_pg_exec: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Raw source files (encrypted blobs) are deleted this many days after import by the
+    # retention job; hashes and normalized records are kept. 0 keeps raw sources forever.
+    raw_retention_days: int = Field(default=90, ge=0, le=36500)
+    # Private derived data removed by purge (created by later features; may not exist yet).
+    private_cache_dir: Path = Path("data/cache")
+    model_artifact_dir: Path = Path("data/models")
+
+    @field_validator("backup_pg_exec", mode="before")
+    @classmethod
+    def _split_pg_exec(cls, value: object) -> object:
+        if isinstance(value, str):
+            return shlex.split(value, posix=True)
+        return value
 
     # --- Public research document store (app.research.filings.public_store) ---
     # Plain (unencrypted) content-addressed copies of public SEC documents. Kept apart from the

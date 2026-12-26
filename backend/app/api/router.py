@@ -26,6 +26,7 @@ from app.api import (
     research,
     research_filings,
     research_macro,
+    settings,
     transfers,
     workspace,
 )
@@ -73,4 +74,5 @@ api_v1.include_router(jobs.router)
 api_v1.include_router(research_filings.router)
 api_v1.include_router(transfers.router)
 api_v1.include_router(reconciliation.router)
+api_v1.include_router(settings.router)
 # Feature routers (one line each).
