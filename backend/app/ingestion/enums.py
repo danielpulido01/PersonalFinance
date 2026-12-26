@@ -11,6 +11,7 @@ class SourceType(StrEnum):
     BANK_CSV = "bank_csv"
     BANK_XLSX = "bank_xlsx"
     CARD_CSV = "card_csv"
+    CARD_XLSX = "card_xlsx"
     IBKR_FLEX_XML = "ibkr_flex_xml"
     MANUAL = "manual"
 
@@ -62,7 +63,13 @@ class ReconciliationStatus(StrEnum):
 
 
 class StagedRowStatus(StrEnum):
-    """Candidate status of a staged row (no DB CHECK)."""
+    """Candidate status of a staged row (no DB CHECK).
+
+    After parsing: ``valid`` (new event), ``invalid`` (row error), ``duplicate`` (provider stable
+    ID already imported), ``duplicate_candidate`` (fingerprint/occurrence matches an existing
+    event; needs an explicit decision). After approval: ``posted``, ``skipped`` (kept visible as
+    a duplicate of an existing event) or ``rejected``; ``invalid`` rows stay ``invalid``.
+    """
 
     PENDING = "pending"
     VALID = "valid"
@@ -73,3 +80,4 @@ class StagedRowStatus(StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     POSTED = "posted"
+    SKIPPED = "skipped"

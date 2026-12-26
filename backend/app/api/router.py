@@ -19,6 +19,8 @@ from app.api import (
     auth,
     health,
     import_profiles,
+    imports,
+    jobs,
     market_data,
     research,
     research_macro,
@@ -63,4 +65,6 @@ api_v1.include_router(market_data.router)
 api_v1.include_router(ledger_routes.accounts_router)
 api_v1.include_router(ledger_routes.transactions_router)
 api_v1.include_router(research.router)
+api_v1.include_router(imports.router)
+api_v1.include_router(jobs.router)
 # Feature routers (one line each).

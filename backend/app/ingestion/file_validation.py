@@ -171,7 +171,7 @@ def validate_upload(
 ) -> ValidatedFile:
     """Run every upload check; returns the bytes, their SHA-256 and the detected format.
 
-    TODO(WI-05): store the validated bytes in encrypted private storage under an opaque name.
+    ``app.ingestion.staging.create_import`` then stores the bytes encrypted under an opaque id.
     """
     fmt = format_from_filename(filename)
     if expected_format is not None and fmt != expected_format:

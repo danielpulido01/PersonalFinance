@@ -5,5 +5,7 @@ locale-aware Decimal/date parsing), ``file_validation`` (size/extension/signatur
 checks), ``contracts`` (ImportAdapter, ImportResult), ``tabular`` (shared row mapper),
 ``adapters`` (csv, xlsx), ``fingerprint`` and ``profile_service``.
 
-TODO(WI-05): staging and duplicate review.
+WI-05: ``staging`` (upload -> encrypted source file -> batch -> parse job -> staged rows),
+``dedup`` (stable-ID / fingerprint+occurrence duplicate classification) and ``approval``
+(atomic, idempotent posting of reviewed rows). TODO(WI-08): reconciliation.
 """

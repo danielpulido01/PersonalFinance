@@ -98,6 +98,7 @@ class ImportBatch(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, CreatedAtMixin, Bas
         ws_fk("file_id", "source_file"),
         ws_fk("account_id", "account"),
         ws_fk("profile_id", "import_profile"),
+        CheckConstraint("revision >= 1", name="revision_positive"),
         {"schema": PRIVATE},
     )
 
@@ -116,6 +117,8 @@ class ImportBatch(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, CreatedAtMixin, Bas
         nullable=False,
         server_default=ReconciliationStatus.PENDING,
     )
+    #: Optimistic-concurrency revision of the review state; bumped on every review transition.
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
 
 
 class StagedRow(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
