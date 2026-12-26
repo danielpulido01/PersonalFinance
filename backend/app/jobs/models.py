@@ -29,7 +29,8 @@ class Job(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         {"schema": OPS},
     )
 
-    # TODO(WI-05): claim/lease/heartbeat/retry logic lives in app.jobs.queue.
+    # Claim/lease/heartbeat/retry logic lives in app.jobs.queue. ``attempts`` doubles as the
+    # lease fencing token: a worker may only finish the attempt it claimed.
     workspace_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey(f"{PRIVATE}.workspace.id", ondelete="SET NULL")
     )

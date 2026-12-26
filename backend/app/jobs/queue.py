@@ -1,0 +1,241 @@
+"""Postgres-backed job queue on ``ops.job`` (blueprint section 2).
+
+* **Enqueue** is idempotent: ``idempotency_key`` is UNIQUE, so enqueueing the same logical work
+  twice returns the existing job (``INSERT ... ON CONFLICT DO NOTHING``).
+* **Claim** uses ``SELECT ... FOR UPDATE SKIP LOCKED``: concurrent workers never claim the same
+  row. A claim sets ``state=running``, increments ``attempts`` and grants a lease
+  (``lease_until``). A ``running`` job whose lease expired (crashed/stalled worker) is
+  reclaimable; if it has no attempts left it is dead-lettered instead.
+* **Fencing**: ``attempts`` is the lease token. :func:`complete` and :func:`record_failure` only
+  apply when the job is still ``running`` with the attempt number the caller claimed, so a worker
+  whose lease was taken over can never finish the job (its handler transaction is rolled back).
+* **Retry**: retryable failures go back to ``queued`` with exponential backoff until
+  ``max_attempts``; then ``dead_letter``. Permanent failures go straight to ``failed``.
+
+Jobs are at-least-once; handlers must be idempotent. Rows hold ids and codes only: never
+secrets, raw file content, descriptions or amounts.
+
+Every function runs inside the caller's transaction and never commits. Times are explicit
+(``now``) so tests can simulate lease expiry without sleeping.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import and_, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.jobs.enums import JobState
+from app.jobs.models import Job
+
+DEFAULT_MAX_ATTEMPTS = 5
+BACKOFF_BASE_SECONDS = 2.0
+BACKOFF_CAP_SECONDS = 15 * 60.0
+_CODE = re.compile(r"^[a-z0-9_.]{1,64}$")
+_KEY = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def backoff_seconds(
+    attempt: int, *, base: float = BACKOFF_BASE_SECONDS, cap: float = BACKOFF_CAP_SECONDS
+) -> float:
+    """Delay before retry number ``attempt`` (1-based): ``base * 2**(attempt-1)``, capped."""
+    if attempt < 1:
+        raise ValueError("attempt must be >= 1")
+    return float(min(cap, base * (2 ** min(attempt - 1, 32))))
+
+
+def safe_code(code: str) -> str:
+    """Error codes stored on jobs are short slugs (never messages that might carry data)."""
+    return code if _CODE.fullmatch(code) else "handler_error"
+
+
+@dataclass(frozen=True)
+class ClaimedJob:
+    id: uuid.UUID
+    job_type: str
+    workspace_id: uuid.UUID | None
+    resource_id: str | None
+    attempt: int
+    max_attempts: int
+    lease_until: datetime
+
+
+def enqueue(
+    session: Session,
+    *,
+    job_type: str,
+    idempotency_key: str,
+    resource_id: str | None = None,
+    workspace_id: uuid.UUID | None = None,
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+    run_at: datetime | None = None,
+) -> tuple[Job, bool]:
+    """Insert a queued job, or return the existing job with this key. Returns ``(job, created)``.
+
+    ``idempotency_key`` and ``resource_id`` must be built from ids, never from user content.
+    """
+    if not _KEY.fullmatch(idempotency_key):
+        raise ValueError("invalid_idempotency_key")
+    if not _CODE.fullmatch(job_type):
+        raise ValueError("invalid_job_type")
+    values: dict[str, object] = {
+        "job_type": job_type,
+        "idempotency_key": idempotency_key,
+        "resource_id": resource_id,
+        "workspace_id": workspace_id,
+        "max_attempts": max_attempts,
+    }
+    if run_at is not None:
+        values["next_run_at"] = run_at
+    new_id = session.scalar(
+        insert(Job)
+        .values(**values)
+        .on_conflict_do_nothing(index_elements=["idempotency_key"])
+        .returning(Job.id)
+    )
+    if new_id is not None:
+        job = session.get(Job, new_id)
+        assert job is not None  # noqa: S101 - just inserted
+        return job, True
+    existing = session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).one()
+    return existing, False
+
+
+def claim(
+    session: Session,
+    *,
+    lease_seconds: float,
+    now: datetime | None = None,
+    job_types: frozenset[str] | None = None,
+) -> ClaimedJob | None:
+    """Claim the next due job (or an expired lease) with SKIP LOCKED; ``None`` if none is due.
+
+    The caller must commit right away so the lease becomes visible to other workers.
+    """
+    now = now or utcnow()
+    while True:
+        stmt = (
+            select(Job)
+            .where(
+                or_(
+                    and_(Job.state == JobState.QUEUED, Job.next_run_at <= now),
+                    and_(Job.state == JobState.RUNNING, Job.lease_until < now),
+                )
+            )
+            .order_by(Job.next_run_at, Job.created_at, Job.id)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if job_types is not None:
+            stmt = stmt.where(Job.job_type.in_(sorted(job_types)))
+        job = session.scalars(stmt).first()
+        if job is None:
+            return None
+        if job.state == JobState.RUNNING and job.attempts >= job.max_attempts:
+            # The last allowed attempt died without finishing: dead-letter, then look again.
+            job.state = JobState.DEAD_LETTER
+            job.error_code = "lease_expired"
+            job.lease_until = None
+            job.finished_at = now
+            session.flush()
+            continue
+        job.state = JobState.RUNNING
+        job.attempts += 1
+        job.lease_until = now + timedelta(seconds=lease_seconds)
+        job.heartbeat_at = now
+        session.flush()
+        return ClaimedJob(
+            id=job.id,
+            job_type=job.job_type,
+            workspace_id=job.workspace_id,
+            resource_id=job.resource_id,
+            attempt=job.attempts,
+            max_attempts=job.max_attempts,
+            lease_until=job.lease_until,
+        )
+
+
+def _fenced(job_id: uuid.UUID, attempt: int) -> tuple[object, ...]:
+    return (Job.id == job_id, Job.state == JobState.RUNNING, Job.attempts == attempt)
+
+
+def heartbeat(
+    session: Session,
+    job_id: uuid.UUID,
+    attempt: int,
+    *,
+    lease_seconds: float,
+    now: datetime | None = None,
+) -> bool:
+    """Renew the lease of the attempt we hold. ``False`` means the lease was lost."""
+    now = now or utcnow()
+    renewed = session.scalar(
+        update(Job)
+        .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
+        .values(heartbeat_at=now, lease_until=now + timedelta(seconds=lease_seconds))
+        .returning(Job.id)
+    )
+    return renewed is not None
+
+
+def complete(
+    session: Session, job_id: uuid.UUID, attempt: int, *, now: datetime | None = None
+) -> bool:
+    """Mark the claimed attempt succeeded. ``False`` when fenced out (another attempt owns it).
+
+    Call it in the same transaction as the handler's writes so both commit (or neither does).
+    """
+    now = now or utcnow()
+    done = session.scalar(
+        update(Job)
+        .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
+        .values(state=JobState.SUCCEEDED, finished_at=now, lease_until=None, error_code=None)
+        .returning(Job.id)
+    )
+    return done is not None
+
+
+def record_failure(
+    session: Session,
+    job_id: uuid.UUID,
+    attempt: int,
+    *,
+    error_code: str,
+    retryable: bool,
+    now: datetime | None = None,
+) -> JobState | None:
+    """Requeue with backoff, dead-letter (retries exhausted) or fail (permanent).
+
+    Returns the new state, or ``None`` when fenced out.
+    """
+    now = now or utcnow()
+    job = session.scalars(
+        select(Job).where(*_fenced(job_id, attempt)).with_for_update()  # type: ignore[arg-type]
+    ).first()
+    if job is None:
+        return None
+    job.error_code = safe_code(error_code)
+    job.lease_until = None
+    if retryable and job.attempts < job.max_attempts:
+        job.state = JobState.QUEUED
+        job.next_run_at = now + timedelta(seconds=backoff_seconds(job.attempts))
+    else:
+        job.state = JobState.DEAD_LETTER if retryable else JobState.FAILED
+        job.finished_at = now
+    session.flush()
+    return job.state
+
+
+def get_job(session: Session, job_id: uuid.UUID, *, workspace_id: uuid.UUID) -> Job | None:
+    return session.scalars(
+        select(Job).where(Job.id == job_id, Job.workspace_id == workspace_id)
+    ).first()
