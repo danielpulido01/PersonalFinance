@@ -1,0 +1,351 @@
+"""Generators for SYNTHETIC IBKR Activity Flex XML fixtures (modeled on the Flex schema).
+
+No real account, instrument, person or amount: the account ``SYNTH0001``, the symbols
+``SYNA``/``SYNB`` and their conids/ISINs are invented. ``python -m uv run python -m
+tests.support.ibkr_fixtures`` rewrites the committed files under
+``tests/fixtures/ingestion/ibkr/``; a unit test fails if they drift from this generator.
+Oversized documents are built in memory by the tests.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from decimal import Decimal
+from pathlib import Path
+from xml.sax.saxutils import quoteattr
+
+FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "ingestion" / "ibkr"
+ACCOUNT_ID = "SYNTH0001"
+SECOND_ACCOUNT_ID = "SYNTH0002"
+
+Attrs = dict[str, str]
+Section = tuple[str, Sequence[tuple[str, Attrs]]]
+
+
+def _el(tag: str, attrs: Attrs, indent: str) -> str:
+    rendered = " ".join(f"{k}={quoteattr(v)}" for k, v in attrs.items())
+    return f"{indent}<{tag} {rendered} />"
+
+
+def render(statements: Sequence[tuple[Attrs, Sequence[Section | tuple[str, Attrs]]]]) -> bytes:
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<FlexQueryResponse queryName="Synthetic activity" type="AF">',
+        f'  <FlexStatements count="{len(statements)}">',
+    ]
+    for stmt_attrs, sections in statements:
+        attrs = " ".join(f"{k}={quoteattr(v)}" for k, v in stmt_attrs.items())
+        lines.append(f"    <FlexStatement {attrs}>")
+        for name, body in sections:
+            if isinstance(body, dict):  # single-element section (AccountInformation)
+                lines.append(_el(name, body, "      "))
+                continue
+            if not body:
+                lines.append(f"      <{name} />")
+                continue
+            lines.append(f"      <{name}>")
+            lines.extend(_el(tag, a, "        ") for tag, a in body)
+            lines.append(f"      </{name}>")
+        lines.append("    </FlexStatement>")
+    lines += ["  </FlexStatements>", "</FlexQueryResponse>", ""]
+    return "\n".join(lines).encode("utf-8")
+
+
+def _stmt(account: str = ACCOUNT_ID) -> Attrs:
+    return {
+        "accountId": account,
+        "fromDate": "20260401",
+        "toDate": "20260430",
+        "period": "LastMonth",
+        "whenGenerated": "20260501;083000",
+    }
+
+
+def account_info(account: str = ACCOUNT_ID) -> tuple[str, Attrs]:
+    return (
+        "AccountInformation",
+        {
+            "accountId": account,
+            "acctAlias": "",
+            "currency": "USD",
+            "accountType": "Individual",
+            "name": "Synthetic Owner",
+        },
+    )
+
+
+def _instrument(symbol: str) -> Attrs:
+    conid, isin = {"SYNA": ("900001", "US00SYNA0001"), "SYNB": ("900002", "US00SYNB0002")}[symbol]
+    return {
+        "currency": "USD",
+        "assetCategory": "STK",
+        "symbol": symbol,
+        "description": f"SYNTHETIC {symbol} INC",
+        "conid": conid,
+        "securityID": isin,
+        "securityIDType": "ISIN",
+        "isin": isin,
+        "listingExchange": "NASDAQ",
+    }
+
+
+def trade(
+    trade_id: str,
+    symbol: str,
+    side: str,
+    quantity: str,
+    price: str,
+    proceeds: str,
+    commission: str,
+    trade_date: str,
+    settle_date: str,
+    level: str = "EXECUTION",
+    account: str = ACCOUNT_ID,
+) -> tuple[str, Attrs]:
+    return (
+        "Trade",
+        {
+            "accountId": account,
+            **_instrument(symbol),
+            "tradeID": trade_id,
+            "ibExecID": f"0000e{trade_id}.01",
+            "transactionType": "ExchTrade",
+            "tradeDate": trade_date,
+            "settleDateTarget": settle_date,
+            "quantity": quantity,
+            "tradePrice": price,
+            "proceeds": proceeds,
+            "ibCommission": commission,
+            "ibCommissionCurrency": "USD",
+            "buySell": side,
+            "levelOfDetail": level,
+        },
+    )
+
+
+def cash(
+    tx_id: str | None,
+    kind: str,
+    amount: str,
+    when: str,
+    description: str,
+    symbol: str | None = None,
+    level: str = "DETAIL",
+    account: str = ACCOUNT_ID,
+) -> tuple[str, Attrs]:
+    attrs: Attrs = {"accountId": account, "currency": "USD"}
+    if symbol is not None:
+        attrs.update(_instrument(symbol))
+    attrs.update(
+        {
+            "dateTime": f"{when};000000",
+            "settleDate": when,
+            "amount": amount,
+            "type": kind,
+            "description": description,
+            "levelOfDetail": level,
+        }
+    )
+    if tx_id is not None:
+        attrs["transactionID"] = tx_id
+    return ("CashTransaction", attrs)
+
+
+def position(
+    symbol: str, qty: str, mark: str, value: str, basis: str | None, account: str = ACCOUNT_ID
+) -> tuple[str, Attrs]:
+    attrs: Attrs = {
+        "accountId": account,
+        **_instrument(symbol),
+        "reportDate": "20260430",
+        "position": qty,
+        "markPrice": mark,
+        "positionValue": value,
+        "side": "Long",
+        "levelOfDetail": "SUMMARY",
+    }
+    if basis is not None:
+        attrs["costBasisMoney"] = basis
+    return ("OpenPosition", attrs)
+
+
+TRADES = [
+    trade("5000001", "SYNA", "BUY", "10", "100.25", "-1002.5", "-1", "20260406", "20260408"),
+    # ORDER-level aggregate of the execution above: not an event.
+    trade(
+        "5000001", "SYNA", "BUY", "10", "100.25", "-1002.5", "-1", "20260406", "20260408", "ORDER"
+    ),
+    trade("5000002", "SYNA", "SELL", "-4", "110", "440", "-1", "20260413", "20260415"),
+    trade(
+        "5000003", "SYNB", "BUY", "5", "50.123456", "-250.61728", "-0.35", "20260420", "20260422"
+    ),
+]
+
+CASH = [
+    cash(
+        "7000001", "Deposits/Withdrawals", "5000", "20260401", "SYNTHETIC ELECTRONIC FUND TRANSFER"
+    ),
+    cash("7000002", "Deposits/Withdrawals", "-200", "20260424", "SYNTHETIC DISBURSEMENT"),
+    cash("7000003", "Dividends", "4.00", "20260415", "SYNA CASH DIVIDEND USD 0.40", "SYNA"),
+    cash("7000003", "Dividends", "4.00", "20260415", "SYNA CASH DIVIDEND", "SYNA", "SUMMARY"),
+    cash("7000004", "Withholding Tax", "-0.60", "20260415", "SYNA US TAX", "SYNA"),
+    cash("7000005", "Broker Interest Received", "1.23", "20260403", "USD CREDIT INT MAR-2026"),
+    cash("7000006", "Other Fees", "-10", "20260402", f"{ACCOUNT_ID} SYNTHETIC MONTHLY FEE"),
+]
+
+OPENING_CASH = Decimal("0")
+#: deposits - withdrawals + trades (proceeds + commissions) + dividend - tax + interest - fee
+CLOSING_CASH = (
+    Decimal("5000")
+    - Decimal("200")
+    + Decimal("-1002.5")
+    - 1
+    + 440
+    - 1
+    + Decimal("-250.61728")
+    - Decimal("0.35")
+    + Decimal("4.00")
+    - Decimal("0.60")
+    + Decimal("1.23")
+    - 10
+)
+
+
+def cash_report(account: str = ACCOUNT_ID, deposits: str = "4800") -> Section:
+    return (
+        "CashReport",
+        [
+            (
+                "CashReportCurrency",
+                {
+                    "accountId": account,
+                    "currency": "BASE_SUMMARY",
+                    "levelOfDetail": "BaseCurrency",
+                    "startingCash": "0",
+                    "endingCash": str(CLOSING_CASH),
+                },
+            ),
+            (
+                "CashReportCurrency",
+                {
+                    "accountId": account,
+                    "currency": "USD",
+                    "levelOfDetail": "Currency",
+                    "fromDate": "20260401",
+                    "toDate": "20260430",
+                    "startingCash": str(OPENING_CASH),
+                    "endingCash": str(CLOSING_CASH),
+                    "depositWithdrawals": deposits,
+                    "dividends": "4.00",
+                    "withholdingTax": "-0.60",
+                    "brokerInterest": "1.23",
+                    "otherFees": "-10",
+                },
+            ),
+        ],
+    )
+
+
+POSITIONS = [
+    position("SYNA", "6", "112.5", "675", "601.5"),
+    position("SYNB", "5", "51", "255", None),
+]
+
+
+def sections(
+    *,
+    trades: Sequence[tuple[str, Attrs]] = TRADES,
+    cash_rows: Sequence[tuple[str, Attrs]] = CASH,
+    positions: Sequence[tuple[str, Attrs]] = POSITIONS,
+    corporate_actions: Sequence[tuple[str, Attrs]] | None = (),
+    report: Section | None = None,
+    omit: Sequence[str] = (),
+    account: str = ACCOUNT_ID,
+) -> list[Section | tuple[str, Attrs]]:
+    result: list[Section | tuple[str, Attrs]] = [
+        account_info(account),
+        ("Trades", list(trades)),
+        ("CashTransactions", list(cash_rows)),
+        ("OpenPositions", list(positions)),
+        report or cash_report(account),
+    ]
+    if corporate_actions is not None:
+        result.append(("CorporateActions", list(corporate_actions)))
+    return [s for s in result if s[0] not in omit]
+
+
+def success() -> bytes:
+    return render([(_stmt(), sections())])
+
+
+def duplicated_executions() -> bytes:
+    return render([(_stmt(), sections(trades=[*TRADES, TRADES[0], TRADES[2]]))])
+
+
+def deposit_dividend_overlap() -> bytes:
+    """The dividend repeats its transaction ID (dropped); the deposit is reported twice under a
+    second ID, so only the CashReport cross-check reveals the overlap."""
+    extra = [
+        CASH[2],
+        cash("7000099", "Deposits/Withdrawals", "5000", "20260401", "SYNTHETIC FUND TRANSFER"),
+    ]
+    return render([(_stmt(), sections(cash_rows=[*CASH, *extra]))])
+
+
+def missing_sections() -> bytes:
+    return render([(_stmt(), sections(omit=("OpenPositions", "CashReport")))])
+
+
+def corporate_action() -> bytes:
+    action = (
+        "CorporateAction",
+        {
+            "accountId": ACCOUNT_ID,
+            **_instrument("SYNA"),
+            "reportDate": "20260428",
+            "dateTime": "20260428;202500",
+            "actionDescription": "SYNA(US00SYNA0001) SPLIT 2 FOR 1 (SYNTHETIC)",
+            "type": "FS",
+            "quantity": "6",
+            "amount": "0",
+            "actionID": "8000001",
+            "levelOfDetail": "DETAIL",
+        },
+    )
+    return render([(_stmt(), sections(corporate_actions=[action]))])
+
+
+def malformed() -> bytes:
+    return success()[:-60]
+
+
+def xxe() -> bytes:
+    return (
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<!DOCTYPE FlexQueryResponse [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>\n'
+        b'<FlexQueryResponse queryName="x" type="AF"><FlexStatements count="1">'
+        b'<FlexStatement accountId="SYNTH0001" fromDate="20260401" toDate="20260430">'
+        b'<AccountInformation accountId="SYNTH0001" currency="USD" accountType="&xxe;" />'
+        b"</FlexStatement></FlexStatements></FlexQueryResponse>\n"
+    )
+
+
+FIXTURES = {
+    "synthetic_flex_success.xml": success,
+    "synthetic_flex_duplicated_executions.xml": duplicated_executions,
+    "synthetic_flex_deposit_dividend_overlap.xml": deposit_dividend_overlap,
+    "synthetic_flex_missing_sections.xml": missing_sections,
+    "synthetic_flex_corporate_action.xml": corporate_action,
+    "synthetic_flex_malformed.xml": malformed,
+    "synthetic_flex_xxe.xml": xxe,
+}
+
+
+def write_fixtures() -> None:
+    FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+    for name, build in FIXTURES.items():
+        (FIXTURE_DIR / name).write_bytes(build())
+
+
+if __name__ == "__main__":
+    write_fixtures()

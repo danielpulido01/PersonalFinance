@@ -17,6 +17,7 @@ from typing import Final
 
 from app.ingestion.profiles import (
     ColumnMap,
+    IbkrFlexProfileConfig,
     ImportProfileConfig,
     ImportProfileRef,
     NumberFormat,
@@ -84,3 +85,12 @@ EXAMPLE_PROFILES: Final[dict[str, ImportProfileConfig]] = {
 
 def example_ref(name: str, version: int = 1) -> ImportProfileRef:
     return ImportProfileRef(name=name, version=version, configuration=EXAMPLE_PROFILES[name])
+
+
+#: Default IBKR Activity Flex profile (mapping ``flex-v1``, all core sections required).
+IBKR_FLEX: Final = IbkrFlexProfileConfig()
+IBKR_FLEX_PROFILE_NAME: Final = "IBKR Activity Flex (XML)"
+
+
+def ibkr_flex_ref(version: int = 1) -> ImportProfileRef:
+    return ImportProfileRef(name=IBKR_FLEX_PROFILE_NAME, version=version, configuration=IBKR_FLEX)
