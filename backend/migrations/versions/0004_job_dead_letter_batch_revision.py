@@ -30,23 +30,23 @@ def _state_check(states: tuple[str, ...]) -> str:
 
 
 def upgrade() -> None:
-    op.drop_constraint("ck_job_state", "job", schema="ops", type_="check")
-    op.create_check_constraint("ck_job_state", "job", _state_check(_NEW_STATES), schema="ops")
+    op.drop_constraint(op.f("ck_job_state"), "job", schema="ops", type_="check")
+    op.create_check_constraint(op.f("ck_job_state"), "job", _state_check(_NEW_STATES), schema="ops")
     op.add_column(
         "import_batch",
         sa.Column("revision", sa.Integer(), server_default="1", nullable=False),
         schema="private",
     )
     op.create_check_constraint(
-        "ck_import_batch_revision_positive", "import_batch", "revision >= 1", schema="private"
+        op.f("ck_import_batch_revision_positive"), "import_batch", "revision >= 1", schema="private"
     )
 
 
 def downgrade() -> None:
     op.drop_constraint(
-        "ck_import_batch_revision_positive", "import_batch", schema="private", type_="check"
+        op.f("ck_import_batch_revision_positive"), "import_batch", schema="private", type_="check"
     )
     op.drop_column("import_batch", "revision", schema="private")
     op.execute("UPDATE ops.job SET state = 'failed' WHERE state = 'dead_letter'")
-    op.drop_constraint("ck_job_state", "job", schema="ops", type_="check")
-    op.create_check_constraint("ck_job_state", "job", _state_check(_OLD_STATES), schema="ops")
+    op.drop_constraint(op.f("ck_job_state"), "job", schema="ops", type_="check")
+    op.create_check_constraint(op.f("ck_job_state"), "job", _state_check(_OLD_STATES), schema="ops")
