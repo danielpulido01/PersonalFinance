@@ -302,6 +302,192 @@
         "title": "AccountType",
         "type": "string"
       },
+      "AllocationItemRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "kind": {
+            "enum": [
+              "security",
+              "cash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "market_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Market Value",
+            "type": "string"
+          },
+          "native_currency": {
+            "title": "Native Currency",
+            "type": "string"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "weight": {
+            "description": "Fraction of the known positive value (0.25 = 25%)",
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "account_id",
+          "instrument_id",
+          "symbol",
+          "native_currency",
+          "market_value",
+          "weight"
+        ],
+        "title": "AllocationItemRead",
+        "type": "object"
+      },
+      "AllocationRead": {
+        "properties": {
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "cash_weight": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Weight"
+          },
+          "coverage": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Coverage",
+            "type": "string"
+          },
+          "denominator": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominator"
+          },
+          "excluded": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Excluded",
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "securities_weight": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Securities Weight"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "method",
+          "reason",
+          "coverage",
+          "as_of",
+          "denominator",
+          "securities_weight",
+          "cash_weight",
+          "items",
+          "excluded"
+        ],
+        "title": "AllocationRead",
+        "type": "object"
+      },
       "AnnualValueRead": {
         "properties": {
           "definition_changed": {
@@ -2143,6 +2329,232 @@
         "title": "DecisionIn",
         "type": "object"
       },
+      "DenominatorRead": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "metric",
+          "description",
+          "value"
+        ],
+        "title": "DenominatorRead",
+        "type": "object"
+      },
+      "DietzRead": {
+        "properties": {
+          "denominator": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Denominator"
+          },
+          "disclosure": {
+            "title": "Disclosure",
+            "type": "string"
+          },
+          "is_approximation": {
+            "title": "Is Approximation",
+            "type": "boolean"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "numerator": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numerator"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "method",
+          "is_approximation",
+          "disclosure",
+          "numerator",
+          "denominator"
+        ],
+        "title": "DietzRead",
+        "type": "object"
+      },
+      "DisposalRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "allocated_cost": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocated Cost"
+          },
+          "instrument_id": {
+            "format": "uuid",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "net_proceeds": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Proceeds"
+          },
+          "quantity": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "realized": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realized"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "trade_date": {
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          },
+          "trade_id": {
+            "format": "uuid",
+            "title": "Trade Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trade_id",
+          "account_id",
+          "instrument_id",
+          "trade_date",
+          "quantity",
+          "net_proceeds",
+          "allocated_cost",
+          "realized",
+          "reason"
+        ],
+        "title": "DisposalRead",
+        "type": "object"
+      },
       "DuplicateInfo": {
         "properties": {
           "matched_event": {
@@ -3065,6 +3477,155 @@
         ],
         "title": "FlowGroup",
         "type": "string"
+      },
+      "FlowRead": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Report currency at the flow-date rate",
+            "title": "Amount"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "contribution",
+              "withdrawal",
+              "unknown"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "fx_stale": {
+            "title": "Fx Stale",
+            "type": "boolean"
+          },
+          "native": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Native",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "entry_id",
+          "date",
+          "direction",
+          "amount",
+          "native",
+          "reason",
+          "fx_stale"
+        ],
+        "title": "FlowRead",
+        "type": "object"
+      },
+      "FlowsRead": {
+        "properties": {
+          "contributions": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributions"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FlowRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "net_external_flows": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net External Flows"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          },
+          "withdrawals": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawals"
+          }
+        },
+        "required": [
+          "net_external_flows",
+          "contributions",
+          "withdrawals",
+          "count",
+          "unknown",
+          "items"
+        ],
+        "title": "FlowsRead",
+        "type": "object"
       },
       "FxAsOfRead": {
         "description": "As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.",
@@ -6883,6 +7444,181 @@
         "title": "ParsedQuestion",
         "type": "object"
       },
+      "PerformanceMetricRead": {
+        "properties": {
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "method"
+        ],
+        "title": "PerformanceMetricRead",
+        "type": "object"
+      },
+      "PerformanceRead": {
+        "properties": {
+          "absolute_gain": {
+            "$ref": "#/components/schemas/PerformanceMetricRead"
+          },
+          "allocation": {
+            "$ref": "#/components/schemas/AllocationRead"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "calculation_version": {
+            "title": "Calculation Version",
+            "type": "string"
+          },
+          "data_coverage": {
+            "additionalProperties": true,
+            "title": "Data Coverage",
+            "type": "object"
+          },
+          "denominators": {
+            "items": {
+              "$ref": "#/components/schemas/DenominatorRead"
+            },
+            "title": "Denominators",
+            "type": "array"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "end_value": {
+            "$ref": "#/components/schemas/ValuePointRead"
+          },
+          "flows": {
+            "$ref": "#/components/schemas/FlowsRead"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "missing_inputs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "modified_dietz": {
+            "$ref": "#/components/schemas/DietzRead"
+          },
+          "pnl": {
+            "$ref": "#/components/schemas/PnlRead"
+          },
+          "report_currency": {
+            "title": "Report Currency",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "start_value": {
+            "$ref": "#/components/schemas/ValuePointRead"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "twr": {
+            "$ref": "#/components/schemas/TwrRead"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "as_of",
+          "report_currency",
+          "calculation_version",
+          "status",
+          "input_manifest_hash",
+          "data_coverage",
+          "missing_inputs",
+          "start_value",
+          "end_value",
+          "flows",
+          "absolute_gain",
+          "twr",
+          "modified_dietz",
+          "allocation",
+          "pnl",
+          "denominators"
+        ],
+        "title": "PerformanceRead",
+        "type": "object"
+      },
+      "PnlRead": {
+        "properties": {
+          "disclosure": {
+            "title": "Disclosure",
+            "type": "string"
+          },
+          "realized": {
+            "$ref": "#/components/schemas/RealizedRead"
+          },
+          "unrealized": {
+            "$ref": "#/components/schemas/UnrealizedRead"
+          }
+        },
+        "required": [
+          "disclosure",
+          "realized",
+          "unrealized"
+        ],
+        "title": "PnlRead",
+        "type": "object"
+      },
       "PostingIn": {
         "additionalProperties": false,
         "properties": {
@@ -7210,6 +7946,82 @@
         ],
         "title": "RateBasis",
         "type": "string"
+      },
+      "RealizedRead": {
+        "properties": {
+          "disposals_known": {
+            "title": "Disposals Known",
+            "type": "integer"
+          },
+          "disposals_total": {
+            "title": "Disposals Total",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DisposalRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "known_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Value",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "method",
+          "known_value",
+          "disposals_total",
+          "disposals_known",
+          "items"
+        ],
+        "title": "RealizedRead",
+        "type": "object"
       },
       "ReconciliationItemRead": {
         "description": "One broker snapshot check: computed (ledger/executions) vs reported.",
@@ -9116,6 +9928,69 @@
         "title": "StatementReconciliationRead",
         "type": "object"
       },
+      "SubPeriodRead": {
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "end_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "End Value",
+            "type": "string"
+          },
+          "flow_at_end": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Flow At End",
+            "type": "string"
+          },
+          "period_return": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Return"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "start_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Start Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "start_value",
+          "end_value",
+          "flow_at_end",
+          "period_return"
+        ],
+        "title": "SubPeriodRead",
+        "type": "object"
+      },
       "SyncCoverage": {
         "properties": {
           "actual_from": {
@@ -9529,6 +10404,72 @@
         "title": "TransferRead",
         "type": "object"
       },
+      "TwrRead": {
+        "properties": {
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "missing_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Missing Dates",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "subperiods": {
+            "items": {
+              "$ref": "#/components/schemas/SubPeriodRead"
+            },
+            "title": "Subperiods",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "method",
+          "missing_dates",
+          "subperiods"
+        ],
+        "title": "TwrRead",
+        "type": "object"
+      },
       "UnmatchedRowRead": {
         "properties": {
           "amount": {
@@ -9576,6 +10517,189 @@
           "amount"
         ],
         "title": "UnmatchedRowRead",
+        "type": "object"
+      },
+      "UnrealizedItemRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
+          "instrument_id": {
+            "format": "uuid",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "lot_quantity": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Lot Quantity",
+            "type": "string"
+          },
+          "market_value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Value"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "unrealized": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrealized"
+          }
+        },
+        "required": [
+          "account_id",
+          "instrument_id",
+          "symbol",
+          "quantity",
+          "lot_quantity",
+          "market_value",
+          "basis",
+          "unrealized",
+          "reason"
+        ],
+        "title": "UnrealizedItemRead",
+        "type": "object"
+      },
+      "UnrealizedRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnrealizedItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "known_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Value",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "method",
+          "known_value",
+          "items"
+        ],
+        "title": "UnrealizedRead",
         "type": "object"
       },
       "ValuationCreate": {
@@ -9797,6 +10921,72 @@
           "items"
         ],
         "title": "ValuationRunRead",
+        "type": "object"
+      },
+      "ValuePointRead": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "input_manifest_hash": {
+            "title": "Input Manifest Hash",
+            "type": "string"
+          },
+          "known_value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Value",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless the valuation is complete",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "date",
+          "value",
+          "status",
+          "known_value",
+          "reason",
+          "input_manifest_hash"
+        ],
+        "title": "ValuePointRead",
         "type": "object"
       },
       "ValueStatus": {
@@ -12924,6 +14114,138 @@
           }
         },
         "summary": "Get Holdings",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/api/v1/portfolio/performance": {
+      "get": {
+        "operationId": "getPortfolioPerformance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "Start",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "format": "date",
+              "title": "End",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": true,
+            "schema": {
+              "examples": [
+                "USD"
+              ],
+              "pattern": "^[A-Z]{3}$",
+              "title": "Currency",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "price_stale_after_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Price Stale After Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fx_stale_after_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 366,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fx Stale After Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Performance",
         "tags": [
           "portfolio"
         ]
