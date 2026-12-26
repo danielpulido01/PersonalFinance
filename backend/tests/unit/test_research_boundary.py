@@ -15,8 +15,14 @@ ALLOWED_PREFIXES = (
     # Pure helpers with no private-schema access (used by the WI-20 FRED module).
     "app.core.money",
     "app.core.redaction",
+    # The public research API modules share helpers (CIK parsing, SEC client dependency).
+    "app.api.research",
 )
-RESEARCH_FILES = [*sorted((APP_DIR / "research").rglob("*.py")), APP_DIR / "api" / "research.py"]
+RESEARCH_FILES = [
+    *sorted((APP_DIR / "research").rglob("*.py")),
+    APP_DIR / "api" / "research.py",
+    APP_DIR / "api" / "research_filings.py",
+]
 
 
 def _app_imports(path: Path) -> set[str]:

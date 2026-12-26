@@ -23,6 +23,7 @@ from app.api import (
     jobs,
     market_data,
     research,
+    research_filings,
     research_macro,
     workspace,
 )
@@ -67,4 +68,5 @@ api_v1.include_router(ledger_routes.transactions_router)
 api_v1.include_router(research.router)
 api_v1.include_router(imports.router)
 api_v1.include_router(jobs.router)
+api_v1.include_router(research_filings.router)
 # Feature routers (one line each).
