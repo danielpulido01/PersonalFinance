@@ -1,0 +1,423 @@
+"""HTTP client for the FRED API v1 (``/fred/series`` and ``/fred/series/observations``).
+
+* Only ``https://api.stlouisfed.org`` is reachable: the base URL is validated and every
+  outgoing request is checked against the allowlist (redirects are not followed).
+* The user-provided API key is sent as the ``api_key`` query parameter (FRED's only option) and
+  is masked in every logged URL and every error raised from here (:func:`redact_url` plus the
+  literal key). Transport exceptions are re-raised without chaining so tracebacks never carry
+  the raw URL.
+* JSON only, explicit series id and observation date range, pagination via ``offset``/``limit``.
+* ``"."`` (FRED's missing-value marker) decodes to ``None``, never zero.
+* Units/frequency/title come from the ``/fred/series`` response and are verified, not hardcoded.
+* HTTP 429 and 5xx are retried a bounded number of times (honouring ``Retry-After``, capped).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from types import TracebackType
+from typing import Any, Final, Self
+from urllib.parse import urlsplit
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+
+from app.core.redaction import redact_text, redact_url
+
+logger = logging.getLogger("app.research.fred")
+
+FRED_HOST: Final = "api.stlouisfed.org"
+FRED_BASE_URL: Final = f"https://{FRED_HOST}/fred"
+#: Initial series of the research view (blueprint 5.4). Metadata is fetched, never assumed.
+INITIAL_SERIES: Final[tuple[str, ...]] = ("CPIAUCSL", "FEDFUNDS", "DGS10")
+#: FRED series ids: upper-case letters, digits, ``_`` and ``.`` (we normalize to upper case).
+SERIES_ID_RE: Final = re.compile(r"^[A-Z0-9][A-Z0-9_.]{0,63}$")
+#: FRED's maximum page size for observations.
+MAX_PAGE_LIMIT: Final = 100_000
+#: Hard cap on pages per call (defensive: a misbehaving ``count`` must not loop forever).
+MAX_PAGES: Final = 1_000
+MISSING_VALUE: Final = "."
+MAX_RETRY_AFTER_SECONDS: Final = 30.0
+FRED_SERIES_PAGE: Final = "https://fred.stlouisfed.org/series/{series_id}"
+
+
+class FredError(Exception):
+    """A FRED call failed. ``message`` is fixed text chosen here: never the raw response."""
+
+    code = "fred_error"
+    status_code = 502
+    message = "The FRED request failed."
+
+    def __init__(self, message: str | None = None, *, retry_after: int | None = None) -> None:
+        super().__init__(self.code)
+        if message is not None:
+            self.message = message
+        self.retry_after = retry_after
+
+
+class FredDisabledError(FredError):
+    code = "fred_disabled"
+    status_code = 503
+    message = "FRED integration is disabled: no API key is configured."
+
+
+class FredAuthError(FredError):
+    code = "fred_bad_api_key"
+    status_code = 502
+    message = "FRED rejected the configured API key."
+
+
+class FredNotFoundError(FredError):
+    code = "fred_series_not_found"
+    status_code = 404
+    message = "FRED has no series with that id."
+
+
+class FredRequestError(FredError):
+    code = "fred_bad_request"
+    status_code = 502
+    message = "FRED rejected the request parameters."
+
+
+class FredRateLimitedError(FredError):
+    code = "fred_rate_limited"
+    status_code = 503
+    message = "FRED rate limit reached; try again later."
+
+
+class FredUnavailableError(FredError):
+    code = "fred_unavailable"
+    status_code = 502
+    message = "FRED is unavailable."
+
+
+class FredResponseError(FredError):
+    code = "fred_invalid_response"
+    status_code = 502
+    message = "FRED returned an unexpected response."
+
+
+@dataclass(frozen=True, slots=True)
+class SeriesMetadata:
+    series_id: str
+    title: str
+    units: str
+    units_short: str | None
+    frequency: str
+    frequency_short: str | None
+    seasonal_adjustment: str | None
+    notes: str | None
+    last_updated: datetime | None
+    observation_start: date | None
+    observation_end: date | None
+    realtime_start: date | None
+    realtime_end: date | None
+
+    @property
+    def source_uri(self) -> str:
+        return FRED_SERIES_PAGE.format(series_id=self.series_id)
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    observation_date: date
+    realtime_start: date
+    realtime_end: date
+    value: Decimal | None  # None = FRED "." (missing), never zero
+
+
+# --- response payloads (only the fields we use; extra ignored) ---
+
+
+class _SeriesItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    title: str = Field(min_length=1)
+    units: str = Field(min_length=1)
+    units_short: str | None = None
+    frequency: str = Field(min_length=1)
+    frequency_short: str | None = None
+    seasonal_adjustment: str | None = None
+    notes: str | None = None
+    last_updated: str | None = None
+    observation_start: date | None = None
+    observation_end: date | None = None
+    realtime_start: date | None = None
+    realtime_end: date | None = None
+
+
+class _SeriesPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    seriess: list[_SeriesItem]
+
+
+class _ObservationItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    observation_date: date = Field(alias="date")
+    realtime_start: date
+    realtime_end: date
+    value: str
+
+
+class _ObservationsPayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    count: int = Field(ge=0)
+    offset: int = Field(ge=0)
+    limit: int = Field(ge=1)
+    observations: list[_ObservationItem]
+
+
+def normalize_series_id(series_id: str) -> str:
+    """Upper-case and validate a FRED series id (raises ``ValueError`` if malformed)."""
+    normalized = series_id.strip().upper()
+    if not SERIES_ID_RE.fullmatch(normalized):
+        raise ValueError("invalid_series_id")
+    return normalized
+
+
+def decode_value(raw: str) -> Decimal | None:
+    """FRED observation value: ``"."`` (or empty) is missing -> ``None``; otherwise exact."""
+    text = raw.strip()
+    if text in ("", MISSING_VALUE):
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise FredResponseError() from None
+    if not value.is_finite():
+        raise FredResponseError()
+    return value
+
+
+def _parse_last_updated(raw: str | None) -> datetime | None:
+    # FRED format: "2024-01-11 07:43:01-06".
+    if not raw:
+        return None
+    text = raw.strip()
+    if re.search(r"[+-]\d{2}$", text):  # "-06" -> "-0600" for %z
+        text += "00"
+    if not re.search(r"[+-]\d{4}$", text):  # no offset: timezone unknown, do not guess
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S%z")
+    except ValueError:
+        return None
+
+
+def validate_base_url(base_url: str) -> str:
+    parts = urlsplit(base_url)
+    if parts.scheme != "https" or parts.hostname != FRED_HOST or parts.port not in (None, 443):
+        raise ValueError("fred_host_not_allowed")
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ValueError("fred_host_not_allowed")
+    return base_url.rstrip("/")
+
+
+class FredClient:
+    """Synchronous FRED client. Use as a context manager (closes its own ``httpx.Client``)."""
+
+    def __init__(
+        self,
+        api_key: SecretStr | str | None,
+        *,
+        base_url: str = FRED_BASE_URL,
+        http: httpx.Client | None = None,
+        timeout: float = 15.0,
+        page_limit: int = MAX_PAGE_LIMIT,
+        max_retries: int = 2,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        key = api_key.get_secret_value() if isinstance(api_key, SecretStr) else api_key
+        if not key or not key.strip():
+            raise FredDisabledError()
+        if not 1 <= page_limit <= MAX_PAGE_LIMIT:
+            raise ValueError("page_limit out of range")
+        self._key = key.strip()
+        self._base_url = validate_base_url(base_url)
+        self._page_limit = page_limit
+        self._max_retries = max(0, max_retries)
+        self._sleep = sleep
+        self._owns_http = http is None
+        self._http = http or httpx.Client(timeout=timeout)
+        self._http.follow_redirects = False
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._owns_http:
+            self._http.close()
+
+    def redact(self, text: str) -> str:
+        """Mask the API key (as a query parameter or a literal) in ``text``."""
+        return redact_text(redact_url(text), {self._key})
+
+    # --- public API ---
+
+    def get_series(self, series_id: str) -> SeriesMetadata:
+        sid = normalize_series_id(series_id)
+        payload = self._get_json("series", {"series_id": sid})
+        try:
+            parsed = _SeriesPayload.model_validate(payload)
+        except ValidationError:
+            raise FredResponseError() from None
+        if len(parsed.seriess) != 1 or parsed.seriess[0].id.upper() != sid:
+            raise FredResponseError("FRED returned metadata for a different series.")
+        item = parsed.seriess[0]
+        return SeriesMetadata(
+            series_id=sid,
+            title=item.title,
+            units=item.units,
+            units_short=item.units_short,
+            frequency=item.frequency,
+            frequency_short=item.frequency_short,
+            seasonal_adjustment=item.seasonal_adjustment,
+            notes=item.notes,
+            last_updated=_parse_last_updated(item.last_updated),
+            observation_start=item.observation_start,
+            observation_end=item.observation_end,
+            realtime_start=item.realtime_start,
+            realtime_end=item.realtime_end,
+        )
+
+    def get_observations(
+        self,
+        series_id: str,
+        start: date,
+        end: date,
+        *,
+        realtime_start: date | None = None,
+        realtime_end: date | None = None,
+    ) -> list[Observation]:
+        """All observations in ``[start, end]``, following pagination.
+
+        Without vintage parameters FRED returns the current values (real-time period = today).
+        With ``realtime_start``/``realtime_end`` it returns every vintage valid in that window
+        (ALFRED-style point-in-time data).
+        """
+        sid = normalize_series_id(series_id)
+        if start > end:
+            raise ValueError("start after end")
+        if (realtime_start is None) != (realtime_end is None):
+            raise ValueError("realtime_start and realtime_end go together")
+        if realtime_start and realtime_end and realtime_start > realtime_end:
+            raise ValueError("realtime_start after realtime_end")
+        params: dict[str, str | int] = {
+            "series_id": sid,
+            "observation_start": start.isoformat(),
+            "observation_end": end.isoformat(),
+            "sort_order": "asc",
+            "limit": self._page_limit,
+        }
+        if realtime_start and realtime_end:
+            params["realtime_start"] = realtime_start.isoformat()
+            params["realtime_end"] = realtime_end.isoformat()
+
+        out: list[Observation] = []
+        offset = 0
+        for _ in range(MAX_PAGES):
+            payload = self._get_json("series/observations", {**params, "offset": offset})
+            try:
+                page = _ObservationsPayload.model_validate(payload)
+            except ValidationError:
+                raise FredResponseError() from None
+            for item in page.observations:
+                if item.realtime_end < item.realtime_start:
+                    raise FredResponseError()
+                out.append(
+                    Observation(
+                        observation_date=item.observation_date,
+                        realtime_start=item.realtime_start,
+                        realtime_end=item.realtime_end,
+                        value=decode_value(item.value),
+                    )
+                )
+            offset += len(page.observations)
+            if not page.observations or offset >= page.count:
+                return out
+        raise FredResponseError("FRED pagination did not terminate.")
+
+    # --- transport ---
+
+    def _get_json(self, path: str, params: dict[str, str | int]) -> Any:
+        url = f"{self._base_url}/{path}"
+        query = {**params, "api_key": self._key, "file_type": "json"}
+        attempt = 0
+        while True:
+            response = self._send(url, query)
+            status = response.status_code
+            if status == 200:
+                try:
+                    return response.json()
+                except ValueError:
+                    raise FredResponseError() from None
+            if (status == 429 or status >= 500) and attempt < self._max_retries:
+                attempt += 1
+                self._sleep(self._retry_delay(response, attempt))
+                continue
+            raise self._error_for(response)
+
+    def _send(self, url: str, query: dict[str, str | int]) -> httpx.Response:
+        request = self._http.build_request("GET", url, params=query)
+        if request.url.scheme != "https" or request.url.host != FRED_HOST:
+            raise FredRequestError("FRED host is not allowlisted.")
+        safe_url = self.redact(str(request.url))
+        try:
+            response = self._http.send(request, follow_redirects=False)
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "fred_request_failed", extra={"url": safe_url, "exc_type": type(exc).__name__}
+            )
+            raise FredUnavailableError() from None
+        logger.info("fred_request", extra={"url": safe_url, "status": response.status_code})
+        return response
+
+    @staticmethod
+    def _retry_delay(response: httpx.Response, attempt: int) -> float:
+        header = response.headers.get("retry-after")
+        if header and header.strip().isdigit():
+            return min(float(header.strip()), MAX_RETRY_AFTER_SECONDS)
+        return min(float(2**attempt), MAX_RETRY_AFTER_SECONDS)
+
+    def _error_for(self, response: httpx.Response) -> FredError:
+        status = response.status_code
+        message = ""
+        try:
+            body = response.json()
+            if isinstance(body, dict):
+                message = str(body.get("error_message", ""))
+        except ValueError:
+            pass
+        lowered = message.lower()
+        if status == 429:
+            header = response.headers.get("retry-after", "").strip()
+            return FredRateLimitedError(retry_after=int(header) if header.isdigit() else None)
+        if status in (401, 403) or "api_key" in lowered or "api key" in lowered:
+            return FredAuthError()
+        if status == 404 or "does not exist" in lowered:
+            return FredNotFoundError()
+        if status >= 500:
+            return FredUnavailableError()
+        if status == 400:
+            return FredRequestError()
+        if 300 <= status < 400:
+            return FredRequestError("FRED redirected the request; redirects are not followed.")
+        return FredUnavailableError()
