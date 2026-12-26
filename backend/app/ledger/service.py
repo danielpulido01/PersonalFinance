@@ -314,8 +314,9 @@ def _write_posted_entry(
         for p in postings
     )
     session.flush()
-    entry.status = EntryStatus.POSTED
-    entry.posted_at = session.scalar(select(func.now()))
+    posted_at = session.scalar(select(func.now()))  # query first: autoflush must not see a
+    entry.status = EntryStatus.POSTED  # posted status without posted_at
+    entry.posted_at = posted_at
     session.flush()
     # Second line of defense, evaluated now (the deferred trigger re-checks at COMMIT).
     session.execute(text("SELECT private.assert_entry_balanced(:id)"), {"id": entry.id})
