@@ -79,6 +79,19 @@ class Settings(BaseSettings):
     blob_key_file: Path | None = None
     blob_key: SecretStr | None = None
 
+    # --- Public research: FRED (app.research.fred) ---
+    # User-provided FRED API key. Absent/empty disables the macro sync feature cleanly.
+    fred_api_key: SecretStr | None = None
+
+    @field_validator("fred_api_key", mode="before")
+    @classmethod
+    def _empty_key_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        if isinstance(value, SecretStr) and not value.get_secret_value().strip():
+            return None
+        return value
+
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

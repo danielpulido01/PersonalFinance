@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from app.api import auth, health, import_profiles, workspace
+from app.api import auth, health, import_profiles, research_macro, workspace
 from app.auth.deps import require_auth, verify_origin
 from app.core.errors import ErrorResponse
 
@@ -49,5 +49,6 @@ api_v1 = APIRouter(
 
 api_v1.include_router(workspace.router)
 api_v1.include_router(import_profiles.router)
+api_v1.include_router(research_macro.router)
 # Feature routers (one line each), e.g.:
 # api_v1.include_router(ledger_routes.router)  # TODO(WI-07)
