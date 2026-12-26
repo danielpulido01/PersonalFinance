@@ -79,6 +79,11 @@ def card_rows(*numbers: int) -> list[tuple[str, str, str, str, str, str]]:
     return [USD_CARD_ROWS[n - 1] for n in numbers]
 
 
+def _letters() -> str:
+    """Random letters-only suffix: a run of 6 digits would look like an account number."""
+    return uuid.uuid4().hex[:8].translate(str.maketrans("0123456789", "ghijklmnop"))
+
+
 def make_account(
     factory: sessionmaker[Session],
     workspace_id: uuid.UUID,
@@ -90,7 +95,7 @@ def make_account(
         return create_account(
             s,
             workspace_id,
-            label=f"Synthetic {'card' if card else 'checking'} {uuid.uuid4().hex[:6]}",
+            label=f"Synthetic {'card' if card else 'checking'} {_letters()}",
             type=AccountType.LIABILITY if card else AccountType.ASSET,
             subtype=AccountSubtype.CREDIT_CARD if card else AccountSubtype.CHECKING,
             currency=currency,
