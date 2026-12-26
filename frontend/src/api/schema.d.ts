@@ -501,6 +501,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings Overview */
+        get: operations["getSettingsOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Backup
+         * @description Queue an encrypted backup (returns the in-flight job if one is already queued/running).
+         */
+        post: operations["startBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Purge
+         * @description IRREVERSIBLY delete all private data. Needs the exact phrase and the owner's password.
+         */
+        post: operations["purgePrivateData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/retention/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Retention Run
+         * @description Queue today's raw-source retention job (idempotent per workspace per day).
+         */
+        post: operations["runRawRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -727,6 +804,22 @@ export interface components {
             /** Setup Required */
             setup_required: boolean;
         };
+        /** BackupStatus */
+        BackupStatus: {
+            /** Key Configured */
+            key_configured: boolean;
+            /** Key Error */
+            key_error: string | null;
+            /** Last Backup At */
+            last_backup_at: string | null;
+            /** Last Backup File */
+            last_backup_file: string | null;
+            last_job: components["schemas"]["JobRead"] | null;
+            /** Location Ok */
+            location_ok: boolean;
+            /** Pg Exec Configured */
+            pg_exec_configured: boolean;
+        };
         /** Body_createImport */
         Body_createImport: {
             /**
@@ -832,6 +925,24 @@ export interface components {
             reference?: string | null;
             /** Value Date */
             value_date?: string | null;
+        };
+        /** ConnectorFreshness */
+        ConnectorFreshness: {
+            /** Connector */
+            connector: string;
+            /** Label */
+            label: string;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Latest Data Date */
+            latest_data_date: string | null;
+            /** Records */
+            records: number;
+            /**
+             * Scope
+             * @description private (this workspace) or public (shared reference data)
+             */
+            scope: string;
         };
         /** CorrectionCreate */
         CorrectionCreate: {
@@ -1592,6 +1703,24 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
+        /** LocalOnlyStatus */
+        LocalOnlyStatus: {
+            /** Allowed Origins */
+            allowed_origins: string[];
+            /** Api Docs Enabled */
+            api_docs_enabled: boolean;
+            /** Environment */
+            environment: string;
+            /** Outbound Providers */
+            outbound_providers: string[];
+            /** Secure Cookies */
+            secure_cookies: boolean;
+            /**
+             * Telemetry Enabled
+             * @default false
+             */
+            telemetry_enabled: boolean;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1919,6 +2048,47 @@ export interface components {
          * @enum {string}
          */
         PriceKind: "buy" | "sell" | "mid" | "actual" | "reference";
+        /** PurgeInfo */
+        PurgeInfo: {
+            /** Confirmation Phrase */
+            confirmation_phrase: string;
+            /** Remnants */
+            remnants: string[];
+        };
+        /** PurgeRequest */
+        PurgeRequest: {
+            /** Confirmation */
+            confirmation: string;
+            /**
+             * Delete Backups
+             * @default false
+             */
+            delete_backups: boolean;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** PurgeResponse */
+        PurgeResponse: {
+            /** Backups Deleted */
+            backups_deleted: number;
+            /** Blobs Deleted */
+            blobs_deleted: number;
+            /** Cache Files Deleted */
+            cache_files_deleted: number;
+            /** Jobs Deleted */
+            jobs_deleted: number;
+            /** Model Files Deleted */
+            model_files_deleted: number;
+            /** Purged */
+            purged: boolean;
+            /** Remnants */
+            remnants: string[];
+            /** Rows Deleted */
+            rows_deleted: number;
+        };
         /**
          * RateBasis
          * @description Published reference rates vs rates realized by an executed conversion.
@@ -1956,6 +2126,22 @@ export interface components {
              * @default standard
              */
             type: string;
+        };
+        /** RetentionStatus */
+        RetentionStatus: {
+            /** Files Expired */
+            files_expired: number;
+            /** Files With Raw */
+            files_with_raw: number;
+            /** Keep Forever */
+            keep_forever: boolean;
+            last_job: components["schemas"]["JobRead"] | null;
+            /** Next Expiry */
+            next_expiry: string | null;
+            /** Raw Retention Days */
+            raw_retention_days: number;
+            /** Warning */
+            warning: string;
         };
         /** RevisionRef */
         RevisionRef: {
@@ -2032,6 +2218,19 @@ export interface components {
              */
             scope: "public_research";
         };
+        /** SecretStatus */
+        SecretStatus: {
+            /** Configured */
+            configured: boolean;
+            /** Env Vars */
+            env_vars: string[];
+            /** Guidance */
+            guidance: string;
+            /** Name */
+            name: string;
+            /** Required For */
+            required_for: string;
+        };
         /** SessionResponse */
         SessionResponse: {
             /**
@@ -2047,6 +2246,17 @@ export interface components {
             /** Username */
             username: string;
             workspace: components["schemas"]["WorkspaceResponse"];
+        };
+        /** SettingsOverview */
+        SettingsOverview: {
+            backup: components["schemas"]["BackupStatus"];
+            /** Connectors */
+            connectors: components["schemas"]["ConnectorFreshness"][];
+            local_only: components["schemas"]["LocalOnlyStatus"];
+            purge: components["schemas"]["PurgeInfo"];
+            retention: components["schemas"]["RetentionStatus"];
+            /** Secrets */
+            secrets: components["schemas"]["SecretStatus"][];
         };
         /** SetupRequest */
         SetupRequest: {
@@ -4429,6 +4639,268 @@ export interface operations {
             };
             /** @description SEC unavailable or User-Agent not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSettingsOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsOverview"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Backups are not configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    purgePrivateData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurgeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeResponse"];
+                };
+            };
+            /** @description Confirmation phrase mismatch */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Password incorrect */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unsafe purge configuration */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Throttled */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    runRawRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

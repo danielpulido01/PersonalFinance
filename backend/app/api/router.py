@@ -25,6 +25,7 @@ from app.api import (
     research,
     research_filings,
     research_macro,
+    settings,
     workspace,
 )
 from app.auth.deps import require_auth, verify_origin
@@ -69,4 +70,5 @@ api_v1.include_router(research.router)
 api_v1.include_router(imports.router)
 api_v1.include_router(jobs.router)
 api_v1.include_router(research_filings.router)
+api_v1.include_router(settings.router)
 # Feature routers (one line each).
