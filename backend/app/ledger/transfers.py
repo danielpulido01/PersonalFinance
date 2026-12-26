@@ -609,8 +609,9 @@ def confirm_transfer(
         )
         assert result.replacement is not None  # noqa: S101 - replacement given
         entry_ids.append(result.replacement.id)
-    match.status = TransferMatchStatus.CONFIRMED
-    match.confirmed_at = session.scalar(select(func.now()))
+    confirmed_at = session.scalar(select(func.now()))  # query first: autoflush must not see
+    match.status = TransferMatchStatus.CONFIRMED  # a confirmed status without confirmed_at
+    match.confirmed_at = confirmed_at
     match.entry_id = entry_ids[-1]
     match.evidence = {
         **match.evidence,

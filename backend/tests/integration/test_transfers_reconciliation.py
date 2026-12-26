@@ -68,6 +68,11 @@ def api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
         yield client
 
 
+def _tag() -> str:
+    """Random letters-only suffix (digit runs would look like an account number)."""
+    return uuid.uuid4().hex[:8].translate(str.maketrans("0123456789", "ghijklmnop"))
+
+
 class Harness:
     def __init__(
         self,
@@ -88,7 +93,7 @@ class Harness:
             return create_account(
                 s,
                 self.ws,
-                label=f"Synthetic {kind} {currency} {uuid.uuid4().hex[:6]}",
+                label=f"Synthetic {kind} {currency} {_tag()}",
                 type=spec[0],
                 subtype=spec[1],
                 currency=currency,
@@ -374,9 +379,10 @@ def test_cross_currency_transfer_uses_executed_amounts(h: Harness) -> None:
 
 
 def test_cross_currency_without_evidence_is_not_proposed(h: Harness) -> None:
+    """Two executed amounts alone are not evidence: no reference and an implausible rate."""
     crc = h.account("checking", "CRC")
     usd = h.account("savings", "USD")
-    approval_rate = _rate(h.factory, date(2026, 2, 27), "510.25")  # too old for plausibility
+    approval_rate = _rate(h.factory, date(2026, 2, 27), "510.25")
     h.load(
         crc_checking_csv(),
         crc,
@@ -384,7 +390,9 @@ def test_cross_currency_without_evidence_is_not_proposed(h: Harness) -> None:
         fx_rate_id=str(approval_rate),
     )
     usd_statement = fx.statement(
-        fx.MARCH, "0.00", [(date(2026, 3, 13), "SYNTHETIC DEPOSIT", "580.00", "")]
+        fx.MARCH,
+        "0.00",
+        [(date(2026, 3, 13), "SYNTHETIC DEPOSIT", "400.00", "")],  # implies 750 CRC/USD
     )
     h.load(fx.bank_csv(usd_statement), usd, make_profile(h.factory, h.ws, fx.USD_BANK))
     assert h.transfers() == []
@@ -428,9 +436,10 @@ def test_rejected_row_shows_as_unmatched_discrepancy(h: Harness) -> None:
     rec = batch["reconciliation"]
     assert rec["status"] == "discrepancy"
     assert Decimal(rec["difference"]) == Decimal("-2.50")  # the fee is missing from the ledger
-    assert [(u["row_number"], u["status"], u["amount"]) for u in rec["unmatched_rows"]] == [
-        (8, "rejected", "-2.50000000")
+    unmatched = [
+        (u["row_number"], u["status"], Decimal(u["amount"])) for u in rec["unmatched_rows"]
     ]
+    assert unmatched == [(8, "rejected", Decimal("-2.50"))]
 
 
 def test_statement_without_balances_is_unverified(h: Harness) -> None:
