@@ -55,8 +55,7 @@ def template_claims(packet: EvidencePacket) -> list[Claim]:
         for ev in packet.evidence:
             if ev.value is None:
                 continue
-            original = ev.title.endswith("originally reported")
-            if original:
+            if ev.is_original:
                 text = (
                     f"The amount originally reported for the fiscal year ended {ev.period_end} "
                     f"was {fmt_amount(ev.value)} USD ({ev.form} filed {ev.filed_date})."

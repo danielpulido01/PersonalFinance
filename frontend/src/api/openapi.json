@@ -1629,6 +1629,11 @@
             ],
             "title": "Form"
           },
+          "is_original": {
+            "default": false,
+            "title": "Is Original",
+            "type": "boolean"
+          },
           "issuer_name": {
             "anyOf": [
               {

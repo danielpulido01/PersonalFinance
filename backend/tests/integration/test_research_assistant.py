@@ -216,6 +216,7 @@ def test_numeric_answer_uses_latest_restated_fact_with_citations(
         fx.W_10KA_2023,
     )
     assert (original["value"], original["form"]) == ("1200000000", "10-K")
+    assert (latest["is_original"], original["is_original"]) == (False, True)
     assert "1,150,000,000 USD" in answer["claims"][0]["text"]
     assert any("restated" in item for item in answer["limitations"])
     assert answer["model"]["used"] is False

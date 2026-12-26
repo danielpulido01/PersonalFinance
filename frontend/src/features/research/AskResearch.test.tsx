@@ -39,6 +39,7 @@ function evidence(partial: Partial<ResearchEvidence> & Pick<ResearchEvidence, "s
     period_start: null,
     period_end: null,
     fact_id: null,
+    is_original: false,
     chunk_id: null,
     filing_revision_id: null,
     section: null,

@@ -1298,6 +1298,11 @@ export interface components {
             filing_revision_id?: string | null;
             /** Form */
             form?: string | null;
+            /**
+             * Is Original
+             * @default false
+             */
+            is_original: boolean;
             /** Issuer Name */
             issuer_name?: string | null;
             /**

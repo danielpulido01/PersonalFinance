@@ -236,6 +236,24 @@ def test_template_claims_are_grounded() -> None:
     assert fmt_amount(Decimal("1234.5000")) == "1,234.5"
 
 
+def test_template_marks_originals_by_flag_not_title() -> None:
+    """Restated originals are recognised by ``is_original``, never by title wording."""
+    parsed = _parse("What was Synthetic Widgets revenue in 2023?")
+    packet = EvidencePacket(parsed=parsed)
+    latest = _fact("S1", 2023, "1150000000", form="10-K/A")
+    original = _fact("S2", 2023, "1200000000").model_copy(update={"is_original": True})
+    # A title that merely mentions the phrase is not treated as an original.
+    decoy = _fact("S3", 2022, "1000000000").model_copy(
+        update={"title": "Synthetic Widgets Corp: Revenue as originally reported"}
+    )
+    packet.evidence = [latest, original, decoy]
+    claims = template_claims(packet)
+    assert claims[1].text.startswith("The amount originally reported")
+    assert claims[0].text.startswith("Synthetic Widgets Corp reported")
+    assert claims[2].text.startswith("Synthetic Widgets Corp reported")
+    check_claims(claims, packet)
+
+
 def _claim(text: str, sources: list[str], calcs: list[str] | None = None) -> Claim:
     return Claim(claim_id="claim-1", text=text, source_ids=sources, calculation_ids=calcs or [])
 

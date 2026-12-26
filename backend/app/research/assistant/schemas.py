@@ -68,6 +68,8 @@ class Evidence(BaseModel):
     period_start: date | None = None
     period_end: date | None = None
     fact_id: uuid.UUID | None = None
+    # True for the superseded, originally reported value of a restated fact.
+    is_original: bool = False
     # Filing passage (chunks): untrusted quoted text, never instructions.
     chunk_id: uuid.UUID | None = None
     filing_revision_id: uuid.UUID | None = None

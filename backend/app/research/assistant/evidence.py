@@ -100,8 +100,10 @@ def _fact_evidence(
     metric: str,
     period: AnnualValue,
     version: FactVersion,
-    note: str = "",
+    *,
+    original: bool = False,
 ) -> Evidence:
+    note = " - originally reported" if original else ""
     label = METRICS[metric].label
     ev = Evidence(
         source_id=packet.next_source_id(),
@@ -124,6 +126,7 @@ def _fact_evidence(
         period_start=period.period_start,
         period_end=period.period_end,
         fact_id=version.fact_id,  # type: ignore[arg-type]  # str UUID, validated by Pydantic
+        is_original=original,
     )
     packet.evidence.append(ev)
     return ev
@@ -171,9 +174,7 @@ def _numeric(session: Session, packet: EvidencePacket) -> None:
         latest = period.latest
         picked.append(_fact_evidence(packet, issuer, parsed.metric, period, latest))
         if period.restated and period.original is not None:
-            _fact_evidence(
-                packet, issuer, parsed.metric, period, period.original, " - originally reported"
-            )
+            _fact_evidence(packet, issuer, parsed.metric, period, period.original, original=True)
             packet.limitations.append(
                 f"The fiscal year ending {period.period_end} value was restated by a later "
                 f"filing ({latest.form} filed {latest.filed}); the latest value is used."
