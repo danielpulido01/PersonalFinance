@@ -21,7 +21,12 @@ Opening anchor: statement balances are persisted as ``private.balance_snapshot``
 ones; ``source_file_id`` provenance). When an approved statement is the first ledger history of
 its account, its opening balance is booked once against Opening balance equity, dated the day
 before ``period_start`` (idempotency key ``opening:<account>``). Later statements are checked
-against the ledger instead, so an opening balance is never booked twice.
+against the ledger instead, so an opening balance is never booked twice. When an *older*
+statement is approved after a newer one (backfill), the existing anchor already contains the older
+statement's movements; it is re-anchored by correction (reversal of the old anchor + the older
+statement's opening as replacement), never left in place to double count. A statement whose
+ledger check cannot run (missing anchor, e.g. no FX rate) is ``unverified``, never
+``reconciled``.
 """
 
 from __future__ import annotations
@@ -47,10 +52,16 @@ from app.ingestion.enums import (
 )
 from app.ingestion.models import ImportBatch, StagedRow
 from app.ledger.domain import LedgerError
-from app.ledger.enums import AccountType, EntryStatus
+from app.ledger.enums import AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
-from app.ledger.service import audit, entry_id_for_key, post_opening_balance
-from app.market_data.models import FxRate
+from app.ledger.service import (
+    audit,
+    correct_entry,
+    entry_id_for_key,
+    opening_balance_draft,
+    post_opening_balance,
+)
+from app.market_data.models import FxRate, PriceKind
 
 STATEMENT_BALANCES_KEY: Final = "statement_balances"
 RECONCILIATION_KEY: Final = "reconciliation"
@@ -130,7 +141,8 @@ def reconcile_statement(
 
     ``approved=False`` previews the file itself: every row with an amount counts as a movement.
     ``ledger_closing`` is the ledger balance at ``period_end`` when the ledger check applies;
-    ``ledger_check_missing`` names the input that prevents it.
+    ``ledger_check_missing`` names the input that prevents it; an approved statement is then
+    ``unverified`` (or ``discrepancy`` if its own arithmetic fails), never ``reconciled``.
     """
     known = [r.amount for r in rows if r.amount is not None]
     statement_movement = sum(known, Decimal(0)) if len(known) == len(rows) else None
@@ -169,6 +181,9 @@ def reconcile_statement(
         status = ReconciliationStatus.PENDING
     elif difference != 0 or (ledger_difference is not None and ledger_difference != 0):
         status = ReconciliationStatus.DISCREPANCY
+    elif ledger_check_missing:
+        # The statement adds up, but the ledger could not be checked: never "reconciled".
+        status = ReconciliationStatus.UNVERIFIED
     else:
         status = ReconciliationStatus.RECONCILED
     return StatementReconciliation(
@@ -380,12 +395,71 @@ def compute_batch_reconciliation(session: Session, batch: ImportBatch) -> Statem
     )
 
 
-def _anchor_rate(session: Session, preferred: uuid.UUID | None, day: date) -> uuid.UUID | None:
-    """The approval's recorded rate if it may book the anchor (dated on/before ``day``)."""
-    if preferred is None:
-        return None
-    rate = session.get(FxRate, preferred)
-    return preferred if rate is not None and rate.rate_date <= day else None
+def _anchor_rate(
+    session: Session, preferred: uuid.UUID | None, currency: str, book: str, day: date
+) -> uuid.UUID | None:
+    """FX rate (``currency`` <-> book) that may book an anchor dated ``day``.
+
+    The approval's recorded rate when it is for this pair and dated on/before ``day``; otherwise
+    the latest recorded reference/mid rate on or before ``day`` (either orientation, newest
+    revision). ``None`` when no such rate is recorded.
+    """
+    pair = {currency, book}
+    if preferred is not None:
+        rate = session.get(FxRate, preferred)
+        if (
+            rate is not None
+            and rate.rate_date <= day
+            and {rate.base_currency, rate.quote_currency} == pair
+        ):
+            return preferred
+    return session.scalar(
+        select(FxRate.id)
+        .where(
+            ((FxRate.base_currency == currency) & (FxRate.quote_currency == book))
+            | ((FxRate.base_currency == book) & (FxRate.quote_currency == currency)),
+            FxRate.rate_date <= day,
+            FxRate.price_kind.in_([PriceKind.REFERENCE, PriceKind.MID]),
+        )
+        .order_by(
+            FxRate.rate_date.desc(),
+            (FxRate.base_currency == currency).desc(),
+            FxRate.revision.desc(),
+            FxRate.source,
+        )
+        .limit(1)
+    )
+
+
+def current_opening_anchor(
+    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
+) -> JournalEntry | None:
+    """The live (posted, not reversed) opening-balance entry of an account, if any."""
+    return session.scalars(
+        select(JournalEntry)
+        .join(
+            Posting,
+            (Posting.workspace_id == JournalEntry.workspace_id)
+            & (Posting.entry_id == JournalEntry.id),
+        )
+        .where(
+            JournalEntry.workspace_id == workspace_id,
+            JournalEntry.type == EntryType.OPENING_BALANCE,
+            JournalEntry.status == EntryStatus.POSTED,
+            Posting.account_id == account_id,
+        )
+        .order_by(JournalEntry.effective_date, JournalEntry.id)
+        .limit(1)
+    ).first()
+
+
+@dataclass(frozen=True)
+class AnchorOutcome:
+    """What :func:`anchor_opening_balance` did; ``issue`` names why no anchor was booked."""
+
+    entry_id: uuid.UUID | None = None
+    replaced_entry_id: uuid.UUID | None = None
+    issue: str | None = None
 
 
 def anchor_opening_balance(
@@ -394,47 +468,87 @@ def anchor_opening_balance(
     *,
     fx_rate_id: uuid.UUID | None = None,
     actor: str = "system",
-) -> uuid.UUID | None:
-    """Book the statement opening balance once if it is the account's first ledger history.
+) -> AnchorOutcome:
+    """Anchor the statement opening balance when no ledger history precedes the statement.
 
-    Returns the opening entry id when one was posted now, else ``None`` (already anchored by
-    earlier history, zero/missing opening, or no usable FX rate - reported as a missing input).
+    * No history before ``period_start`` and no opening anchor: book the opening balance against
+      Opening equity, dated the day before ``period_start``.
+    * No history before ``period_start`` but an opening anchor dated on/after it (an *older*
+      statement imported after a newer one): the newer statement's anchor already contains this
+      statement's movements, which are now booked too. Re-anchor by correction - reverse the old
+      anchor and book this statement's opening instead - so nothing is counted twice.
+    * Earlier history exists: nothing to do; the ledger check verifies the opening.
+
+    The re-anchor is skipped (``issue`` set, the batch stays unverified) when the opening is
+    missing or no FX rate is recorded for a non-book-currency account.
     """
     if batch.account_id is None:
-        return None
+        return AnchorOutcome()
     inputs = _batch_inputs(session, batch)
-    if inputs.opening is None or inputs.opening == 0 or inputs.period_start is None:
-        return None
+    if inputs.period_start is None:
+        return AnchorOutcome()
     ws = batch.workspace_id
     if _has_history_before(session, ws, batch.account_id, inputs.period_start):
-        return None
-    if session.get(JournalEntry, entry_id_for_key(ws, f"opening:{batch.account_id}")) is not None:
-        # TODO(WI-08 follow-up): re-anchor when an older statement arrives after a newer one.
-        return None
+        return AnchorOutcome()
+    stale = current_opening_anchor(session, ws, batch.account_id)
+    if inputs.opening is None:
+        return AnchorOutcome(issue="opening_balance" if stale is not None else None)
+    if inputs.opening == 0 and stale is None:
+        return AnchorOutcome()
     account = session.get(Account, batch.account_id)
     workspace = session.get(Workspace, ws)
     assert account is not None and workspace is not None  # noqa: S101 - FKs
     assert account.currency is not None  # noqa: S101 - importable accounts have one
     anchor_day = inputs.period_start - timedelta(days=1)
     rate_id = None
-    if account.currency != workspace.book_currency:
-        rate_id = _anchor_rate(session, fx_rate_id, anchor_day)
+    if inputs.opening != 0 and account.currency != workspace.book_currency:
+        rate_id = _anchor_rate(
+            session, fx_rate_id, account.currency, workspace.book_currency, anchor_day
+        )
         if rate_id is None:
-            return None
+            return AnchorOutcome(issue="opening_anchor_fx_rate")
     natural = -inputs.opening if account.type == AccountType.LIABILITY else inputs.opening
     try:
-        entry = post_opening_balance(
+        if stale is None:
+            key = f"opening:{account.id}"
+            if session.get(JournalEntry, entry_id_for_key(ws, key)) is not None:
+                key = f"opening:{account.id}:{batch.id}"  # the first anchor was re-anchored away
+            entry = post_opening_balance(
+                session,
+                ws,
+                account,
+                balance=natural,
+                effective_date=anchor_day,
+                fx_rate_id=rate_id,
+                actor=actor,
+                idempotency_key=key,
+            )
+            return AnchorOutcome(entry_id=entry.id)
+        replacement = None
+        if inputs.opening != 0:
+            replacement = opening_balance_draft(
+                session,
+                ws,
+                account,
+                balance=natural,
+                effective_date=anchor_day,
+                fx_rate_id=rate_id,
+            )
+        result = correct_entry(
             session,
             ws,
-            account,
-            balance=natural,
-            effective_date=anchor_day,
-            fx_rate_id=rate_id,
+            stale.id,
+            idempotency_key=f"reanchor:{account.id}:{batch.id}",
+            reason_code="statement_reanchor",
+            replacement=replacement,
             actor=actor,
         )
     except LedgerError:
-        return None
-    return entry.id
+        return AnchorOutcome(issue="opening_anchor")
+    return AnchorOutcome(
+        entry_id=result.replacement.id if result.replacement is not None else None,
+        replaced_entry_id=stale.id,
+    )
 
 
 def reconcile_import(
@@ -450,19 +564,24 @@ def reconcile_import(
     ``posted -> reconciled | discrepancy``; an unverified batch stays ``posted``.
     """
     assert batch.workspace_id == workspace_id  # noqa: S101
-    anchor = None
+    anchor = AnchorOutcome()
     if batch.status in POSTED_STAGES:
         anchor = anchor_opening_balance(session, batch, fx_rate_id=fx_rate_id, actor=actor)
         session.flush()
     result = compute_batch_reconciliation(session, batch)
     batch.reconciliation_status = result.status
     summary = result.summary()
-    if anchor is not None:
-        summary["opening_anchor_entry_id"] = str(anchor)
-    elif (batch.counters.get(RECONCILIATION_KEY) or {}).get("opening_anchor_entry_id"):
-        summary["opening_anchor_entry_id"] = batch.counters[RECONCILIATION_KEY][
-            "opening_anchor_entry_id"
-        ]
+    previous = batch.counters.get(RECONCILIATION_KEY) or {}
+    for name, value in (
+        ("opening_anchor_entry_id", anchor.entry_id),
+        ("replaced_opening_anchor_entry_id", anchor.replaced_entry_id),
+    ):
+        if value is not None:
+            summary[name] = str(value)
+        elif previous.get(name):
+            summary[name] = previous[name]
+    if anchor.issue is not None:
+        summary["opening_anchor_issue"] = anchor.issue
     batch.counters = {**batch.counters, RECONCILIATION_KEY: summary}
     target = {
         ReconciliationStatus.RECONCILED: ImportStage.RECONCILED,

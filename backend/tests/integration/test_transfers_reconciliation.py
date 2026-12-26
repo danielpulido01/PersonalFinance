@@ -27,6 +27,7 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Workspace
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
+from app.ingestion.models import ImportBatch
 from app.ledger.enums import AccountSubtype, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, TransferMatch
 from app.ledger.service import create_account
@@ -521,3 +522,112 @@ def test_reject_candidate_keeps_rows_booked(h: Harness) -> None:
 def test_reconciliation_routes_are_workspace_scoped(h: Harness) -> None:
     resp = h.api.get(f"{V1}/accounts/{uuid.uuid4()}/reconciliation")
     assert resp.status_code == 404
+
+
+# --------------------------------------------------------------------------- backfill / re-anchor
+
+
+def _live_openings(h: Harness, account: uuid.UUID) -> list[tuple[date, Decimal, uuid.UUID | None]]:
+    """(date, native amount, fx_rate_id) of the account's posted (live) opening entries."""
+    with transaction(h.factory) as s:
+        rows = s.execute(
+            select(JournalEntry.effective_date, Posting.signed_amount_native, Posting.fx_rate_id)
+            .join(Posting, Posting.entry_id == JournalEntry.id)
+            .where(
+                JournalEntry.workspace_id == h.ws,
+                JournalEntry.type == EntryType.OPENING_BALANCE,
+                JournalEntry.status == EntryStatus.POSTED,
+                Posting.account_id == account,
+            )
+        ).all()
+        return [(d, Decimal(a), r) for d, a, r in rows]
+
+
+def _stored_summary(h: Harness, batch_id: str) -> dict[str, Any]:
+    with transaction(h.factory) as s:
+        batch = s.get(ImportBatch, uuid.UUID(batch_id))
+        assert batch is not None
+        out: dict[str, Any] = batch.counters["reconciliation"]
+        return out
+
+
+def test_older_statement_after_newer_reanchors_without_double_counting(h: Harness) -> None:
+    """Backfill: April approved first, then March. March's movements are not counted twice."""
+    bank = h.account("checking")
+    profile = make_profile(h.factory, h.ws, fx.USD_BANK)
+    april = h.load(fx.bank_csv(fx.BANK_APRIL), bank, profile)
+    assert april["status"] == "reconciled"
+    assert _live_openings(h, bank) == [(date(2026, 3, 31), Decimal("4374.92"), None)]
+
+    march = h.load(fx.bank_csv(fx.BANK_MARCH), bank, profile)
+    rec = march["reconciliation"]
+    assert march["status"] == "reconciled" and rec["status"] == "reconciled", rec
+    assert _zero(rec["difference"]) and _zero(rec["ledger_difference"])
+    assert rec["missing_inputs"] == []
+    # The April anchor was reversed (not deleted) and replaced by March's opening on Feb 28.
+    assert _live_openings(h, bank) == [(date(2026, 2, 28), Decimal("2000.00"), None)]
+    summary = _stored_summary(h, march["id"])
+    assert summary["replaced_opening_anchor_entry_id"]
+    assert summary["opening_anchor_entry_id"]
+    with transaction(h.factory) as s:
+        old = s.get(JournalEntry, uuid.UUID(summary["replaced_opening_anchor_entry_id"]))
+        assert old is not None and old.status == EntryStatus.REVERSED
+        assert old.effective_date == date(2026, 3, 31)
+
+    # Ledger = April closing, not April closing + March's net movement.
+    assert h.balance(bank)[0] == Decimal("4274.92")
+    assert h.get_import(april["id"])["reconciliation"]["status"] == "reconciled"
+    view = h.account_reconciliation(bank)
+    assert view["status"] == "reconciled", view
+    assert len(view["checkpoints"]) == 4
+    assert all(_zero(c["difference"]) for c in view["checkpoints"])
+    assert view["last_reconciled_date"] == "2026-04-30"
+
+
+def _crc_profile(h: Harness) -> uuid.UUID:
+    return make_profile(h.factory, h.ws, fx.USD_BANK.model_copy(update={"fixed_currency": "CRC"}))
+
+
+def test_backfill_without_anchor_rate_is_unverified_not_reconciled(h: Harness) -> None:
+    """The old anchor cannot be replaced (no FX rate on/before the new anchor day): flagged."""
+    crc = h.account("checking", "CRC")
+    profile = _crc_profile(h)
+    newer = fx.statement(
+        (date(1990, 4, 1), date(1990, 4, 30)),
+        "100000.00",
+        [(date(1990, 4, 5), "SYNTHETIC SHOP", "-1000.00", "")],
+    )
+    older = fx.statement(
+        (date(1990, 3, 1), date(1990, 3, 31)),
+        "50000.00",
+        [(date(1990, 3, 5), "SYNTHETIC DEPOSIT", "50000.00", "")],
+    )
+    april = h.load(
+        fx.bank_csv(newer), crc, profile, fx_rate_id=str(_rate(h.factory, date(1990, 3, 31), "1"))
+    )
+    assert april["status"] == "reconciled", april["reconciliation"]
+
+    march = h.load(
+        fx.bank_csv(older), crc, profile, fx_rate_id=str(_rate(h.factory, date(1990, 3, 1), "1"))
+    )
+    rec = march["reconciliation"]
+    assert march["status"] == "posted" and rec["status"] == "unverified", rec
+    assert _zero(rec["difference"])  # the statement itself adds up
+    assert "opening_anchor" in rec["missing_inputs"]
+    assert _stored_summary(h, march["id"])["opening_anchor_issue"] == "opening_anchor_fx_rate"
+    assert h.account_reconciliation(crc)["status"] != "reconciled"
+
+
+def test_anchor_falls_back_to_reference_rate_before_the_anchor_day(h: Harness) -> None:
+    """The approval rate is dated on the statement start (after the anchor day)."""
+    crc = h.account("checking", "CRC")
+    fallback = _rate(h.factory, date(1991, 1, 15), "1")
+    approval = _rate(h.factory, date(1991, 2, 1), "1")
+    stmt = fx.statement(
+        (date(1991, 2, 1), date(1991, 2, 28)),
+        "1000.00",
+        [(date(1991, 2, 5), "SYNTHETIC SHOP", "-10.00", "")],
+    )
+    batch = h.load(fx.bank_csv(stmt), crc, _crc_profile(h), fx_rate_id=str(approval))
+    assert batch["status"] == "reconciled", batch["reconciliation"]
+    assert _live_openings(h, crc) == [(date(1991, 1, 31), Decimal("1000.00"), fallback)]

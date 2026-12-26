@@ -104,7 +104,7 @@ def test_preview_before_approval_is_pending() -> None:
     assert r.basis == "statement_preview" and r.difference == 0
 
 
-def test_missing_ledger_anchor_is_reported() -> None:
+def test_missing_ledger_anchor_is_unverified_never_reconciled() -> None:
     r = reconcile_statement(
         opening=Decimal("10"),
         closing=Decimal("15"),
@@ -112,5 +112,13 @@ def test_missing_ledger_anchor_is_reported() -> None:
         approved=True,
         ledger_check_missing="opening_anchor",
     )
-    assert r.status is ReconciliationStatus.RECONCILED
+    assert r.status is ReconciliationStatus.UNVERIFIED  # statement adds up, ledger unchecked
     assert r.missing_inputs == ("opening_anchor",)
+    bad = reconcile_statement(
+        opening=Decimal("10"),
+        closing=Decimal("16"),
+        rows=rows(("5", "posted")),
+        approved=True,
+        ledger_check_missing="opening_anchor",
+    )
+    assert bad.status is ReconciliationStatus.DISCREPANCY and bad.difference == 1
