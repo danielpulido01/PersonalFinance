@@ -9,12 +9,20 @@ from __future__ import annotations
 
 import uuid
 
+from pydantic import TypeAdapter
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.models import ImportProfile
-from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef
+from app.ingestion.profiles import ImportProfileRef, ProfileConfiguration
+
+_CONFIG: TypeAdapter[ProfileConfiguration] = TypeAdapter(ProfileConfiguration)
+
+
+def parse_configuration(raw: object) -> ProfileConfiguration:
+    """Validate stored configuration JSON (CSV/XLSX or IBKR Flex, by ``format``)."""
+    return _CONFIG.validate_python(raw)
 
 
 class WorkspaceNotFoundError(LookupError):
@@ -31,7 +39,7 @@ def create_profile_version(
     *,
     workspace_id: uuid.UUID,
     name: str,
-    configuration: ImportProfileConfig,
+    configuration: ProfileConfiguration,
     actor: str = "owner",
 ) -> ImportProfile:
     """Insert the next version of ``name`` (1 for a new name). Flushes; the caller commits."""
@@ -111,5 +119,5 @@ def to_ref(profile: ImportProfile) -> ImportProfileRef:
     return ImportProfileRef(
         name=profile.name,
         version=profile.version,
-        configuration=ImportProfileConfig.model_validate(profile.configuration),
+        configuration=parse_configuration(profile.configuration),
     )

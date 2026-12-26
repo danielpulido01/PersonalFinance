@@ -32,6 +32,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.backup.retention import RAW_EXPIRED_REF
 from app.core.errors import AppError
 from app.core.storage import BlobStore, StorageError, open_blob_store
+from app.ingestion import broker_staging
 from app.ingestion.adapters import adapter_for
 from app.ingestion.contracts import CashTransactionEvent, ImportResult
 from app.ingestion.dedup import ExistingEvent, RowIdentity, classify_rows
@@ -46,7 +47,7 @@ from app.ingestion.file_validation import validate_upload
 from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
-from app.ingestion.profiles import ImportProfileConfig
+from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
 from app.intelligence.categorization.service import annotate_staged_rows
 from app.jobs.models import Job
 from app.jobs.queue import enqueue
@@ -77,7 +78,7 @@ class CreatedImport:
     created: bool
 
 
-def parser_version_for(config: ImportProfileConfig) -> str:
+def parser_version_for(config: ProfileConfiguration) -> str:
     adapter = adapter_for(config.format)
     return f"{adapter.name}/{adapter.version}"[:32]
 
@@ -174,7 +175,7 @@ def create_import(
     session: Session,
     workspace_id: uuid.UUID,
     *,
-    account_id: uuid.UUID,
+    account_id: uuid.UUID | None,
     profile_id: uuid.UUID,
     stream: BinaryIO,
     filename: str,
@@ -185,9 +186,10 @@ def create_import(
 ) -> CreatedImport:
     """Validate, store and stage an upload in the caller's transaction (flushes only).
 
-    The client file name is used for the extension check only and never stored.
+    The client file name is used for the extension check only and never stored. IBKR Flex XML
+    profiles take no ``account_id``: broker accounts are resolved per account alias at approval
+    (:mod:`app.portfolio.broker_import`).
     """
-    account = load_import_account(session, workspace_id, account_id)
     profile = session.scalars(
         select(ImportProfile).where(
             ImportProfile.workspace_id == workspace_id, ImportProfile.id == profile_id
@@ -197,14 +199,26 @@ def create_import(
         raise _not_found("import profile")
     ref = to_ref(profile)
     config = ref.configuration
-    if not isinstance(config, ImportProfileConfig):
-        # TODO(WI-15): IBKR Flex XML statements import through the broker mapping.
-        raise AppError(
-            "profile_not_supported",
-            "Only CSV/XLSX statement profiles can be used here.",
-            status_code=422,
-            field="profile_id",
-        )
+    account: Account | None = None
+    if isinstance(config, IbkrFlexProfileConfig):
+        if account_id is not None:
+            raise AppError(
+                "account_not_applicable",
+                "Broker reports create their accounts per account alias; omit account_id.",
+                status_code=422,
+                field="account_id",
+            )
+        source_type = SourceType.IBKR_FLEX_XML
+    else:
+        if account_id is None:
+            raise AppError(
+                "account_required",
+                "Statement imports need an account.",
+                status_code=422,
+                field="account_id",
+            )
+        account = load_import_account(session, workspace_id, account_id)
+        source_type = _source_type(config, account)
     try:
         validated = validate_upload(
             stream, filename, max_bytes=max_bytes, expected_format=config.format
@@ -222,7 +236,7 @@ def create_import(
         workspace_id,
         data=validated.data,
         sha256=validated.sha256,
-        source_type=_source_type(config, account),
+        source_type=source_type,
         parser_version=parser_version,
         store=store,
         retention_until=retention_until,
@@ -240,7 +254,7 @@ def create_import(
     batch = ImportBatch(
         workspace_id=workspace_id,
         file_id=source_file.id,
-        account_id=account.id,
+        account_id=account.id if account is not None else None,
         profile_id=profile.id,
         parser_version=parser_version,
         status=ImportStage.UPLOADED,
@@ -488,7 +502,7 @@ def parse_batch(
         return parse_ibkr_batch(session, batch, source_file, store)
     profile = session.get(ImportProfile, batch.profile_id) if batch.profile_id else None
     account = session.get(Account, batch.account_id) if batch.account_id else None
-    if source_file is None or profile is None or account is None:
+    if source_file is None or profile is None:
         raise PermanentJobError("import_batch_incomplete")
     try:
         data = store.get(source_file.encrypted_blob_ref)
@@ -512,6 +526,16 @@ def parse_batch(
         )
         session.flush()
         return batch
+    if isinstance(ref.configuration, IbkrFlexProfileConfig):
+        return _parse_broker(
+            session,
+            batch,
+            result,
+            source_file.encrypted_blob_ref,
+            ref.configuration.required_sections,
+        )
+    if account is None:
+        raise PermanentJobError("import_batch_incomplete")
     rows = _staged_rows(batch, account, result, source_file.encrypted_blob_ref)
     apply_classification(rows, classify_staged(session, batch, rows))
     annotate_staged_rows(session, workspace_id, account, rows)  # WI-09 category suggestions
@@ -535,6 +559,57 @@ def parse_batch(
     batch.status = review_stage(counts)  # uploaded -> validated (-> review_required)
     batch.revision += 1
     audit(session, workspace_id, "import_batch.parsed", "import_batch", batch.id, actor="worker")
+    session.flush()
+    return batch
+
+
+def _parse_broker(
+    session: Session,
+    batch: ImportBatch,
+    result: ImportResult,
+    blob_ref: str,
+    required_sections: Sequence[str],
+) -> ImportBatch:
+    """Stage an IBKR report: one row per broker event; report facts kept for approval."""
+    rows = broker_staging.staged_broker_rows(batch, result, blob_ref)
+    batch.counters = {"broker": broker_staging.broker_snapshot(result, required_sections)}
+    lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
+    for alias in lanes:
+        session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+            {"k": f"import_broker:{batch.workspace_id}:{alias}"},
+        )
+    broker_staging.apply_broker_classification(
+        rows, broker_staging.classify_broker_staged(session, batch, rows)
+    )
+    session.add_all(rows)
+    counts = counters_for(rows)
+    issues = len(result.issues)
+    batch.counters = {
+        **batch.counters,
+        **counts,
+        "issues": issues,
+        "balances_reported": len(result.balance_snapshots),
+        "positions_reported": len(result.position_snapshots),
+        "period_start": _iso(result.manifest.reported_period_start),
+        "period_end": _iso(result.manifest.reported_period_end),
+    }
+    batch.reconciliation_status = (
+        ReconciliationStatus.PENDING
+        if result.balance_snapshots or result.position_snapshots
+        else ReconciliationStatus.UNVERIFIED
+    )
+    stage = review_stage(counts)
+    batch.status = ImportStage.REVIEW_REQUIRED if issues else stage
+    batch.revision += 1
+    audit(
+        session,
+        batch.workspace_id,
+        "import_batch.parsed",
+        "import_batch",
+        batch.id,
+        actor="worker",
+    )
     session.flush()
     return batch
 
