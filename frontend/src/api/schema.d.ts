@@ -116,6 +116,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Categories
+         * @description The category tree (flat, sorted by path); the default tree is seeded on first use.
+         */
+        get: operations["listCategories"];
+        put?: never;
+        /** Create Category */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories/{category_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Category
+         * @description Rename or (de)activate. Categories are never deleted: past postings reference them.
+         */
+        patch: operations["updateCategory"];
+        trace?: never;
+    };
+    "/api/v1/category-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Rules
+         * @description All rules in evaluation order (priority, then name).
+         */
+        get: operations["listCategoryRules"];
+        put?: never;
+        /** Create Rule */
+        post: operations["createCategoryRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/category-rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rule */
+        get: operations["getCategoryRule"];
+        /**
+         * Update Rule
+         * @description Replace the rule definition; the version increases (409 if ``version`` is stale).
+         */
+        put: operations["updateCategoryRule"];
+        post?: never;
+        /**
+         * Deactivate Rule
+         * @description Deactivate (soft delete) a rule; suggestions stop using it immediately.
+         */
+        delete: operations["deactivateCategoryRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -181,37 +268,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Imports
-         * @description Import history of the workspace, newest first (bounded by ``limit``).
-         */
-        get: operations["listImports"];
+        get?: never;
         put?: never;
         /**
          * Create Import Route
          * @description Validate and store the file encrypted, create the batch and enqueue its parse job.
          */
         post: operations["createImport"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/imports/ibkr-flex": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload Ibkr Flex Xml
-         * @description Manual fallback: stage a Flex XML file exactly like a Flex Web Service sync.
-         */
-        post: operations["uploadIbkrFlexXml"];
         delete?: never;
         options?: never;
         head?: never;
@@ -521,121 +584,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Settings Overview */
-        get: operations["getSettingsOverview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/backup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Backup
-         * @description Queue an encrypted backup (returns the in-flight job if one is already queued/running).
-         */
-        post: operations["startBackup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/purge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Purge
-         * @description IRREVERSIBLY delete all private data. Needs the exact phrase and the owner's password.
-         */
-        post: operations["purgePrivateData"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/settings/retention/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Post Retention Run
-         * @description Queue today's raw-source retention job (idempotent per workspace per day).
-         */
-        post: operations["runRawRetention"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sync/ibkr": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Ibkr Sync
-         * @description Enqueue a read-only Flex statement fetch for a bounded period (manual upload remains
-         *     available when the Flex Web Service is not configured).
-         */
-        post: operations["startIbkrSync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/sync/ibkr/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Ibkr Sync */
-        get: operations["getIbkrSync"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/transactions": {
         parameters: {
             query?: never;
@@ -648,6 +596,89 @@ export interface paths {
          * @description Posted and reversed journal entries, newest first (``effective_date``, then id).
          */
         get: operations["listTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Review
+         * @description Transactions newest first with category, suggestion + reason and lineage ids.
+         */
+        get: operations["listTransactionReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/review/apply-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Suggestions
+         * @description Confirm current suggestions for *uncategorized* events only (max 500 per call).
+         *     Categorized and manually labelled events are never changed by rules.
+         */
+        post: operations["applyCategorySuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/review/{event_id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Categorize
+         * @description Accept the suggestion or override it. Choosing a category other than the suggestion is
+         *     recorded as a manual label that rules never overwrite.
+         */
+        post: operations["categorizeTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/review/{event_id}/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Lineage
+         * @description Source lineage: import batch, staged row, journal entries (incl. corrections), feedback.
+         *     No raw file content, file names or account numbers are returned.
+         */
+        get: operations["getTransactionLineage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -813,6 +844,30 @@ export interface components {
             /** Versions */
             versions: components["schemas"]["FactVersionRead"][];
         };
+        /** ApplySuggestionsIn */
+        ApplySuggestionsIn: {
+            /** Account Id */
+            account_id?: string | null;
+            /** End Date */
+            end_date?: string | null;
+            /**
+             * Event Ids
+             * @description Limit to these events (default: all).
+             */
+            event_ids?: string[] | null;
+            /** Start Date */
+            start_date?: string | null;
+        };
+        /** ApplySuggestionsRead */
+        ApplySuggestionsRead: {
+            /** Applied */
+            applied: components["schemas"]["CategorizeRead"][];
+            /**
+             * Skipped
+             * @description Events without a suggestion or with a manual label.
+             */
+            skipped: number;
+        };
         /** ApprovalRead */
         ApprovalRead: {
             /** Accepted */
@@ -840,6 +895,12 @@ export interface components {
         /** ApproveIn */
         ApproveIn: {
             /**
+             * Accept Suggestions
+             * @description Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).
+             * @default false
+             */
+            accept_suggestions: boolean;
+            /**
              * Decisions
              * @description Overrides per row. Defaults: valid=accept, duplicate=skip, invalid=reject; duplicate candidates require a decision.
              */
@@ -861,22 +922,6 @@ export interface components {
             authenticated: boolean;
             /** Setup Required */
             setup_required: boolean;
-        };
-        /** BackupStatus */
-        BackupStatus: {
-            /** Key Configured */
-            key_configured: boolean;
-            /** Key Error */
-            key_error: string | null;
-            /** Last Backup At */
-            last_backup_at: string | null;
-            /** Last Backup File */
-            last_backup_file: string | null;
-            last_job: components["schemas"]["JobRead"] | null;
-            /** Location Ok */
-            location_ok: boolean;
-            /** Pg Exec Configured */
-            pg_exec_configured: boolean;
         };
         /** Body_createImport */
         Body_createImport: {
@@ -914,14 +959,113 @@ export interface components {
             /** Source Uri */
             source_uri?: string | null;
         };
-        /** Body_uploadIbkrFlexXml */
-        Body_uploadIbkrFlexXml: {
+        /** CategorizeIn */
+        CategorizeIn: {
             /**
-             * File
-             * Format: binary
-             * @description IBKR Activity Flex Query XML statement.
+             * Category Id
+             * Format: uuid
              */
-            file: string;
+            category_id: string;
+            /**
+             * Expected Entry Id
+             * @description The `entry_id` the reviewer saw (409 if it changed).
+             */
+            expected_entry_id?: string | null;
+        };
+        /** CategorizeRead */
+        CategorizeRead: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Changed
+             * @description False when the entry already had this category.
+             */
+            changed: boolean;
+            /**
+             * Entry Id
+             * Format: uuid
+             * @description The active entry after categorizing.
+             */
+            entry_id: string;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Method
+             * @description manual (override) or rule_accepted/keyword_accepted.
+             */
+            method: string;
+            /**
+             * Previous Entry Id
+             * Format: uuid
+             */
+            previous_entry_id: string;
+        };
+        /** CategoryCreate */
+        CategoryCreate: {
+            /** @description Required for a root; children inherit the parent's group. */
+            flow_group?: components["schemas"]["FlowGroup"] | null;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+        };
+        /** CategoryRead */
+        CategoryRead: {
+            /** Active */
+            active: boolean;
+            /** Flow Group */
+            flow_group: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /**
+             * Path
+             * @description Full path, e.g. "Living / Groceries".
+             */
+            path: string;
+        };
+        /**
+         * CategorySuggestionRead
+         * @description A deterministic suggestion and the reason it was made (rule + version, or keyword).
+         */
+        CategorySuggestionRead: {
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Category Path */
+            category_path: string | null;
+            /**
+             * Method
+             * @description `rule` (user rule) or `keyword` (built-in keyword map).
+             */
+            method: string;
+            /** Reason */
+            reason: string;
+            /** Rule Id */
+            rule_id?: string | null;
+            /** Rule Version */
+            rule_version?: number | null;
+        };
+        /** CategoryUpdate */
+        CategoryUpdate: {
+            /** Active */
+            active?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** ChunkResponse */
         ChunkResponse: {
@@ -993,24 +1137,6 @@ export interface components {
             /** Value Date */
             value_date?: string | null;
         };
-        /** ConnectorFreshness */
-        ConnectorFreshness: {
-            /** Connector */
-            connector: string;
-            /** Label */
-            label: string;
-            /** Last Success At */
-            last_success_at: string | null;
-            /** Latest Data Date */
-            latest_data_date: string | null;
-            /** Records */
-            records: number;
-            /**
-             * Scope
-             * @description private (this workspace) or public (shared reference data)
-             */
-            scope: string;
-        };
         /** CorrectionCreate */
         CorrectionCreate: {
             /**
@@ -1048,13 +1174,16 @@ export interface components {
              * @enum {string}
              */
             action: "accept" | "skip" | "reject";
+            /**
+             * Category Id
+             * @description Confirmed category for an accepted row (books its income/expense leg).
+             */
+            category_id?: string | null;
             /** Row Number */
             row_number: number;
         };
         /** DuplicateInfo */
         DuplicateInfo: {
-            /** @description The existing event, when it is still present. */
-            matched_event?: components["schemas"]["MatchedEventRead"] | null;
             /** Matched Source Event Id */
             matched_source_event_id: string | null;
             /** Reason */
@@ -1171,6 +1300,24 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** FeedbackRead */
+        FeedbackRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Method */
+            method: string;
+            /** Model Version */
+            model_version: string | null;
+            /** Proposed Category */
+            proposed_category: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** User Category */
+            user_category: string | null;
+        };
         /** FilingListResponse */
         FilingListResponse: {
             /** Cik */
@@ -1232,6 +1379,12 @@ export interface components {
             /** Source Url */
             source_url: string;
         };
+        /**
+         * FlowGroup
+         * @description Category flow group (no DB CHECK); drives report grouping and the category ledger leg.
+         * @enum {string}
+         */
+        FlowGroup: "income" | "investment_income" | "consumption" | "fee" | "tax" | "transfer" | "investment" | "other";
         /**
          * FxAsOfRead
          * @description As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.
@@ -1355,47 +1508,6 @@ export interface components {
             end: number;
             /** Start */
             start: number;
-        };
-        /** IbkrSyncIn */
-        IbkrSyncIn: {
-            /**
-             * From Date
-             * Format: date
-             * @description First day of the requested period (inclusive).
-             */
-            from_date: string;
-            /**
-             * To Date
-             * Format: date
-             * @description Last day (inclusive, not in the future); at most 365 days.
-             */
-            to_date: string;
-        };
-        /** IbkrSyncRead */
-        IbkrSyncRead: {
-            coverage?: components["schemas"]["SyncCoverage"] | null;
-            /**
-             * Import Id
-             * @description The staged import once the statement was fetched.
-             */
-            import_id?: string | null;
-            job: components["schemas"]["JobRead"];
-            /**
-             * Requested From
-             * Format: date
-             */
-            requested_from: string;
-            /**
-             * Requested To
-             * Format: date
-             */
-            requested_to: string;
-            /**
-             * Reused
-             * @description True when a sync was already queued or running.
-             * @default false
-             */
-            reused: boolean;
         };
         /** ImportCounters */
         ImportCounters: {
@@ -1647,36 +1759,6 @@ export interface components {
          */
         ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";
         /**
-         * ImportSummary
-         * @description One import in the history list (no per-row detail).
-         */
-        ImportSummary: {
-            /** Account Id */
-            account_id: string | null;
-            counters: components["schemas"]["ImportCounters"];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** File Error */
-            file_error: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            job: components["schemas"]["JobRead"] | null;
-            /** Period End */
-            period_end: string | null;
-            /** Period Start */
-            period_start: string | null;
-            /** Profile Id */
-            profile_id: string | null;
-            reconciliation_status: components["schemas"]["ReconciliationStatus"];
-            status: components["schemas"]["ImportStage"];
-        };
-        /**
          * IndexRequest
          * @description Index the given accessions, or the newest ``limit`` filings of ``forms``.
          * @example {
@@ -1811,23 +1893,77 @@ export interface components {
          * @enum {string}
          */
         JobState: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
-        /** LocalOnlyStatus */
-        LocalOnlyStatus: {
-            /** Allowed Origins */
-            allowed_origins: string[];
-            /** Api Docs Enabled */
-            api_docs_enabled: boolean;
-            /** Environment */
-            environment: string;
-            /** Outbound Providers */
-            outbound_providers: string[];
-            /** Secure Cookies */
-            secure_cookies: boolean;
+        /** LineageEntryRead */
+        LineageEntryRead: {
             /**
-             * Telemetry Enabled
-             * @default false
+             * Active
+             * @description True for the entry currently booking this event.
              */
-            telemetry_enabled: boolean;
+            active: boolean;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Posted At */
+            posted_at: string | null;
+            /** Reversal Of */
+            reversal_of: string | null;
+            /** Status */
+            status: string;
+            /** Type */
+            type: string;
+        };
+        /** LineageRead */
+        LineageRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /**
+             * Booked Date
+             * Format: date
+             */
+            booked_date: string;
+            /** Entries */
+            entries: components["schemas"]["LineageEntryRead"][];
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /** External Id */
+            external_id: string | null;
+            /** Feedback */
+            feedback: components["schemas"]["FeedbackRead"][];
+            /** Import Batch Id */
+            import_batch_id: string | null;
+            /** Import Created At */
+            import_created_at: string | null;
+            /** Import Status */
+            import_status: string | null;
+            /** Occurrence */
+            occurrence: number;
+            /** Row Number */
+            row_number: number | null;
+            /** Source Imported At */
+            source_imported_at: string | null;
+            /** Source Namespace */
+            source_namespace: string;
+            /** Source Type */
+            source_type: string | null;
+            /** Staged Row Id */
+            staged_row_id: string | null;
+            /** Staged Row Status */
+            staged_row_status: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1993,38 +2129,6 @@ export interface components {
          * @enum {string}
          */
         MarketDataKind: "fx";
-        /**
-         * MatchedEventRead
-         * @description The already-imported event a duplicate (candidate) row matched, for side-by-side review.
-         */
-        MatchedEventRead: {
-            /** Amount */
-            amount: string | null;
-            /**
-             * Booked Date
-             * Format: date
-             */
-            booked_date: string;
-            /** Currency */
-            currency: string | null;
-            /** Description */
-            description: string | null;
-            /** External Id */
-            external_id: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Import Batch Id */
-            import_batch_id: string | null;
-            /** Occurrence */
-            occurrence: number;
-            /** Reference */
-            reference: string | null;
-            /** Value Date */
-            value_date: string | null;
-        };
         /** MetricRead */
         MetricRead: {
             /** Accepted Tags */
@@ -2156,47 +2260,6 @@ export interface components {
          * @enum {string}
          */
         PriceKind: "buy" | "sell" | "mid" | "actual" | "reference";
-        /** PurgeInfo */
-        PurgeInfo: {
-            /** Confirmation Phrase */
-            confirmation_phrase: string;
-            /** Remnants */
-            remnants: string[];
-        };
-        /** PurgeRequest */
-        PurgeRequest: {
-            /** Confirmation */
-            confirmation: string;
-            /**
-             * Delete Backups
-             * @default false
-             */
-            delete_backups: boolean;
-            /**
-             * Password
-             * Format: password
-             */
-            password: string;
-        };
-        /** PurgeResponse */
-        PurgeResponse: {
-            /** Backups Deleted */
-            backups_deleted: number;
-            /** Blobs Deleted */
-            blobs_deleted: number;
-            /** Cache Files Deleted */
-            cache_files_deleted: number;
-            /** Jobs Deleted */
-            jobs_deleted: number;
-            /** Model Files Deleted */
-            model_files_deleted: number;
-            /** Purged */
-            purged: boolean;
-            /** Remnants */
-            remnants: string[];
-            /** Rows Deleted */
-            rows_deleted: number;
-        };
         /**
          * RateBasis
          * @description Published reference rates vs rates realized by an executed conversion.
@@ -2235,22 +2298,87 @@ export interface components {
              */
             type: string;
         };
-        /** RetentionStatus */
-        RetentionStatus: {
-            /** Files Expired */
-            files_expired: number;
-            /** Files With Raw */
-            files_with_raw: number;
-            /** Keep Forever */
-            keep_forever: boolean;
-            last_job: components["schemas"]["JobRead"] | null;
-            /** Next Expiry */
-            next_expiry: string | null;
-            /** Raw Retention Days */
-            raw_retention_days: number;
-            /** Warning */
-            warning: string;
+        /** ReviewItemRead */
+        ReviewItemRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Account Label */
+            account_label: string;
+            /** Account Subtype */
+            account_subtype: string;
+            /**
+             * Amount
+             * @description Signed: positive = money into the account.
+             */
+            amount: string | null;
+            /**
+             * Booked Date
+             * Format: date
+             */
+            booked_date: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Category Path */
+            category_path: string | null;
+            /** Currency */
+            currency: string | null;
+            /** Description */
+            description: string | null;
+            /**
+             * Entry Id
+             * @description Active journal entry; send it back as `expected_entry_id` when categorizing.
+             */
+            entry_id: string | null;
+            /**
+             * Event Id
+             * Format: uuid
+             */
+            event_id: string;
+            /**
+             * Feedback Method
+             * @description Latest confirmation: manual, rule_accepted or keyword_accepted.
+             */
+            feedback_method: string | null;
+            /** Flow Group */
+            flow_group: string | null;
+            lineage: components["schemas"]["ReviewLineage"];
+            review_status: components["schemas"]["ReviewStatus"];
+            suggestion: components["schemas"]["CategorySuggestionRead"] | null;
+            /**
+             * Transfer Status
+             * @description Transfer matching status (proposed/confirmed), independent of category.
+             */
+            transfer_status: string | null;
         };
+        /** ReviewLineage */
+        ReviewLineage: {
+            /** Import Batch Id */
+            import_batch_id: string | null;
+            /** Row Number */
+            row_number: number | null;
+            /** Source Namespace */
+            source_namespace: string;
+            /** Staged Row Id */
+            staged_row_id: string | null;
+        };
+        /** ReviewPage */
+        ReviewPage: {
+            /** Items */
+            items: components["schemas"]["ReviewItemRead"][];
+            /**
+             * Next Cursor
+             * @description Opaque; pass as `cursor` for the next page.
+             */
+            next_cursor: string | null;
+        };
+        /**
+         * ReviewStatus
+         * @enum {string}
+         */
+        ReviewStatus: "manual" | "categorized" | "suggested" | "uncategorized" | "unbooked";
         /** RevisionRef */
         RevisionRef: {
             /** Content Hash */
@@ -2272,6 +2400,146 @@ export interface components {
             code: string;
             /** Column */
             column: string | null;
+        };
+        /**
+         * RuleBody
+         * @example {
+         *       "account_subtype": "credit_card",
+         *       "category_id": "00000000-0000-0000-0000-000000000000",
+         *       "direction": "outflow",
+         *       "keywords": [
+         *         "fresh market"
+         *       ],
+         *       "name": "Synthetic grocer",
+         *       "priority": 10
+         *     }
+         */
+        RuleBody: {
+            /** Account Subtype */
+            account_subtype?: string | null;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Direction */
+            direction?: ("inflow" | "outflow") | null;
+            /**
+             * Keywords
+             * @description Words/phrases matched against the normalized description (no digits).
+             */
+            keywords: string[];
+            /**
+             * Match Mode
+             * @default any
+             * @enum {string}
+             */
+            match_mode: "any" | "all";
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @description Lower runs first.
+             * @default 100
+             */
+            priority: number;
+        };
+        /** RuleRead */
+        RuleRead: {
+            /** Account Subtype */
+            account_subtype: string | null;
+            /** Active */
+            active: boolean;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Direction */
+            direction: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Keywords */
+            keywords: string[];
+            /** Match Mode */
+            match_mode: string;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * RuleUpdate
+         * @example {
+         *       "account_subtype": "credit_card",
+         *       "category_id": "00000000-0000-0000-0000-000000000000",
+         *       "direction": "outflow",
+         *       "keywords": [
+         *         "fresh market"
+         *       ],
+         *       "name": "Synthetic grocer",
+         *       "priority": 10
+         *     }
+         */
+        RuleUpdate: {
+            /** Account Subtype */
+            account_subtype?: string | null;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Category Id
+             * Format: uuid
+             */
+            category_id: string;
+            /** Direction */
+            direction?: ("inflow" | "outflow") | null;
+            /**
+             * Keywords
+             * @description Words/phrases matched against the normalized description (no digits).
+             */
+            keywords: string[];
+            /**
+             * Match Mode
+             * @default any
+             * @enum {string}
+             */
+            match_mode: "any" | "all";
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @description Lower runs first.
+             * @default 100
+             */
+            priority: number;
+            /**
+             * Version
+             * @description The version being edited (optimistic concurrency).
+             */
+            version: number;
         };
         /** SearchHitRead */
         SearchHitRead: {
@@ -2326,19 +2594,6 @@ export interface components {
              */
             scope: "public_research";
         };
-        /** SecretStatus */
-        SecretStatus: {
-            /** Configured */
-            configured: boolean;
-            /** Env Vars */
-            env_vars: string[];
-            /** Guidance */
-            guidance: string;
-            /** Name */
-            name: string;
-            /** Required For */
-            required_for: string;
-        };
         /** SessionResponse */
         SessionResponse: {
             /**
@@ -2354,17 +2609,6 @@ export interface components {
             /** Username */
             username: string;
             workspace: components["schemas"]["WorkspaceResponse"];
-        };
-        /** SettingsOverview */
-        SettingsOverview: {
-            backup: components["schemas"]["BackupStatus"];
-            /** Connectors */
-            connectors: components["schemas"]["ConnectorFreshness"][];
-            local_only: components["schemas"]["LocalOnlyStatus"];
-            purge: components["schemas"]["PurgeInfo"];
-            retention: components["schemas"]["RetentionStatus"];
-            /** Secrets */
-            secrets: components["schemas"]["SecretStatus"][];
         };
         /** SetupRequest */
         SetupRequest: {
@@ -2426,6 +2670,12 @@ export interface components {
             amount: string | null;
             /** Booked Date */
             booked_date: string | null;
+            /**
+             * Category Id
+             * @description Category confirmed at approval, if any.
+             */
+            category_id?: string | null;
+            category_suggestion?: components["schemas"]["CategorySuggestionRead"] | null;
             /** Currency */
             currency: string | null;
             /** Description */
@@ -2485,33 +2735,6 @@ export interface components {
             period_end?: string | null;
             /** Period Start */
             period_start?: string | null;
-        };
-        /** SyncCoverage */
-        SyncCoverage: {
-            /**
-             * Actual From
-             * @description Earliest period start the statement reports.
-             */
-            actual_from: string | null;
-            /** Actual To */
-            actual_to: string | null;
-            /**
-             * Coverage
-             * @enum {string}
-             */
-            coverage: "complete" | "partial" | "unknown";
-            /** Missing Inputs */
-            missing_inputs: string[];
-            /**
-             * Requested From
-             * Format: date
-             */
-            requested_from: string;
-            /**
-             * Requested To
-             * Format: date
-             */
-            requested_to: string;
         };
         /** SyncResponse */
         SyncResponse: {
@@ -3006,6 +3229,591 @@ export interface operations {
             };
         };
     };
+    listCategories: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRead"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCategoryRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleRead"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCategoryRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCategoryRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCategoryRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deactivateCategoryRule: {
+        parameters: {
+            query: {
+                /** @description The version being deactivated. */
+                version: number;
+            };
+            header?: never;
+            path: {
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -3263,65 +4071,6 @@ export interface operations {
             };
         };
     };
-    listImports: {
-        parameters: {
-            query?: {
-                account_id?: string | null;
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportSummary"][];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     createImport: {
         parameters: {
             query?: never;
@@ -3382,93 +4131,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description File too large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Encrypted storage unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    uploadIbkrFlexXml: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_uploadIbkrFlexXml"];
-            };
-        };
-        responses: {
-            /** @description Exact re-upload: existing import */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportCreated"];
-                };
-            };
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ImportCreated"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4870,413 +5532,6 @@ export interface operations {
             };
         };
     };
-    getSettingsOverview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SettingsOverview"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    startBackup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobRead"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Backups are not configured */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    purgePrivateData: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PurgeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PurgeResponse"];
-                };
-            };
-            /** @description Confirmation phrase mismatch */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Password incorrect */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unsafe purge configuration */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Throttled */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    runRawRetention: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobRead"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    startIbkrSync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IbkrSyncIn"];
-            };
-        };
-        responses: {
-            /** @description A sync is already queued or running */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IbkrSyncRead"];
-                };
-            };
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IbkrSyncRead"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Flex Web Service not configured */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getIbkrSync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IbkrSyncRead"];
-                };
-            };
-            /** @description Authentication required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Origin or CSRF check failed */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Validation error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Unexpected error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     listTransactions: {
         parameters: {
             query?: {
@@ -5313,6 +5568,306 @@ export interface operations {
             };
             /** @description Origin or CSRF check failed */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTransactionReview: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                account_id?: string | null;
+                /** @description Includes the category's subcategories. */
+                category_id?: string | null;
+                /** @description Only booked events without a category. */
+                uncategorized?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    applyCategorySuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplySuggestionsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplySuggestionsRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    categorizeTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategorizeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategorizeRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTransactionLineage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineageRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

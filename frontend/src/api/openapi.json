@@ -338,6 +338,88 @@
         "title": "AnnualValueRead",
         "type": "object"
       },
+      "ApplySuggestionsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "event_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit to these events (default: all).",
+            "title": "Event Ids"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          }
+        },
+        "title": "ApplySuggestionsIn",
+        "type": "object"
+      },
+      "ApplySuggestionsRead": {
+        "properties": {
+          "applied": {
+            "items": {
+              "$ref": "#/components/schemas/CategorizeRead"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "Events without a suggestion or with a manual label.",
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied",
+          "skipped"
+        ],
+        "title": "ApplySuggestionsRead",
+        "type": "object"
+      },
       "ApprovalRead": {
         "properties": {
           "accepted": {
@@ -394,6 +476,12 @@
       "ApproveIn": {
         "additionalProperties": false,
         "properties": {
+          "accept_suggestions": {
+            "default": false,
+            "description": "Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).",
+            "title": "Accept Suggestions",
+            "type": "boolean"
+          },
           "decisions": {
             "description": "Overrides per row. Defaults: valid=accept, duplicate=skip, invalid=reject; duplicate candidates require a decision.",
             "items": {
@@ -445,77 +533,6 @@
           "authenticated"
         ],
         "title": "AuthStatusResponse",
-        "type": "object"
-      },
-      "BackupStatus": {
-        "properties": {
-          "key_configured": {
-            "title": "Key Configured",
-            "type": "boolean"
-          },
-          "key_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Key Error"
-          },
-          "last_backup_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Backup At"
-          },
-          "last_backup_file": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Backup File"
-          },
-          "last_job": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/JobRead"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "location_ok": {
-            "title": "Location Ok",
-            "type": "boolean"
-          },
-          "pg_exec_configured": {
-            "title": "Pg Exec Configured",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "key_configured",
-          "key_error",
-          "location_ok",
-          "pg_exec_configured",
-          "last_backup_at",
-          "last_backup_file",
-          "last_job"
-        ],
-        "title": "BackupStatus",
         "type": "object"
       },
       "Body_createImport": {
@@ -595,20 +612,256 @@
         "title": "Body_importMarketData",
         "type": "object"
       },
-      "Body_uploadIbkrFlexXml": {
+      "CategorizeIn": {
+        "additionalProperties": false,
         "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "description": "IBKR Activity Flex Query XML statement.",
-            "format": "binary",
-            "title": "File",
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "expected_entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `entry_id` the reviewer saw (409 if it changed).",
+            "title": "Expected Entry Id"
+          }
+        },
+        "required": [
+          "category_id"
+        ],
+        "title": "CategorizeIn",
+        "type": "object"
+      },
+      "CategorizeRead": {
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "changed": {
+            "description": "False when the entry already had this category.",
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "entry_id": {
+            "description": "The active entry after categorizing.",
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "method": {
+            "description": "manual (override) or rule_accepted/keyword_accepted.",
+            "title": "Method",
+            "type": "string"
+          },
+          "previous_entry_id": {
+            "format": "uuid",
+            "title": "Previous Entry Id",
             "type": "string"
           }
         },
         "required": [
-          "file"
+          "event_id",
+          "entry_id",
+          "previous_entry_id",
+          "category_id",
+          "method",
+          "changed"
         ],
-        "title": "Body_uploadIbkrFlexXml",
+        "title": "CategorizeRead",
+        "type": "object"
+      },
+      "CategoryCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "flow_group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for a root; children inherit the parent's group."
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CategoryCreate",
+        "type": "object"
+      },
+      "CategoryRead": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "flow_group": {
+            "title": "Flow Group",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "path": {
+            "description": "Full path, e.g. \"Living / Groceries\".",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "parent_id",
+          "name",
+          "path",
+          "flow_group",
+          "active"
+        ],
+        "title": "CategoryRead",
+        "type": "object"
+      },
+      "CategorySuggestionRead": {
+        "description": "A deterministic suggestion and the reason it was made (rule + version, or keyword).",
+        "properties": {
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "category_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Path"
+          },
+          "method": {
+            "description": "`rule` (user rule) or `keyword` (built-in keyword map).",
+            "title": "Method",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id"
+          },
+          "rule_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Version"
+          }
+        },
+        "required": [
+          "category_id",
+          "category_path",
+          "method",
+          "reason"
+        ],
+        "title": "CategorySuggestionRead",
+        "type": "object"
+      },
+      "CategoryUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "CategoryUpdate",
         "type": "object"
       },
       "ChunkResponse": {
@@ -853,61 +1106,6 @@
         "title": "ColumnMap",
         "type": "object"
       },
-      "ConnectorFreshness": {
-        "properties": {
-          "connector": {
-            "title": "Connector",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "last_success_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Success At"
-          },
-          "latest_data_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Data Date"
-          },
-          "records": {
-            "title": "Records",
-            "type": "integer"
-          },
-          "scope": {
-            "description": "private (this workspace) or public (shared reference data)",
-            "title": "Scope",
-            "type": "string"
-          }
-        },
-        "required": [
-          "connector",
-          "label",
-          "records",
-          "last_success_at",
-          "latest_data_date",
-          "scope"
-        ],
-        "title": "ConnectorFreshness",
-        "type": "object"
-      },
       "CorrectionCreate": {
         "additionalProperties": false,
         "properties": {
@@ -995,6 +1193,19 @@
             "title": "Action",
             "type": "string"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Confirmed category for an accepted row (books its income/expense leg).",
+            "title": "Category Id"
+          },
           "row_number": {
             "minimum": 1.0,
             "title": "Row Number",
@@ -1010,17 +1221,6 @@
       },
       "DuplicateInfo": {
         "properties": {
-          "matched_event": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MatchedEventRead"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The existing event, when it is still present."
-          },
           "matched_source_event_id": {
             "anyOf": [
               {
@@ -1344,6 +1544,76 @@
         "title": "FactVersionRead",
         "type": "object"
       },
+      "FeedbackRead": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "proposed_category": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Category"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "user_category": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Category"
+          }
+        },
+        "required": [
+          "id",
+          "proposed_category",
+          "user_category",
+          "method",
+          "model_version",
+          "reviewed_at"
+        ],
+        "title": "FeedbackRead",
+        "type": "object"
+      },
       "FilingListResponse": {
         "properties": {
           "cik": {
@@ -1533,6 +1803,21 @@
         ],
         "title": "FilingRef",
         "type": "object"
+      },
+      "FlowGroup": {
+        "description": "Category flow group (no DB CHECK); drives report grouping and the category ledger leg.",
+        "enum": [
+          "income",
+          "investment_income",
+          "consumption",
+          "fee",
+          "tax",
+          "transfer",
+          "investment",
+          "other"
+        ],
+        "title": "FlowGroup",
+        "type": "string"
       },
       "FxAsOfRead": {
         "description": "As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.",
@@ -1858,82 +2143,6 @@
           "end"
         ],
         "title": "Highlight",
-        "type": "object"
-      },
-      "IbkrSyncIn": {
-        "additionalProperties": false,
-        "properties": {
-          "from_date": {
-            "description": "First day of the requested period (inclusive).",
-            "format": "date",
-            "title": "From Date",
-            "type": "string"
-          },
-          "to_date": {
-            "description": "Last day (inclusive, not in the future); at most 365 days.",
-            "format": "date",
-            "title": "To Date",
-            "type": "string"
-          }
-        },
-        "required": [
-          "from_date",
-          "to_date"
-        ],
-        "title": "IbkrSyncIn",
-        "type": "object"
-      },
-      "IbkrSyncRead": {
-        "properties": {
-          "coverage": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SyncCoverage"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "import_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The staged import once the statement was fetched.",
-            "title": "Import Id"
-          },
-          "job": {
-            "$ref": "#/components/schemas/JobRead"
-          },
-          "requested_from": {
-            "format": "date",
-            "title": "Requested From",
-            "type": "string"
-          },
-          "requested_to": {
-            "format": "date",
-            "title": "Requested To",
-            "type": "string"
-          },
-          "reused": {
-            "default": false,
-            "description": "True when a sync was already queued or running.",
-            "title": "Reused",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "job",
-          "requested_from",
-          "requested_to"
-        ],
-        "title": "IbkrSyncRead",
         "type": "object"
       },
       "ImportCounters": {
@@ -2579,114 +2788,6 @@
         "title": "ImportStage",
         "type": "string"
       },
-      "ImportSummary": {
-        "description": "One import in the history list (no per-row detail).",
-        "properties": {
-          "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
-          },
-          "counters": {
-            "$ref": "#/components/schemas/ImportCounters"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "file_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "File Error"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "job": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/JobRead"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "period_end": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Period End"
-          },
-          "period_start": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Period Start"
-          },
-          "profile_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Profile Id"
-          },
-          "reconciliation_status": {
-            "$ref": "#/components/schemas/ReconciliationStatus"
-          },
-          "status": {
-            "$ref": "#/components/schemas/ImportStage"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "account_id",
-          "profile_id",
-          "created_at",
-          "file_error",
-          "period_start",
-          "period_end",
-          "counters",
-          "reconciliation_status",
-          "job"
-        ],
-        "title": "ImportSummary",
-        "type": "object"
-      },
       "IndexRequest": {
         "additionalProperties": false,
         "description": "Index the given accessions, or the newest ``limit`` filings of ``forms``.",
@@ -3058,48 +3159,235 @@
         "title": "JobState",
         "type": "string"
       },
-      "LocalOnlyStatus": {
+      "LineageEntryRead": {
         "properties": {
-          "allowed_origins": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Allowed Origins",
-            "type": "array"
-          },
-          "api_docs_enabled": {
-            "title": "Api Docs Enabled",
+          "active": {
+            "description": "True for the entry currently booking this event.",
+            "title": "Active",
             "type": "boolean"
           },
-          "environment": {
-            "title": "Environment",
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
             "type": "string"
           },
-          "outbound_providers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Outbound Providers",
-            "type": "array"
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
           },
-          "secure_cookies": {
-            "title": "Secure Cookies",
-            "type": "boolean"
+          "posted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
           },
-          "telemetry_enabled": {
-            "default": false,
-            "title": "Telemetry Enabled",
-            "type": "boolean"
+          "reversal_of": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reversal Of"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
           }
         },
         "required": [
-          "environment",
-          "api_docs_enabled",
-          "secure_cookies",
-          "allowed_origins",
-          "outbound_providers"
+          "entry_id",
+          "type",
+          "status",
+          "effective_date",
+          "reversal_of",
+          "active",
+          "posted_at"
         ],
-        "title": "LocalOnlyStatus",
+        "title": "LineageEntryRead",
+        "type": "object"
+      },
+      "LineageRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_label": {
+            "title": "Account Label",
+            "type": "string"
+          },
+          "booked_date": {
+            "format": "date",
+            "title": "Booked Date",
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/LineageEntryRead"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "feedback": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackRead"
+            },
+            "title": "Feedback",
+            "type": "array"
+          },
+          "import_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Batch Id"
+          },
+          "import_created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Created At"
+          },
+          "import_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Status"
+          },
+          "occurrence": {
+            "title": "Occurrence",
+            "type": "integer"
+          },
+          "row_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Number"
+          },
+          "source_imported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Imported At"
+          },
+          "source_namespace": {
+            "title": "Source Namespace",
+            "type": "string"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          },
+          "staged_row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staged Row Id"
+          },
+          "staged_row_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staged Row Status"
+          }
+        },
+        "required": [
+          "event_id",
+          "source_namespace",
+          "external_id",
+          "occurrence",
+          "booked_date",
+          "account_id",
+          "account_label",
+          "import_batch_id",
+          "import_status",
+          "import_created_at",
+          "source_type",
+          "source_imported_at",
+          "staged_row_id",
+          "row_number",
+          "staged_row_status",
+          "entries",
+          "feedback"
+        ],
+        "title": "LineageRead",
         "type": "object"
       },
       "LoginRequest": {
@@ -3515,122 +3803,6 @@
         "title": "MarketDataKind",
         "type": "string"
       },
-      "MatchedEventRead": {
-        "description": "The already-imported event a duplicate (candidate) row matched, for side-by-side review.",
-        "properties": {
-          "amount": {
-            "anyOf": [
-              {
-                "examples": [
-                  "1234.56"
-                ],
-                "pattern": "^-?\\d+(\\.\\d+)?$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
-          "booked_date": {
-            "format": "date",
-            "title": "Booked Date",
-            "type": "string"
-          },
-          "currency": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Currency"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "external_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "External Id"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "import_batch_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Import Batch Id"
-          },
-          "occurrence": {
-            "title": "Occurrence",
-            "type": "integer"
-          },
-          "reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reference"
-          },
-          "value_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Value Date"
-          }
-        },
-        "required": [
-          "id",
-          "import_batch_id",
-          "booked_date",
-          "value_date",
-          "amount",
-          "currency",
-          "description",
-          "reference",
-          "external_id",
-          "occurrence"
-        ],
-        "title": "MatchedEventRead",
-        "type": "object"
-      },
       "MetricRead": {
         "properties": {
           "accepted_tags": {
@@ -3992,105 +4164,6 @@
         "title": "PriceKind",
         "type": "string"
       },
-      "PurgeInfo": {
-        "properties": {
-          "confirmation_phrase": {
-            "title": "Confirmation Phrase",
-            "type": "string"
-          },
-          "remnants": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Remnants",
-            "type": "array"
-          }
-        },
-        "required": [
-          "confirmation_phrase",
-          "remnants"
-        ],
-        "title": "PurgeInfo",
-        "type": "object"
-      },
-      "PurgeRequest": {
-        "properties": {
-          "confirmation": {
-            "maxLength": 200,
-            "title": "Confirmation",
-            "type": "string"
-          },
-          "delete_backups": {
-            "default": false,
-            "title": "Delete Backups",
-            "type": "boolean"
-          },
-          "password": {
-            "format": "password",
-            "maxLength": 1024,
-            "title": "Password",
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "confirmation",
-          "password"
-        ],
-        "title": "PurgeRequest",
-        "type": "object"
-      },
-      "PurgeResponse": {
-        "properties": {
-          "backups_deleted": {
-            "title": "Backups Deleted",
-            "type": "integer"
-          },
-          "blobs_deleted": {
-            "title": "Blobs Deleted",
-            "type": "integer"
-          },
-          "cache_files_deleted": {
-            "title": "Cache Files Deleted",
-            "type": "integer"
-          },
-          "jobs_deleted": {
-            "title": "Jobs Deleted",
-            "type": "integer"
-          },
-          "model_files_deleted": {
-            "title": "Model Files Deleted",
-            "type": "integer"
-          },
-          "purged": {
-            "title": "Purged",
-            "type": "boolean"
-          },
-          "remnants": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Remnants",
-            "type": "array"
-          },
-          "rows_deleted": {
-            "title": "Rows Deleted",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "purged",
-          "rows_deleted",
-          "jobs_deleted",
-          "blobs_deleted",
-          "cache_files_deleted",
-          "model_files_deleted",
-          "backups_deleted",
-          "remnants"
-        ],
-        "title": "PurgeResponse",
-        "type": "object"
-      },
       "RateBasis": {
         "description": "Published reference rates vs rates realized by an executed conversion.",
         "enum": [
@@ -4172,62 +4245,269 @@
         "title": "ReplacementIn",
         "type": "object"
       },
-      "RetentionStatus": {
+      "ReviewItemRead": {
         "properties": {
-          "files_expired": {
-            "title": "Files Expired",
-            "type": "integer"
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
           },
-          "files_with_raw": {
-            "title": "Files With Raw",
-            "type": "integer"
+          "account_label": {
+            "title": "Account Label",
+            "type": "string"
           },
-          "keep_forever": {
-            "title": "Keep Forever",
-            "type": "boolean"
+          "account_subtype": {
+            "title": "Account Subtype",
+            "type": "string"
           },
-          "last_job": {
+          "amount": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/JobRead"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "next_expiry": {
-            "anyOf": [
-              {
-                "format": "date",
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Next Expiry"
+            "description": "Signed: positive = money into the account.",
+            "title": "Amount"
           },
-          "raw_retention_days": {
-            "title": "Raw Retention Days",
-            "type": "integer"
-          },
-          "warning": {
-            "title": "Warning",
+          "booked_date": {
+            "format": "date",
+            "title": "Booked Date",
             "type": "string"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Path"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Active journal entry; send it back as `expected_entry_id` when categorizing.",
+            "title": "Entry Id"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          },
+          "feedback_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest confirmation: manual, rule_accepted or keyword_accepted.",
+            "title": "Feedback Method"
+          },
+          "flow_group": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flow Group"
+          },
+          "lineage": {
+            "$ref": "#/components/schemas/ReviewLineage"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategorySuggestionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transfer_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Transfer matching status (proposed/confirmed), independent of category.",
+            "title": "Transfer Status"
           }
         },
         "required": [
-          "raw_retention_days",
-          "keep_forever",
-          "files_with_raw",
-          "files_expired",
-          "next_expiry",
-          "warning",
-          "last_job"
+          "event_id",
+          "booked_date",
+          "account_id",
+          "account_label",
+          "account_subtype",
+          "description",
+          "amount",
+          "currency",
+          "entry_id",
+          "category_id",
+          "category_path",
+          "flow_group",
+          "review_status",
+          "feedback_method",
+          "suggestion",
+          "transfer_status",
+          "lineage"
         ],
-        "title": "RetentionStatus",
+        "title": "ReviewItemRead",
         "type": "object"
+      },
+      "ReviewLineage": {
+        "properties": {
+          "import_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Batch Id"
+          },
+          "row_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Number"
+          },
+          "source_namespace": {
+            "title": "Source Namespace",
+            "type": "string"
+          },
+          "staged_row_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staged Row Id"
+          }
+        },
+        "required": [
+          "import_batch_id",
+          "staged_row_id",
+          "row_number",
+          "source_namespace"
+        ],
+        "title": "ReviewLineage",
+        "type": "object"
+      },
+      "ReviewPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opaque; pass as `cursor` for the next page.",
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "ReviewPage",
+        "type": "object"
+      },
+      "ReviewStatus": {
+        "enum": [
+          "manual",
+          "categorized",
+          "suggested",
+          "uncategorized",
+          "unbooked"
+        ],
+        "title": "ReviewStatus",
+        "type": "string"
       },
       "RevisionRef": {
         "properties": {
@@ -4277,6 +4557,294 @@
           "column"
         ],
         "title": "RowError",
+        "type": "object"
+      },
+      "RuleBody": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "account_subtype": "credit_card",
+            "category_id": "00000000-0000-0000-0000-000000000000",
+            "direction": "outflow",
+            "keywords": [
+              "fresh market"
+            ],
+            "name": "Synthetic grocer",
+            "priority": 10
+          }
+        ],
+        "properties": {
+          "account_subtype": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Subtype"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inflow",
+                  "outflow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "keywords": {
+            "description": "Words/phrases matched against the normalized description (no digits).",
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "match_mode": {
+            "default": "any",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "Match Mode",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "default": 100,
+            "description": "Lower runs first.",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "category_id",
+          "keywords"
+        ],
+        "title": "RuleBody",
+        "type": "object"
+      },
+      "RuleRead": {
+        "properties": {
+          "account_subtype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Subtype"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Keywords",
+            "type": "array"
+          },
+          "match_mode": {
+            "title": "Match Mode",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category_id",
+          "keywords",
+          "priority",
+          "match_mode",
+          "account_subtype",
+          "direction",
+          "active",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RuleRead",
+        "type": "object"
+      },
+      "RuleUpdate": {
+        "additionalProperties": false,
+        "examples": [
+          {
+            "account_subtype": "credit_card",
+            "category_id": "00000000-0000-0000-0000-000000000000",
+            "direction": "outflow",
+            "keywords": [
+              "fresh market"
+            ],
+            "name": "Synthetic grocer",
+            "priority": 10
+          }
+        ],
+        "properties": {
+          "account_subtype": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Subtype"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "category_id": {
+            "format": "uuid",
+            "title": "Category Id",
+            "type": "string"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inflow",
+                  "outflow"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "keywords": {
+            "description": "Words/phrases matched against the normalized description (no digits).",
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Keywords",
+            "type": "array"
+          },
+          "match_mode": {
+            "default": "any",
+            "enum": [
+              "any",
+              "all"
+            ],
+            "title": "Match Mode",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "default": 100,
+            "description": "Lower runs first.",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "version": {
+            "description": "The version being edited (optimistic concurrency).",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "category_id",
+          "keywords",
+          "version"
+        ],
+        "title": "RuleUpdate",
         "type": "object"
       },
       "SearchHitRead": {
@@ -4417,42 +4985,6 @@
         "title": "SearchResponse",
         "type": "object"
       },
-      "SecretStatus": {
-        "properties": {
-          "configured": {
-            "title": "Configured",
-            "type": "boolean"
-          },
-          "env_vars": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Env Vars",
-            "type": "array"
-          },
-          "guidance": {
-            "title": "Guidance",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "required_for": {
-            "title": "Required For",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "env_vars",
-          "configured",
-          "required_for",
-          "guidance"
-        ],
-        "title": "SecretStatus",
-        "type": "object"
-      },
       "SessionResponse": {
         "properties": {
           "absolute_expires_at": {
@@ -4480,46 +5012,6 @@
           "absolute_expires_at"
         ],
         "title": "SessionResponse",
-        "type": "object"
-      },
-      "SettingsOverview": {
-        "properties": {
-          "backup": {
-            "$ref": "#/components/schemas/BackupStatus"
-          },
-          "connectors": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorFreshness"
-            },
-            "title": "Connectors",
-            "type": "array"
-          },
-          "local_only": {
-            "$ref": "#/components/schemas/LocalOnlyStatus"
-          },
-          "purge": {
-            "$ref": "#/components/schemas/PurgeInfo"
-          },
-          "retention": {
-            "$ref": "#/components/schemas/RetentionStatus"
-          },
-          "secrets": {
-            "items": {
-              "$ref": "#/components/schemas/SecretStatus"
-            },
-            "title": "Secrets",
-            "type": "array"
-          }
-        },
-        "required": [
-          "local_only",
-          "secrets",
-          "connectors",
-          "backup",
-          "retention",
-          "purge"
-        ],
-        "title": "SettingsOverview",
         "type": "object"
       },
       "SetupRequest": {
@@ -4684,6 +5176,29 @@
               }
             ],
             "title": "Booked Date"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Category confirmed at approval, if any.",
+            "title": "Category Id"
+          },
+          "category_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategorySuggestionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "currency": {
             "anyOf": [
@@ -4925,71 +5440,6 @@
           }
         },
         "title": "StatementLabels",
-        "type": "object"
-      },
-      "SyncCoverage": {
-        "properties": {
-          "actual_from": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Earliest period start the statement reports.",
-            "title": "Actual From"
-          },
-          "actual_to": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Actual To"
-          },
-          "coverage": {
-            "enum": [
-              "complete",
-              "partial",
-              "unknown"
-            ],
-            "title": "Coverage",
-            "type": "string"
-          },
-          "missing_inputs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Missing Inputs",
-            "type": "array"
-          },
-          "requested_from": {
-            "format": "date",
-            "title": "Requested From",
-            "type": "string"
-          },
-          "requested_to": {
-            "format": "date",
-            "title": "Requested To",
-            "type": "string"
-          }
-        },
-        "required": [
-          "requested_from",
-          "requested_to",
-          "actual_from",
-          "actual_to",
-          "coverage",
-          "missing_inputs"
-        ],
-        "title": "SyncCoverage",
         "type": "object"
       },
       "SyncResponse": {
@@ -5692,6 +6142,731 @@
         ]
       }
     },
+    "/api/v1/categories": {
+      "get": {
+        "description": "The category tree (flat, sorted by path); the default tree is seeded on first use.",
+        "operationId": "listCategories",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryRead"
+                  },
+                  "title": "Response Listcategories",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Categories",
+        "tags": [
+          "categories"
+        ]
+      },
+      "post": {
+        "operationId": "createCategory",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Create Category",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
+    "/api/v1/categories/{category_id}": {
+      "patch": {
+        "description": "Rename or (de)activate. Categories are never deleted: past postings reference them.",
+        "operationId": "updateCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "category_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Category Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Update Category",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
+    "/api/v1/category-rules": {
+      "get": {
+        "description": "All rules in evaluation order (priority, then name).",
+        "operationId": "listCategoryRules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleRead"
+                  },
+                  "title": "Response Listcategoryrules",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Rules",
+        "tags": [
+          "categories"
+        ]
+      },
+      "post": {
+        "operationId": "createCategoryRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Create Rule",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
+    "/api/v1/category-rules/{rule_id}": {
+      "delete": {
+        "description": "Deactivate (soft delete) a rule; suggestions stop using it immediately.",
+        "operationId": "deactivateCategoryRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version being deactivated.",
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "The version being deactivated.",
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Deactivate Rule",
+        "tags": [
+          "categories"
+        ]
+      },
+      "get": {
+        "operationId": "getCategoryRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Rule",
+        "tags": [
+          "categories"
+        ]
+      },
+      "put": {
+        "description": "Replace the rule definition; the version increases (409 if ``version`` is stale).",
+        "operationId": "updateCategoryRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Update Rule",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "operationId": "getHealth",
@@ -6045,101 +7220,6 @@
       }
     },
     "/api/v1/imports": {
-      "get": {
-        "description": "Import history of the workspace, newest first (bounded by ``limit``).",
-        "operationId": "listImports",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account Id"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ImportSummary"
-                  },
-                  "title": "Response Listimports",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "List Imports",
-        "tags": [
-          "imports"
-        ]
-      },
       "post": {
         "description": "Validate and store the file encrypted, create the batch and enqueue its parse job.",
         "operationId": "createImport",
@@ -6256,108 +7336,6 @@
           }
         },
         "summary": "Create Import Route",
-        "tags": [
-          "imports"
-        ]
-      }
-    },
-    "/api/v1/imports/ibkr-flex": {
-      "post": {
-        "description": "Manual fallback: stage a Flex XML file exactly like a Flex Web Service sync.",
-        "operationId": "uploadIbkrFlexXml",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_uploadIbkrFlexXml"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportCreated"
-                }
-              }
-            },
-            "description": "Exact re-upload: existing import"
-          },
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ImportCreated"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "File too large"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Encrypted storage unavailable"
-          }
-        },
-        "summary": "Upload Ibkr Flex Xml",
         "tags": [
           "imports"
         ]
@@ -8387,471 +9365,6 @@
         ]
       }
     },
-    "/api/v1/settings": {
-      "get": {
-        "operationId": "getSettingsOverview",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SettingsOverview"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Get Settings Overview",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/settings/backup": {
-      "post": {
-        "description": "Queue an encrypted backup (returns the in-flight job if one is already queued/running).",
-        "operationId": "startBackup",
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Backups are not configured"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Post Backup",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/settings/purge": {
-      "post": {
-        "description": "IRREVERSIBLY delete all private data. Needs the exact phrase and the owner's password.",
-        "operationId": "purgePrivateData",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PurgeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurgeResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Confirmation phrase mismatch"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Password incorrect"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unsafe purge configuration"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "429": {
-            "description": "Throttled"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Post Purge",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/settings/retention/run": {
-      "post": {
-        "description": "Queue today's raw-source retention job (idempotent per workspace per day).",
-        "operationId": "runRawRetention",
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Post Retention Run",
-        "tags": [
-          "settings"
-        ]
-      }
-    },
-    "/api/v1/sync/ibkr": {
-      "post": {
-        "description": "Enqueue a read-only Flex statement fetch for a bounded period (manual upload remains\navailable when the Flex Web Service is not configured).",
-        "operationId": "startIbkrSync",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IbkrSyncIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IbkrSyncRead"
-                }
-              }
-            },
-            "description": "A sync is already queued or running"
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IbkrSyncRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Flex Web Service not configured"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Start Ibkr Sync",
-        "tags": [
-          "sync"
-        ]
-      }
-    },
-    "/api/v1/sync/ibkr/{job_id}": {
-      "get": {
-        "operationId": "getIbkrSync",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "job_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Job Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IbkrSyncRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Origin or CSRF check failed"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Validation error"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Unexpected error"
-          }
-        },
-        "summary": "Get Ibkr Sync",
-        "tags": [
-          "sync"
-        ]
-      }
-    },
     "/api/v1/transactions": {
       "get": {
         "description": "Posted and reversed journal entries, newest first (``effective_date``, then id).",
@@ -9010,6 +9523,471 @@
           }
         },
         "summary": "List Transactions",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/review": {
+      "get": {
+        "description": "Transactions newest first with category, suggestion + reason and lineage ids.",
+        "operationId": "listTransactionReview",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "start_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "description": "Includes the category's subcategories.",
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Includes the category's subcategories.",
+              "title": "Category Id"
+            }
+          },
+          {
+            "description": "Only booked events without a category.",
+            "in": "query",
+            "name": "uncategorized",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only booked events without a category.",
+              "title": "Uncategorized",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Review",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/review/apply-suggestions": {
+      "post": {
+        "description": "Confirm current suggestions for *uncategorized* events only (max 500 per call).\nCategorized and manually labelled events are never changed by rules.",
+        "operationId": "applyCategorySuggestions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplySuggestionsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplySuggestionsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Apply Suggestions",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/review/{event_id}/category": {
+      "post": {
+        "description": "Accept the suggestion or override it. Choosing a category other than the suggestion is\nrecorded as a manual label that rules never overwrite.",
+        "operationId": "categorizeTransaction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategorizeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Categorize",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/api/v1/transactions/review/{event_id}/lineage": {
+      "get": {
+        "description": "Source lineage: import batch, staged row, journal entries (incl. corrections), feedback.\nNo raw file content, file names or account numbers are returned.",
+        "operationId": "getTransactionLineage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "event_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Event Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineageRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Lineage",
         "tags": [
           "transactions"
         ]
