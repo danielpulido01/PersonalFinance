@@ -319,6 +319,7 @@ def _deterministic_zip(data: bytes) -> bytes:
             member = zipfile.ZipInfo(info.filename, date_time=_FIXED_ZIP_TIME)
             member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o600 << 16
+            member.create_system = 3  # ZipInfo defaults to the host OS (0 on Windows)
             target.writestr(member, body)
     return out.getvalue()
 
