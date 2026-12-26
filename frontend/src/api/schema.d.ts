@@ -502,6 +502,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portfolio/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Performance */
+        get: operations["getPortfolioPerformance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio/valuations": {
         parameters: {
             query?: never;
@@ -1188,6 +1205,70 @@ export interface components {
          * @enum {string}
          */
         AccountType: "asset" | "liability" | "income" | "expense" | "equity";
+        /** AllocationItemRead */
+        AllocationItemRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "security" | "cash";
+            /**
+             * Market Value
+             * @example 1234.56
+             */
+            market_value: string;
+            /** Native Currency */
+            native_currency: string;
+            /** Symbol */
+            symbol: string | null;
+            /**
+             * Weight
+             * @description Fraction of the known positive value (0.25 = 25%)
+             * @example 1234.56
+             */
+            weight: string;
+        };
+        /** AllocationRead */
+        AllocationRead: {
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Cash Weight */
+            cash_weight: string | null;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "complete" | "partial";
+            /** Denominator */
+            denominator: string | null;
+            /** Excluded */
+            excluded: {
+                [key: string]: unknown;
+            }[];
+            /** Items */
+            items: components["schemas"]["AllocationItemRead"][];
+            /** Method */
+            method: string;
+            /** Reason */
+            reason: string | null;
+            /** Securities Weight */
+            securities_weight: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+        };
         /** AnnualValueRead */
         AnnualValueRead: {
             /** Definition Changed */
@@ -1867,6 +1948,73 @@ export interface components {
             /** Row Number */
             row_number: number;
         };
+        /** DenominatorRead */
+        DenominatorRead: {
+            /** Description */
+            description: string;
+            /** Metric */
+            metric: string;
+            /** Value */
+            value: string | null;
+        };
+        /** DietzRead */
+        DietzRead: {
+            /** Denominator */
+            denominator: string | null;
+            /** Disclosure */
+            disclosure: string;
+            /** Is Approximation */
+            is_approximation: boolean;
+            /** Method */
+            method: string;
+            /** Numerator */
+            numerator: string | null;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+            /** Value */
+            value: string | null;
+        };
+        /** DisposalRead */
+        DisposalRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Allocated Cost */
+            allocated_cost: string | null;
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /** Net Proceeds */
+            net_proceeds: string | null;
+            /**
+             * Quantity
+             * @example 1234.56
+             */
+            quantity: string;
+            /** Realized */
+            realized: string | null;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /**
+             * Trade Id
+             * Format: uuid
+             */
+            trade_id: string;
+        };
         /** DuplicateInfo */
         DuplicateInfo: {
             /** @description The existing event, when it is still present. */
@@ -2140,6 +2288,52 @@ export interface components {
          * @enum {string}
          */
         FlowGroup: "income" | "investment_income" | "consumption" | "fee" | "tax" | "transfer" | "investment" | "other";
+        /** FlowRead */
+        FlowRead: {
+            /**
+             * Amount
+             * @description Report currency at the flow-date rate
+             */
+            amount: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "contribution" | "withdrawal" | "unknown";
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /** Fx Stale */
+            fx_stale: boolean;
+            /** Native */
+            native: {
+                [key: string]: string;
+            }[];
+            /** Reason */
+            reason: string | null;
+        };
+        /** FlowsRead */
+        FlowsRead: {
+            /** Contributions */
+            contributions: string | null;
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["FlowRead"][];
+            /** Net External Flows */
+            net_external_flows: string | null;
+            /** Unknown */
+            unknown: number;
+            /** Withdrawals */
+            withdrawals: string | null;
+        };
         /**
          * FxAsOfRead
          * @description As-of rate on ``as_of`` for one basis; ``status='missing'`` never carries a rate.
@@ -3496,6 +3690,74 @@ export interface components {
             /** Series Id */
             series_id?: string | null;
         };
+        /** PerformanceMetricRead */
+        PerformanceMetricRead: {
+            /** Method */
+            method: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+            /** Value */
+            value: string | null;
+        };
+        /** PerformanceRead */
+        PerformanceRead: {
+            absolute_gain: components["schemas"]["PerformanceMetricRead"];
+            allocation: components["schemas"]["AllocationRead"];
+            /**
+             * As Of
+             * Format: date
+             */
+            as_of: string;
+            /** Calculation Version */
+            calculation_version: string;
+            /** Data Coverage */
+            data_coverage: {
+                [key: string]: unknown;
+            };
+            /** Denominators */
+            denominators: components["schemas"]["DenominatorRead"][];
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            end_value: components["schemas"]["ValuePointRead"];
+            flows: components["schemas"]["FlowsRead"];
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /** Missing Inputs */
+            missing_inputs: {
+                [key: string]: unknown;
+            }[];
+            modified_dietz: components["schemas"]["DietzRead"];
+            pnl: components["schemas"]["PnlRead"];
+            /** Report Currency */
+            report_currency: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            start_value: components["schemas"]["ValuePointRead"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            twr: components["schemas"]["TwrRead"];
+        };
+        /** PnlRead */
+        PnlRead: {
+            /** Disclosure */
+            disclosure: string;
+            realized: components["schemas"]["RealizedRead"];
+            unrealized: components["schemas"]["UnrealizedRead"];
+        };
         /** PostingIn */
         PostingIn: {
             /**
@@ -3617,6 +3879,31 @@ export interface components {
          * @enum {string}
          */
         RateBasis: "reference" | "actual";
+        /** RealizedRead */
+        RealizedRead: {
+            /** Disposals Known */
+            disposals_known: number;
+            /** Disposals Total */
+            disposals_total: number;
+            /** Items */
+            items: components["schemas"]["DisposalRead"][];
+            /**
+             * Known Value
+             * @example 1234.56
+             */
+            known_value: string;
+            /** Method */
+            method: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+            /** Value */
+            value: string | null;
+        };
         /**
          * ReconciliationItemRead
          * @description One broker snapshot check: computed (ledger/executions) vs reported.
@@ -4299,6 +4586,36 @@ export interface components {
             /** Unmatched Rows */
             unmatched_rows: components["schemas"]["UnmatchedRowRead"][];
         };
+        /** SubPeriodRead */
+        SubPeriodRead: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * End Value
+             * @example 1234.56
+             */
+            end_value: string;
+            /**
+             * Flow At End
+             * @example 1234.56
+             */
+            flow_at_end: string;
+            /** Period Return */
+            period_return: string | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * Start Value
+             * @example 1234.56
+             */
+            start_value: string;
+        };
         /** SyncCoverage */
         SyncCoverage: {
             /**
@@ -4470,6 +4787,24 @@ export interface components {
             requires_confirmation: boolean;
             status: components["schemas"]["TransferMatchStatus"];
         };
+        /** TwrRead */
+        TwrRead: {
+            /** Method */
+            method: string;
+            /** Missing Dates */
+            missing_dates: string[];
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+            /** Subperiods */
+            subperiods: components["schemas"]["SubPeriodRead"][];
+            /** Value */
+            value: string | null;
+        };
         /** UnmatchedRowRead */
         UnmatchedRowRead: {
             /**
@@ -4486,6 +4821,57 @@ export interface components {
              * @description Staged row status (rejected, invalid, valid, ...).
              */
             status: string;
+        };
+        /** UnrealizedItemRead */
+        UnrealizedItemRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Basis */
+            basis: string | null;
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /**
+             * Lot Quantity
+             * @example 1234.56
+             */
+            lot_quantity: string;
+            /** Market Value */
+            market_value: string | null;
+            /** Quantity */
+            quantity: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Symbol */
+            symbol: string | null;
+            /** Unrealized */
+            unrealized: string | null;
+        };
+        /** UnrealizedRead */
+        UnrealizedRead: {
+            /** Items */
+            items: components["schemas"]["UnrealizedItemRead"][];
+            /**
+             * Known Value
+             * @example 1234.56
+             */
+            known_value: string;
+            /** Method */
+            method: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "unavailable";
+            /** Value */
+            value: string | null;
         };
         /** ValuationCreate */
         ValuationCreate: {
@@ -4556,6 +4942,33 @@ export interface components {
             report_currency: string;
             /** Status */
             status: string;
+        };
+        /** ValuePointRead */
+        ValuePointRead: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Input Manifest Hash */
+            input_manifest_hash: string;
+            /**
+             * Known Value
+             * @example 1234.56
+             */
+            known_value: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            /**
+             * Value
+             * @description Null unless the valuation is complete
+             */
+            value: string | null;
         };
         /**
          * ValueStatus
@@ -6791,6 +7204,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HoldingsRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getPortfolioPerformance: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+                currency: string;
+                price_stale_after_days?: number | null;
+                fx_stale_after_days?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceRead"];
                 };
             };
             /** @description Authentication required */

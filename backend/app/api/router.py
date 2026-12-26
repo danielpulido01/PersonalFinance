@@ -26,6 +26,7 @@ from app.api import (
     jobs,
     market_data,
     portfolio,
+    portfolio_performance,
     reconciliation,
     research,
     research_assistant,
@@ -89,4 +90,5 @@ api_v1.include_router(transaction_review.router)
 api_v1.include_router(research_assistant.router)
 api_v1.include_router(portfolio.router)
 api_v1.include_router(finance.router)
+api_v1.include_router(portfolio_performance.router)
 # Feature routers (one line each).

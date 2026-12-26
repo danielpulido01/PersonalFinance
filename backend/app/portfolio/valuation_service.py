@@ -9,7 +9,8 @@
 Only *posted* ledger history counts (``posted`` and ``reversed`` entries; a reversal is itself a
 posted entry, so the pair nets out). Broker events kept for review (not posted) are not in the
 ledger quantity; the snapshot anchor covers them once the broker reports the position.
-TODO(WI-17): allocation, gain and performance build on these runs.
+Allocation, gain, returns and FIFO P&L (WI-17) build on these valuations in
+:mod:`app.portfolio.analytics`.
 """
 
 from __future__ import annotations
