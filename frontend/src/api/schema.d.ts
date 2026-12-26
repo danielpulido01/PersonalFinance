@@ -153,6 +153,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/macro/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Macro Series
+         * @description Stored observations: latest values, or the point-in-time view when ``as_of`` is given.
+         */
+        get: operations["getMacroSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/macro/{series_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Macro Series
+         * @description Fetch metadata + observations from FRED and store new values/revisions.
+         */
+        post: operations["syncMacroSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -366,6 +406,122 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** MacroObservationRead */
+        MacroObservationRead: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Realtime End
+             * Format: date
+             */
+            realtime_end: string;
+            /**
+             * Realtime Start
+             * Format: date
+             */
+            realtime_start: string;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Revision */
+            revision: number;
+            /** Value */
+            value: string | null;
+            /** Yoy Pct Change */
+            yoy_pct_change?: string | null;
+        };
+        /** MacroObservationsResponse */
+        MacroObservationsResponse: {
+            /** As Of */
+            as_of: string | null;
+            /**
+             * Disclaimer
+             * @default Descriptive public macro data, not a market prediction.
+             */
+            disclaimer: string;
+            /** End */
+            end: string | null;
+            /** Missing Count */
+            missing_count: number;
+            /** Observations */
+            observations: components["schemas"]["MacroObservationRead"][];
+            /**
+             * Provider
+             * @default FRED (Federal Reserve Bank of St. Louis)
+             */
+            provider: string;
+            series: components["schemas"]["MacroSeriesRead"];
+            /** Start */
+            start: string | null;
+            /**
+             * View
+             * @enum {string}
+             */
+            view: "latest" | "point_in_time";
+        };
+        /** MacroSeriesRead */
+        MacroSeriesRead: {
+            /** Frequency */
+            frequency: string | null;
+            /** Notes */
+            notes: string | null;
+            /** Series Id */
+            series_id: string;
+            /** Source Uri */
+            source_uri: string | null;
+            /** Title */
+            title: string;
+            /** Units */
+            units: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * MacroSyncRequest
+         * @description Explicit observation date range; optional vintage window for point-in-time research.
+         */
+        MacroSyncRequest: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Realtime End */
+            realtime_end?: string | null;
+            /** Realtime Start */
+            realtime_start?: string | null;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /** MacroSyncResponse */
+        MacroSyncResponse: {
+            /** Fetched */
+            fetched: number;
+            /** Inserted */
+            inserted: number;
+            /** Missing */
+            missing: number;
+            /**
+             * Retrieved At
+             * Format: date-time
+             */
+            retrieved_at: string;
+            /** Revised */
+            revised: number;
+            series: components["schemas"]["MacroSeriesRead"];
+            /** Unchanged */
+            unchanged: number;
+            /** Vintage */
+            vintage: boolean;
         };
         /**
          * NumberFormat
@@ -973,6 +1129,186 @@ export interface operations {
             };
             /** @description Unexpected error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getMacroSeries: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                /** @description Point-in-time view: values known on this date */
+                as_of?: string | null;
+                include_yoy?: boolean;
+            };
+            header?: never;
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MacroObservationsResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Series not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FRED rejected the request or failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FRED disabled (no key) or rate limited */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    syncMacroSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MacroSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MacroSyncResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Series not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FRED rejected the request or failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FRED disabled (no key) or rate limited */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
