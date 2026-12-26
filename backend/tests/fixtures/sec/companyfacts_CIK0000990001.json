@@ -1,0 +1,230 @@
+{
+ "cik": 990001,
+ "entityName": "Synthetic Widgets Corp",
+ "facts": {
+  "dei": {
+   "EntityCommonStockSharesOutstanding": {
+    "label": "Entity Common Stock, Shares Outstanding",
+    "description": "Synthetic Entity Common Stock, Shares Outstanding.",
+    "units": {
+     "shares": [
+      {
+       "end": "2024-01-31",
+       "val": 50000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14",
+       "frame": "CY2023Q4I"
+      }
+     ]
+    }
+   }
+  },
+  "us-gaap": {
+   "Revenues": {
+    "label": "Revenues",
+    "description": "Synthetic Revenues.",
+    "units": {
+     "USD": [
+      {
+       "start": "2021-01-01",
+       "end": "2021-12-31",
+       "val": 900000000,
+       "accn": "0000990001-23-000010",
+       "fy": 2022,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2023-02-15",
+       "frame": "CY2021"
+      },
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 1000000000,
+       "accn": "0000990001-23-000010",
+       "fy": 2022,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2023-02-15",
+       "frame": "CY2022"
+      },
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 1000000000,
+       "accn": "0000990001-23-000010",
+       "fy": 2022,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2023-02-15"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-03-31",
+       "val": 280000000,
+       "accn": "0000990001-23-000020",
+       "fy": 2023,
+       "fp": "Q1",
+       "form": "10-Q",
+       "filed": "2023-05-05",
+       "frame": "CY2023Q1"
+      },
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 1000000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 1200000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14"
+      },
+      {
+       "start": "2023-10-01",
+       "end": "2023-12-31",
+       "val": 330000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14",
+       "frame": "CY2023Q4"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 1150000000,
+       "accn": "0000990001-24-000030",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K/A",
+       "filed": "2024-06-10",
+       "frame": "CY2023"
+      },
+      {
+       "start": "2024-04-01",
+       "end": "2024-06-30",
+       "val": 310000000,
+       "accn": "0000990001-24-000040",
+       "fy": 2024,
+       "fp": "Q2",
+       "form": "8-K",
+       "filed": "2024-07-01"
+      }
+     ]
+    }
+   },
+   "NetIncomeLoss": {
+    "label": "Net Income (Loss)",
+    "description": "Synthetic Net Income (Loss).",
+    "units": {
+     "USD": [
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 120000000,
+       "accn": "0000990001-23-000010",
+       "fy": 2022,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2023-02-15",
+       "frame": "CY2022"
+      },
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 120000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 150000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 140000000,
+       "accn": "0000990001-24-000030",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K/A",
+       "filed": "2024-06-10",
+       "frame": "CY2023"
+      }
+     ]
+    }
+   },
+   "ProfitLoss": {
+    "label": "Profit Loss",
+    "description": "Synthetic Profit Loss.",
+    "units": {
+     "USD": [
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 160000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14",
+       "frame": "CY2023"
+      }
+     ]
+    }
+   },
+   "NetCashProvidedByUsedInOperatingActivities": {
+    "label": "Net Cash Provided by (Used in) Operating Activities",
+    "description": "Synthetic Net Cash Provided by (Used in) Operating Activities.",
+    "units": {
+     "USD": [
+      {
+       "start": "2022-01-01",
+       "end": "2022-12-31",
+       "val": 200000000,
+       "accn": "0000990001-23-000010",
+       "fy": 2022,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2023-02-15",
+       "frame": "CY2022"
+      },
+      {
+       "start": "2023-01-01",
+       "end": "2023-12-31",
+       "val": 230000000,
+       "accn": "0000990001-24-000010",
+       "fy": 2023,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2024-02-14",
+       "frame": "CY2023"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

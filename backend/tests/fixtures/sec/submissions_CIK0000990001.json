@@ -1,0 +1,155 @@
+{
+ "cik": "990001",
+ "entityType": "operating",
+ "sic": "9999",
+ "sicDescription": "SYNTHETIC TEST INDUSTRY",
+ "ownerOrg": "99 Synthetic",
+ "insiderTransactionForOwnerExists": 0,
+ "insiderTransactionForIssuerExists": 0,
+ "name": "Synthetic Widgets Corp",
+ "tickers": [
+  "SYNW"
+ ],
+ "exchanges": [
+  "Nasdaq"
+ ],
+ "ein": "000000000",
+ "lei": null,
+ "description": "",
+ "website": "",
+ "investorWebsite": "",
+ "category": "Large accelerated filer",
+ "fiscalYearEnd": "1231",
+ "stateOfIncorporation": "DE",
+ "stateOfIncorporationDescription": "DE",
+ "addresses": {
+  "mailing": {
+   "street1": "1 SYNTHETIC WAY",
+   "street2": null,
+   "city": "NOWHERE",
+   "stateOrCountry": "DE",
+   "zipCode": "00000",
+   "stateOrCountryDescription": "DE"
+  }
+ },
+ "phone": "000-000-0000",
+ "flags": "",
+ "formerNames": [],
+ "filings": {
+  "recent": {
+   "accessionNumber": [
+    "0000990001-24-000040",
+    "0000990001-24-000030",
+    "0000990001-24-000010",
+    "0000990001-23-000020",
+    "0000990001-23-000010"
+   ],
+   "filingDate": [
+    "2024-07-01",
+    "2024-06-10",
+    "2024-02-14",
+    "2023-05-05",
+    "2023-02-15"
+   ],
+   "reportDate": [
+    "2024-07-01",
+    "2023-12-31",
+    "2023-12-31",
+    "2023-03-31",
+    "2022-12-31"
+   ],
+   "acceptanceDateTime": [
+    "2024-07-01T16:05:00.000Z",
+    "2024-06-10T17:30:00.000Z",
+    "2024-02-14T16:01:02.000Z",
+    "2023-05-05T16:00:00.000Z",
+    "2023-02-15T16:00:00.000Z"
+   ],
+   "act": [
+    "34",
+    "34",
+    "34",
+    "34",
+    "34"
+   ],
+   "form": [
+    "8-K",
+    "10-K/A",
+    "10-K",
+    "10-Q",
+    "10-K"
+   ],
+   "fileNumber": [
+    "001-99999",
+    "001-99999",
+    "001-99999",
+    "001-99999",
+    "001-99999"
+   ],
+   "filmNumber": [
+    "99999999",
+    "99999999",
+    "99999999",
+    "99999999",
+    "99999999"
+   ],
+   "items": [
+    "",
+    "",
+    "",
+    "",
+    ""
+   ],
+   "core_type": [
+    "8-K",
+    "10-K/A",
+    "10-K",
+    "10-Q",
+    "10-K"
+   ],
+   "size": [
+    1234567,
+    1234567,
+    1234567,
+    1234567,
+    1234567
+   ],
+   "isXBRL": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "isInlineXBRL": [
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "primaryDocument": [
+    "syn-8k.htm",
+    "syn-10ka2023.htm",
+    "syn-10k2023.htm",
+    "syn-10q2023q1.htm",
+    "syn-10k2022.htm"
+   ],
+   "primaryDocDescription": [
+    "8-K",
+    "10-K/A",
+    "10-K",
+    "10-Q",
+    "10-K"
+   ]
+  },
+  "files": [
+   {
+    "name": "CIK0000990001-submissions-001.json",
+    "filingCount": 12,
+    "filingFrom": "2001-01-01",
+    "filingTo": "2015-12-31"
+   }
+  ]
+ }
+}

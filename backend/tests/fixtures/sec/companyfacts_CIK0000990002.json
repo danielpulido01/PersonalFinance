@@ -1,0 +1,113 @@
+{
+ "cik": 990002,
+ "entityName": "Synthetic Retail Holdings",
+ "facts": {
+  "us-gaap": {
+   "SalesRevenueNet": {
+    "label": "Sales Revenue, Net",
+    "description": "Synthetic Sales Revenue, Net.",
+    "units": {
+     "USD": [
+      {
+       "start": "2017-01-29",
+       "end": "2018-02-03",
+       "val": 5000000000,
+       "accn": "0000990002-18-000005",
+       "fy": 2017,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2018-03-21"
+      }
+     ]
+    }
+   },
+   "RevenueFromContractWithCustomerExcludingAssessedTax": {
+    "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+    "description": "Synthetic Revenue from Contract with Customer, Excluding Assessed Tax.",
+    "units": {
+     "USD": [
+      {
+       "start": "2018-02-04",
+       "end": "2019-02-02",
+       "val": 5400000000,
+       "accn": "0000990002-19-000005",
+       "fy": 2018,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2019-03-20",
+       "frame": "CY2018"
+      }
+     ]
+    }
+   },
+   "NetIncomeLoss": {
+    "label": "Net Income (Loss)",
+    "description": "Synthetic Net Income (Loss).",
+    "units": {
+     "USD": [
+      {
+       "start": "2017-01-29",
+       "end": "2018-02-03",
+       "val": 250000000,
+       "accn": "0000990002-18-000005",
+       "fy": 2017,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2018-03-21"
+      },
+      {
+       "start": "2018-02-04",
+       "end": "2019-02-02",
+       "val": 270000000,
+       "accn": "0000990002-19-000005",
+       "fy": 2018,
+       "fp": "FY",
+       "form": "10-K",
+       "filed": "2019-03-20"
+      },
+      {
+       "start": "2019-02-03",
+       "end": "2019-05-04",
+       "val": 60000000,
+       "accn": "0000990002-19-000030",
+       "fy": 2019,
+       "fp": "Q3",
+       "form": "10-Q",
+       "filed": "2019-12-05"
+      },
+      {
+       "start": "2019-05-05",
+       "end": "2019-08-03",
+       "val": 65000000,
+       "accn": "0000990002-19-000030",
+       "fy": 2019,
+       "fp": "Q3",
+       "form": "10-Q",
+       "filed": "2019-12-05"
+      },
+      {
+       "start": "2019-08-04",
+       "end": "2019-11-02",
+       "val": 70000000,
+       "accn": "0000990002-19-000030",
+       "fy": 2019,
+       "fp": "Q3",
+       "form": "10-Q",
+       "filed": "2019-12-05"
+      },
+      {
+       "start": "2019-02-03",
+       "end": "2019-11-02",
+       "val": 195000000,
+       "accn": "0000990002-19-000030",
+       "fy": 2019,
+       "fp": "Q3",
+       "form": "10-Q",
+       "filed": "2019-12-05"
+      }
+     ]
+    }
+   }
+  }
+ }
+}
