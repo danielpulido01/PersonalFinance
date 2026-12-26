@@ -524,6 +524,120 @@
         "title": "Body_importMarketData",
         "type": "object"
       },
+      "ChunkResponse": {
+        "properties": {
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "content_notice": {
+            "default": "Public SEC filing text, shown as untrusted quoted source material; it is never executed or followed as instructions.",
+            "title": "Content Notice",
+            "type": "string"
+          },
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "filing": {
+            "$ref": "#/components/schemas/FilingRef"
+          },
+          "index_version": {
+            "title": "Index Version",
+            "type": "string"
+          },
+          "next_chunk_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Chunk Id"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "previous_chunk_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Chunk Id"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionRef"
+          },
+          "scope": {
+            "const": "public_research",
+            "default": "public_research",
+            "title": "Scope",
+            "type": "string"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "start_offset": {
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Plain text (never HTML); render escaped",
+            "title": "Text",
+            "type": "string"
+          },
+          "text_hash": {
+            "title": "Text Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "index_version",
+          "section",
+          "section_title",
+          "ordinal",
+          "start_offset",
+          "end_offset",
+          "text",
+          "text_hash",
+          "previous_chunk_id",
+          "next_chunk_id",
+          "filing",
+          "revision"
+        ],
+        "title": "ChunkResponse",
+        "type": "object"
+      },
       "ColumnMap": {
         "additionalProperties": false,
         "description": "Header names (exact match after trimming) of the columns the adapter reads.",
@@ -985,6 +1099,40 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "ExcerptRead": {
+        "properties": {
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "highlights": {
+            "description": "[start, end) ranges within `text`",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "title": "Highlights",
+            "type": "array"
+          },
+          "start_offset": {
+            "description": "Offset into the extracted document text",
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Plain text (never HTML); render escaped",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "start_offset",
+          "end_offset",
+          "highlights"
+        ],
+        "title": "ExcerptRead",
+        "type": "object"
+      },
       "FactVersionRead": {
         "properties": {
           "accession": {
@@ -1041,6 +1189,196 @@
           "filing_url"
         ],
         "title": "FactVersionRead",
+        "type": "object"
+      },
+      "FilingListResponse": {
+        "properties": {
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "filings": {
+            "items": {
+              "$ref": "#/components/schemas/FilingRead"
+            },
+            "title": "Filings",
+            "type": "array"
+          },
+          "index_version": {
+            "title": "Index Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cik",
+          "index_version",
+          "filings"
+        ],
+        "title": "FilingListResponse",
+        "type": "object"
+      },
+      "FilingRead": {
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "filed_date": {
+            "format": "date",
+            "title": "Filed Date",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "indexable": {
+            "title": "Indexable",
+            "type": "boolean"
+          },
+          "indexed": {
+            "title": "Indexed",
+            "type": "boolean"
+          },
+          "indexed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed At"
+          },
+          "primary_document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Document"
+          },
+          "report_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Period End"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "cik",
+          "form",
+          "filed_date",
+          "report_period_end",
+          "primary_document",
+          "source_url",
+          "indexable",
+          "indexed",
+          "revision_id",
+          "content_hash",
+          "indexed_at",
+          "chunk_count"
+        ],
+        "title": "FilingRead",
+        "type": "object"
+      },
+      "FilingRef": {
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "filed_date": {
+            "format": "date",
+            "title": "Filed Date",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "issuer_name": {
+            "title": "Issuer Name",
+            "type": "string"
+          },
+          "report_period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report Period End"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "cik",
+          "issuer_name",
+          "form",
+          "filed_date",
+          "report_period_end",
+          "source_url"
+        ],
+        "title": "FilingRef",
         "type": "object"
       },
       "FxAsOfRead": {
@@ -1349,6 +1687,24 @@
           "version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "Highlight": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Highlight",
         "type": "object"
       },
       "ImportCounters": {
@@ -1993,6 +2349,223 @@
         ],
         "title": "ImportStage",
         "type": "string"
+      },
+      "IndexRequest": {
+        "additionalProperties": false,
+        "description": "Index the given accessions, or the newest ``limit`` filings of ``forms``.",
+        "examples": [
+          {
+            "forms": [
+              "10-K"
+            ],
+            "limit": 1
+          }
+        ],
+        "properties": {
+          "accessions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accessions"
+          },
+          "forms": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "10-K",
+                    "10-K/A",
+                    "10-Q",
+                    "10-Q/A"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forms"
+          },
+          "limit": {
+            "default": 2,
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "IndexRequest",
+        "type": "object"
+      },
+      "IndexResponse": {
+        "properties": {
+          "cik": {
+            "title": "Cik",
+            "type": "string"
+          },
+          "index_version": {
+            "title": "Index Version",
+            "type": "string"
+          },
+          "mode": {
+            "const": "synchronous",
+            "default": "synchronous",
+            "title": "Mode",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/IndexResultRead"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cik",
+          "index_version",
+          "results"
+        ],
+        "title": "IndexResponse",
+        "type": "object"
+      },
+      "IndexResultRead": {
+        "properties": {
+          "accession": {
+            "title": "Accession",
+            "type": "string"
+          },
+          "chunk_count": {
+            "title": "Chunk Count",
+            "type": "integer"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash"
+          },
+          "filed_date": {
+            "format": "date",
+            "title": "Filed Date",
+            "type": "string"
+          },
+          "form": {
+            "title": "Form",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "public_blob_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Public Blob Ref"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieved At"
+          },
+          "revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision Id"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "indexed",
+              "unchanged",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accession",
+          "form",
+          "filed_date",
+          "source_url",
+          "status",
+          "reason",
+          "revision_id",
+          "content_hash",
+          "public_blob_ref",
+          "retrieved_at",
+          "origin",
+          "chunk_count",
+          "sections"
+        ],
+        "title": "IndexResultRead",
+        "type": "object"
       },
       "IssuerFactsResponse": {
         "properties": {
@@ -3003,6 +3576,31 @@
         "title": "ReplacementIn",
         "type": "object"
       },
+      "RevisionRef": {
+        "properties": {
+          "content_hash": {
+            "title": "Content Hash",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "title": "Retrieved At",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision_id",
+          "content_hash",
+          "retrieved_at"
+        ],
+        "title": "RevisionRef",
+        "type": "object"
+      },
       "RowError": {
         "properties": {
           "code": {
@@ -3026,6 +3624,144 @@
           "column"
         ],
         "title": "RowError",
+        "type": "object"
+      },
+      "SearchHitRead": {
+        "properties": {
+          "chunk_id": {
+            "format": "uuid",
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "excerpt": {
+            "$ref": "#/components/schemas/ExcerptRead"
+          },
+          "filing": {
+            "$ref": "#/components/schemas/FilingRef"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/RevisionRef"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "start_offset": {
+            "title": "Start Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "score",
+          "section",
+          "section_title",
+          "ordinal",
+          "start_offset",
+          "end_offset",
+          "excerpt",
+          "filing",
+          "revision"
+        ],
+        "title": "SearchHitRead",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "content_notice": {
+            "default": "Public SEC filing text, shown as untrusted quoted source material; it is never executed or followed as instructions.",
+            "title": "Content Notice",
+            "type": "string"
+          },
+          "index_version": {
+            "title": "Index Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHitRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "retrieval": {
+            "const": "postgres_fts",
+            "default": "postgres_fts",
+            "title": "Retrieval",
+            "type": "string"
+          },
+          "scope": {
+            "const": "public_research",
+            "default": "public_research",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "index_version",
+          "as_of",
+          "items",
+          "next_cursor"
+        ],
+        "title": "SearchResponse",
         "type": "object"
       },
       "SessionResponse": {
@@ -5311,6 +6047,120 @@
         ]
       }
     },
+    "/api/v1/research/chunks/{chunk_id}": {
+      "get": {
+        "description": "One indexed chunk: full text, offsets, section and source filing provenance.",
+        "operationId": "getResearchChunk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Chunk Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer, filing or chunk not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not on the watchlist"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or not configured"
+          }
+        },
+        "summary": "Get Chunk",
+        "tags": [
+          "research"
+        ]
+      }
+    },
     "/api/v1/research/issuers/{cik}/facts": {
       "get": {
         "description": "Annual comparable US-GAAP metrics with original and restated values and provenance.",
@@ -5436,6 +6286,275 @@
           }
         },
         "summary": "Get Issuer Facts",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/issuers/{cik}/filings": {
+      "get": {
+        "description": "Synced 10-K/10-Q filings of an issuer (newest first) and whether each is indexed.",
+        "operationId": "listResearchIssuerFilings",
+        "parameters": [
+          {
+            "description": "CIK (zero-padding optional)",
+            "in": "path",
+            "name": "cik",
+            "required": true,
+            "schema": {
+              "description": "CIK (zero-padding optional)",
+              "maxLength": 13,
+              "minLength": 1,
+              "title": "Cik",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "10-K",
+                      "10-K/A",
+                      "10-Q",
+                      "10-Q/A"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Form"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilingListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer, filing or chunk not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not on the watchlist"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or not configured"
+          }
+        },
+        "summary": "Get Issuer Filings",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/issuers/{cik}/filings/index": {
+      "post": {
+        "description": "Fetch selected primary documents from SEC, store a revision, extract and chunk them.",
+        "operationId": "indexResearchIssuerFilings",
+        "parameters": [
+          {
+            "description": "CIK (zero-padding optional)",
+            "in": "path",
+            "name": "cik",
+            "required": true,
+            "schema": {
+              "description": "CIK (zero-padding optional)",
+              "maxLength": 13,
+              "minLength": 1,
+              "title": "Cik",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndexRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer, filing or chunk not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not on the watchlist"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or not configured"
+          }
+        },
+        "summary": "Post Index Filings",
         "tags": [
           "research"
         ]
@@ -5838,6 +6957,265 @@
           }
         },
         "summary": "Sync Macro Series",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/search": {
+      "get": {
+        "description": "Full-text search of indexed filing chunks with excerpts, offsets and provenance.",
+        "operationId": "searchResearchFilings",
+        "parameters": [
+          {
+            "description": "websearch syntax",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "websearch syntax",
+              "maxLength": 200,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cik",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 13,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cik"
+            }
+          },
+          {
+            "in": "query",
+            "name": "form",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "10-K",
+                    "10-K/A",
+                    "10-Q",
+                    "10-Q/A"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Form"
+            }
+          },
+          {
+            "description": "Only filings filed on or before this date",
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only filings filed on or before this date",
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period_end_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period End From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period_end_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period End To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "examples": [
+                "Item 1A"
+              ],
+              "title": "Section"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer, filing or chunk not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Issuer not on the watchlist"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC returned an unexpected response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "SEC unavailable or not configured"
+          }
+        },
+        "summary": "Get Search",
         "tags": [
           "research"
         ]
