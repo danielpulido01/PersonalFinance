@@ -79,6 +79,11 @@ def card_rows(*numbers: int) -> list[tuple[str, str, str, str, str, str]]:
     return [USD_CARD_ROWS[n - 1] for n in numbers]
 
 
+def _alias_suffix() -> str:
+    """Random letters only: digit runs would trip the account-number guard on labels."""
+    return uuid.uuid4().hex[:8].translate(str.maketrans("0123456789", "ghijklmnop"))
+
+
 def make_account(
     factory: sessionmaker[Session],
     workspace_id: uuid.UUID,
@@ -90,7 +95,7 @@ def make_account(
         return create_account(
             s,
             workspace_id,
-            label=f"Synthetic {'card' if card else 'checking'} {uuid.uuid4().hex[:6]}",
+            label=f"Synthetic {'card' if card else 'checking'} {_alias_suffix()}",
             type=AccountType.LIABILITY if card else AccountType.ASSET,
             subtype=AccountSubtype.CREDIT_CARD if card else AccountSubtype.CHECKING,
             currency=currency,

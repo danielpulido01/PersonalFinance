@@ -181,7 +181,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Imports
+         * @description Import history of the workspace, newest first (bounded by ``limit``).
+         */
+        get: operations["listImports"];
         put?: never;
         /**
          * Create Import Route
@@ -871,6 +875,8 @@ export interface components {
         };
         /** DuplicateInfo */
         DuplicateInfo: {
+            /** @description The existing event, when it is still present. */
+            matched_event?: components["schemas"]["MatchedEventRead"] | null;
             /** Matched Source Event Id */
             matched_source_event_id: string | null;
             /** Reason */
@@ -1422,6 +1428,36 @@ export interface components {
          */
         ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";
         /**
+         * ImportSummary
+         * @description One import in the history list (no per-row detail).
+         */
+        ImportSummary: {
+            /** Account Id */
+            account_id: string | null;
+            counters: components["schemas"]["ImportCounters"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** File Error */
+            file_error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            job: components["schemas"]["JobRead"] | null;
+            /** Period End */
+            period_end: string | null;
+            /** Period Start */
+            period_start: string | null;
+            /** Profile Id */
+            profile_id: string | null;
+            reconciliation_status: components["schemas"]["ReconciliationStatus"];
+            status: components["schemas"]["ImportStage"];
+        };
+        /**
          * IndexRequest
          * @description Index the given accessions, or the newest ``limit`` filings of ``forms``.
          * @example {
@@ -1720,6 +1756,38 @@ export interface components {
          * @enum {string}
          */
         MarketDataKind: "fx";
+        /**
+         * MatchedEventRead
+         * @description The already-imported event a duplicate (candidate) row matched, for side-by-side review.
+         */
+        MatchedEventRead: {
+            /** Amount */
+            amount: string | null;
+            /**
+             * Booked Date
+             * Format: date
+             */
+            booked_date: string;
+            /** Currency */
+            currency: string | null;
+            /** Description */
+            description: string | null;
+            /** External Id */
+            external_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Import Batch Id */
+            import_batch_id: string | null;
+            /** Occurrence */
+            occurrence: number;
+            /** Reference */
+            reference: string | null;
+            /** Value Date */
+            value_date: string | null;
+        };
         /** MetricRead */
         MetricRead: {
             /** Accepted Tags */
@@ -2823,6 +2891,65 @@ export interface operations {
             };
             /** @description Workspace or profile not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                account_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportSummary"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

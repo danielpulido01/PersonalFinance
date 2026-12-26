@@ -1,5 +1,4 @@
 import { ApiError } from "../../api/client";
-import type { DecimalString } from "../../types/money";
 import type { MacroObservations } from "./api";
 
 export function errorText(error: unknown): string {
@@ -7,18 +6,8 @@ export function errorText(error: unknown): string {
   return "Something went wrong.";
 }
 
-/**
- * Group the integer digits of a decimal string ("-1234567.50000000" -> "-1,234,567.5").
- * Pure string manipulation: the value is never converted to a binary float.
- */
-export function formatDecimal(value: DecimalString): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match) return value;
-  const [, sign = "", int = "0", frac = ""] = match;
-  const grouped = int.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const trimmed = frac.replace(/0+$/, "");
-  return `${sign}${grouped}${trimmed ? `.${trimmed}` : ""}`;
-}
+/** Shared decimal formatting (string-only; see src/lib/money.ts). */
+export { formatDecimal } from "../../lib/money";
 
 /** Split text into plain and highlighted segments from [start, end) ranges. */
 export function segments(
