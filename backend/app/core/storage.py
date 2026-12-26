@@ -14,7 +14,8 @@
 
 On-disk format: ``MAGIC (4 bytes) || nonce (12 bytes) || ciphertext || GCM tag (16 bytes)``.
 
-``app.ingestion.staging`` stores uploads here (WI-05). TODO(WI-23): purge/backup.
+``app.ingestion.staging`` stores uploads here (WI-05); ``app.backup`` backs up, purges and
+expires them (WI-25).
 """
 
 from __future__ import annotations

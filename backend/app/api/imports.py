@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
 from app.auth.deps import AppSettings, CurrentWorkspace
+from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
@@ -229,6 +230,7 @@ def create_import_route(
             filename=file.filename or "",
             store=store,
             max_bytes=settings.import_max_file_bytes,
+            retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
         out = ImportCreated(**_read(db, created.batch), reimport=not created.created)
     if not created.created:

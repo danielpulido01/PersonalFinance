@@ -21,6 +21,7 @@ import io
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, BinaryIO
 
 from sqlalchemy import or_, select, text
@@ -28,6 +29,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.backup.retention import RAW_EXPIRED_REF
 from app.core.errors import AppError
 from app.core.storage import BlobStore, StorageError, open_blob_store
 from app.ingestion.adapters import adapter_for
@@ -124,13 +126,21 @@ def _store_source_file(
     source_type: SourceType,
     parser_version: str,
     store: BlobStore,
+    retention_until: date | None = None,
 ) -> SourceFile:
-    """Get or create the ``source_file`` for these bytes (stored encrypted once)."""
+    """Get or create the ``source_file`` for these bytes (stored encrypted once).
+
+    If retention already deleted this file's raw blob, the re-uploaded bytes are stored again.
+    """
     stmt = select(SourceFile).where(
         SourceFile.workspace_id == workspace_id, SourceFile.content_sha256 == sha256
     )
     existing = session.scalars(stmt).first()
     if existing is not None:
+        if existing.encrypted_blob_ref == RAW_EXPIRED_REF:
+            existing.encrypted_blob_ref = store.put(data)
+            existing.retention_until = retention_until
+            session.flush()
         return existing
     blob_id = store.put(data)
     try:
@@ -143,6 +153,7 @@ def _store_source_file(
                 encrypted_blob_ref=blob_id,
                 byte_size=len(data),
                 parser_version=parser_version,
+                retention_until=retention_until,
             )
             .on_conflict_do_nothing(index_elements=["workspace_id", "content_sha256"])
             .returning(SourceFile.id)
@@ -169,6 +180,7 @@ def create_import(
     store: BlobStore,
     max_bytes: int,
     actor: str = "owner",
+    retention_until: date | None = None,
 ) -> CreatedImport:
     """Validate, store and stage an upload in the caller's transaction (flushes only).
 
@@ -212,6 +224,7 @@ def create_import(
         source_type=_source_type(config, account),
         parser_version=parser_version,
         store=store,
+        retention_until=retention_until,
     )
     existing = session.scalars(
         select(ImportBatch).where(
