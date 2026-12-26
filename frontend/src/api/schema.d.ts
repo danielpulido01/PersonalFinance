@@ -1364,6 +1364,7 @@ export interface components {
             period_start: string | null;
             /** Profile Id */
             profile_id: string | null;
+            /** @description Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
             reconciliation: components["schemas"]["ReconciliationRead"];
             /**
              * Reimport
@@ -1531,6 +1532,7 @@ export interface components {
             period_start: string | null;
             /** Profile Id */
             profile_id: string | null;
+            /** @description Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
             reconciliation: components["schemas"]["ReconciliationRead"];
             /**
              * Revision

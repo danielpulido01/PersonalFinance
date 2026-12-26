@@ -163,9 +163,12 @@ def _norm(value: str | None) -> str:
 
 
 def references_match(a: TransferLeg, b: TransferLeg) -> bool:
-    """Same non-empty reference, or one row's reference quoted in the other's description."""
+    """Same reference, or one row's reference quoted in the other's description.
+
+    References shorter than ``_MIN_REFERENCE_LEN`` (e.g. "1", "TRF") are too generic to count.
+    """
     ra, rb = _norm(a.reference), _norm(b.reference)
-    if ra and rb and ra == rb:
+    if len(ra) >= _MIN_REFERENCE_LEN and ra == rb:
         return True
     for ref, other in ((ra, b), (rb, a)):
         if len(ref) >= _MIN_REFERENCE_LEN and ref in _norm(other.description):
@@ -579,8 +582,12 @@ def confirm_transfer(
             if ccy != book:
                 rates[ccy] = executed
     elif first.currency != book:
-        # Same non-book currency: both legs reuse the first leg's recorded rate, so the two
-        # transit postings net to zero in book currency as well.
+        # Same non-book currency (e.g. CRC -> CRC with USD books): both legs, including the
+        # second leg's own account posting, are valued at the first leg's recorded rate rather
+        # than the rate recorded at the second leg's event time. Nothing changed hands between
+        # currencies, so there is no FX gain/loss to book; one rate keeps the transit postings
+        # netting to zero in book currency too. Native amounts are untouched; only the second
+        # leg's book value may differ from its original suspense booking.
         rates[first.currency] = _account_rate(entries[first.event_id], first.account_id)
     clearing = transfer_clearing_account(session, workspace_id, first.currency)
     transit_rate = rates.get(first.currency)

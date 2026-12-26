@@ -80,7 +80,13 @@ class ImportRead(BaseModel):
     period_start: date | None
     period_end: date | None
     counters: ImportCounters
-    reconciliation: ReconciliationRead
+    reconciliation: ReconciliationRead = Field(
+        description=(
+            "Computed live against the current ledger on every read. `status` and the stored "
+            "`counters` reflect the outcome at approval and can differ after later ledger changes "
+            "(e.g. an older statement imported afterwards)."
+        )
+    )
     job: JobRead | None
     duplicate_candidates: list[DuplicateRead]
 

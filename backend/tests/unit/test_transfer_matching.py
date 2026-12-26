@@ -140,6 +140,18 @@ def test_references_match_inside_description() -> None:
     assert not references_match(short, leg(CARD, date(2026, 3, 10), "1", description="ABC"))
 
 
+def test_short_equal_references_do_not_match() -> None:
+    """Generic short references ("1", "TRF") are not evidence even when equal."""
+    for ref in ("1", "TRF"):
+        a = leg(BANK, date(2026, 3, 10), "-1", reference=ref)
+        b = leg(CARD, date(2026, 3, 10), "1", reference=ref.lower())
+        assert not references_match(a, b)
+    assert references_match(
+        leg(BANK, date(2026, 3, 10), "-1", reference="TRF1"),
+        leg(CARD, date(2026, 3, 10), "1", reference="trf1"),
+    )
+
+
 def test_cross_currency_needs_evidence_beyond_amounts() -> None:
     out = leg(BANK_CRC, date(2026, 3, 12), "-300000.00", "CRC")
     inn = leg(SAVINGS, date(2026, 3, 13), "580.00", subtype=AccountSubtype.SAVINGS)
@@ -156,9 +168,9 @@ def test_cross_currency_needs_evidence_beyond_amounts() -> None:
 
 def test_cross_currency_with_reference_only() -> None:
     out = leg(
-        SAVINGS, date(2026, 3, 12), "-100.00", subtype=AccountSubtype.SAVINGS, reference="FX1"
+        SAVINGS, date(2026, 3, 12), "-100.00", subtype=AccountSubtype.SAVINGS, reference="FX-01"
     )
-    inn = leg(BANK_CRC, date(2026, 3, 12), "51000.00", "CRC", reference="FX1")
+    inn = leg(BANK_CRC, date(2026, 3, 12), "51000.00", "CRC", reference="FX-01")
     cand = evaluate_pair(out, inn)
     assert cand is not None and cand.cross_currency and cand.reference_rate is None
     assert cand.evidence()["inflow_amount"] == "51000.00"

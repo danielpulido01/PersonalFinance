@@ -2048,7 +2048,8 @@
             "title": "Profile Id"
           },
           "reconciliation": {
-            "$ref": "#/components/schemas/ReconciliationRead"
+            "$ref": "#/components/schemas/ReconciliationRead",
+            "description": "Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards)."
           },
           "reimport": {
             "description": "True when these exact bytes were already uploaded.",
@@ -2413,7 +2414,8 @@
             "title": "Profile Id"
           },
           "reconciliation": {
-            "$ref": "#/components/schemas/ReconciliationRead"
+            "$ref": "#/components/schemas/ReconciliationRead",
+            "description": "Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards)."
           },
           "revision": {
             "description": "Send back with approve (optimistic concurrency).",
