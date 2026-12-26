@@ -13,6 +13,8 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.deps import AuthContext, require_auth
+from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
@@ -31,7 +33,21 @@ def api(postgres_url: str) -> Iterator[TestClient]:
         log_level="WARNING",
         database_url=SecretStr(postgres_url),
     )
-    with TestClient(create_app(settings), raise_server_exceptions=False) as client:
+    app = create_app(settings)
+    # Auth itself is covered by test_auth_flow.py; here the session is stubbed so these tests
+    # exercise the import-profile contract. TODO: derive the workspace from the session.
+    now = utcnow()
+    app.dependency_overrides[require_auth] = lambda: AuthContext(
+        owner_id=uuid.uuid4(),
+        username="synthetic-owner",
+        workspace_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        idle_expires_at=now,
+        absolute_expires_at=now,
+    )
+    with TestClient(
+        app, raise_server_exceptions=False, headers={"Origin": "http://testserver"}
+    ) as client:
         yield client
 
 
