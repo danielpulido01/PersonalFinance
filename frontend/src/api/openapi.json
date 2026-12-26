@@ -1007,6 +1007,17 @@
       },
       "DuplicateInfo": {
         "properties": {
+          "matched_event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchedEventRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The existing event, when it is still present."
+          },
           "matched_source_event_id": {
             "anyOf": [
               {
@@ -2491,6 +2502,114 @@
         "title": "ImportStage",
         "type": "string"
       },
+      "ImportSummary": {
+        "description": "One import in the history list (no per-row detail).",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "counters": {
+            "$ref": "#/components/schemas/ImportCounters"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "file_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Error"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "reconciliation_status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ImportStage"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "account_id",
+          "profile_id",
+          "created_at",
+          "file_error",
+          "period_start",
+          "period_end",
+          "counters",
+          "reconciliation_status",
+          "job"
+        ],
+        "title": "ImportSummary",
+        "type": "object"
+      },
       "IndexRequest": {
         "additionalProperties": false,
         "description": "Index the given accessions, or the newest ``limit`` filings of ``forms``.",
@@ -3274,6 +3393,122 @@
         ],
         "title": "MarketDataKind",
         "type": "string"
+      },
+      "MatchedEventRead": {
+        "description": "The already-imported event a duplicate (candidate) row matched, for side-by-side review.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "booked_date": {
+            "format": "date",
+            "title": "Booked Date",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "import_batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Import Batch Id"
+          },
+          "occurrence": {
+            "title": "Occurrence",
+            "type": "integer"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "value_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Date"
+          }
+        },
+        "required": [
+          "id",
+          "import_batch_id",
+          "booked_date",
+          "value_date",
+          "amount",
+          "currency",
+          "description",
+          "reference",
+          "external_id",
+          "occurrence"
+        ],
+        "title": "MatchedEventRead",
+        "type": "object"
       },
       "MetricRead": {
         "properties": {
@@ -6109,6 +6344,101 @@
       }
     },
     "/api/v1/imports": {
+      "get": {
+        "description": "Import history of the workspace, newest first (bounded by ``limit``).",
+        "operationId": "listImports",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImportSummary"
+                  },
+                  "title": "Response Listimports",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Imports",
+        "tags": [
+          "imports"
+        ]
+      },
       "post": {
         "description": "Validate and store the file encrypted, create the batch and enqueue its parse job.",
         "operationId": "createImport",

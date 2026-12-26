@@ -512,3 +512,64 @@ def test_approve_unknown_row_decision_rejected(
             == 0
         )
     _ = RowDecision  # public type used by service callers
+
+
+# --------------------------------------------------------------------------- UI support (WI-06)
+
+
+def test_import_history_lists_newest_first_and_is_workspace_scoped(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    settings_db: Settings,
+    ws: uuid.UUID,
+) -> None:
+    from app.core.workspaces import create_workspace
+
+    account = make_account(session_factory, ws)
+    other_account = make_account(session_factory, ws)
+    profile = make_profile(session_factory, ws, USD_CARD)
+    first = _import(api, session_factory, settings_db, card_csv(card_rows(1)), account, profile)
+    second = _import(
+        api, session_factory, settings_db, card_csv(card_rows(2, 3)), other_account, profile
+    )
+
+    resp = api.get(f"{V1}/imports")
+    assert resp.status_code == 200
+    items = resp.json()
+    assert [i["id"] for i in items] == [second["id"], first["id"]]
+    top = items[0]
+    assert top["status"] == second["status"]
+    assert top["reconciliation_status"] == second["reconciliation"]["status"]
+    assert top["counters"]["rows"] == 2
+    assert top["job"]["state"] == "succeeded"
+
+    filtered = api.get(f"{V1}/imports", params={"account_id": str(account)}).json()
+    assert [i["id"] for i in filtered] == [first["id"]]
+    assert len(api.get(f"{V1}/imports", params={"limit": 1}).json()) == 1
+
+    with transaction(session_factory) as s:
+        other = create_workspace(s, name="Synthetic other workspace").id
+    with api_client(settings_db, other) as other_api:
+        assert other_api.get(f"{V1}/imports").json() == []
+
+
+def test_duplicate_candidate_rows_include_the_matched_existing_event(
+    api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings, ws: uuid.UUID
+) -> None:
+    account = make_account(session_factory, ws)
+    profile = make_profile(session_factory, ws, USD_NO_ID)
+    first = _import(api, session_factory, settings_db, card_csv(card_rows(1, 2)), account, profile)
+    assert _approve(api, first)[0] == 201
+
+    second = _import(api, session_factory, settings_db, card_csv(card_rows(2, 3)), account, profile)
+    [candidate] = _rows(api, second["id"], status="duplicate_candidate")
+    [original] = [r for r in _rows(api, first["id"]) if r["status"] == "posted"][1:]
+    matched = candidate["duplicate"]["matched_event"]
+    assert matched is not None
+    assert matched["id"] == candidate["duplicate"]["matched_source_event_id"]
+    assert matched["import_batch_id"] == first["id"]
+    assert matched["amount"] == original["amount"] == candidate["amount"]
+    assert matched["booked_date"] == original["booked_date"]
+    assert matched["description"] == original["description"]
+    assert matched["occurrence"] == 1
+    assert isinstance(matched["amount"], str)

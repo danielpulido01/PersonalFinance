@@ -1,0 +1,83 @@
+import type { DecimalString } from "../types/money";
+
+/**
+ * Shared decimal/money helpers. Values arrive from the API as decimal strings and are formatted
+ * and summed with string/BigInt arithmetic only: a value is never converted to a binary float.
+ */
+
+const DECIMAL_RE = /^([+-]?)(\d+)(?:\.(\d+))?$/;
+
+/**
+ * Group the integer digits of a decimal string ("-1234567.50000000" -> "-1,234,567.5").
+ * `minFractionDigits` pads the fraction (e.g. 2 for money); trailing zeros beyond it are dropped.
+ * Input that is not a plain decimal string is returned unchanged.
+ */
+export function formatDecimal(value: DecimalString, minFractionDigits = 0): string {
+  const match = DECIMAL_RE.exec(value.trim());
+  if (!match) return value;
+  const [, rawSign = "", int = "0", frac = ""] = match;
+  const grouped = int.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  let trimmed = frac.replace(/0+$/, "");
+  if (trimmed.length < minFractionDigits) trimmed = trimmed.padEnd(minFractionDigits, "0");
+  const isZero = /^0*$/.test(int) && /^0*$/.test(frac);
+  const sign = rawSign === "-" && !isZero ? "-" : "";
+  return `${sign}${grouped}${trimmed ? `.${trimmed}` : ""}`;
+}
+
+/**
+ * Money for display: "1,234.5" + currency -> "1,234.50 USD". Missing values render as an em dash
+ * (unknown is never shown as zero).
+ */
+export function formatMoney(
+  value: DecimalString | null | undefined,
+  currency?: string | null,
+): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const text = formatDecimal(value, 2);
+  return currency ? `${text} ${currency}` : text;
+}
+
+/** True when the decimal string is negative (and not zero). */
+export function isNegative(value: DecimalString): boolean {
+  const match = DECIMAL_RE.exec(value.trim());
+  if (!match) return false;
+  return match[1] === "-" && /[1-9]/.test(`${match[2] ?? ""}${match[3] ?? ""}`);
+}
+
+interface Scaled {
+  units: bigint;
+  scale: number;
+}
+
+function toScaled(value: DecimalString): Scaled | null {
+  const match = DECIMAL_RE.exec(value.trim());
+  if (!match) return null;
+  const [, sign = "", int = "0", frac = ""] = match;
+  const units = BigInt(`${int}${frac}` || "0");
+  return { units: sign === "-" ? -units : units, scale: frac.length };
+}
+
+function fromScaled({ units, scale }: Scaled): DecimalString {
+  const negative = units < 0n;
+  const digits = (negative ? -units : units).toString().padStart(scale + 1, "0");
+  const int = digits.slice(0, digits.length - scale);
+  const frac = scale > 0 ? digits.slice(digits.length - scale) : "";
+  return `${negative ? "-" : ""}${int}${frac ? `.${frac}` : ""}`;
+}
+
+/**
+ * Exact sum of decimal strings (BigInt on the shared scale). Returns null when any input is not a
+ * decimal string, so a bad value never silently becomes zero.
+ */
+export function sumDecimals(values: readonly DecimalString[]): DecimalString | null {
+  const parsed: Scaled[] = [];
+  for (const v of values) {
+    const s = toScaled(v);
+    if (s === null) return null;
+    parsed.push(s);
+  }
+  const scale = parsed.reduce((max, s) => Math.max(max, s.scale), 0);
+  let total = 0n;
+  for (const s of parsed) total += s.units * 10n ** BigInt(scale - s.scale);
+  return fromScaled({ units: total, scale });
+}

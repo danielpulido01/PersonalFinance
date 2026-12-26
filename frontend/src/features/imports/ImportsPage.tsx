@@ -1,6 +1,37 @@
-import { PlaceholderPage } from "../../components/PlaceholderPage";
+import { useState } from "react";
+import { useSearchParams } from "react-router";
+import { ImportHistory } from "./ImportHistory";
+import { ImportReview } from "./ImportReview";
+import { NewImportForm } from "./NewImportForm";
 
-// TODO(WI-06): staged upload wizard and preview.
+/**
+ * Imports: staged wizard (account + profile -> upload -> job status -> preview/decisions ->
+ * explicit approval) and the import history. The open import lives in `?import=<id>`.
+ */
 export function ImportsPage() {
-  return <PlaceholderPage title="Imports" />;
+  const [params, setParams] = useSearchParams();
+  const importId = params.get("import");
+  const [reimportOf, setReimportOf] = useState<string | null>(null);
+
+  function open(id: string, reimport = false) {
+    setReimportOf(reimport ? id : null);
+    setParams({ import: id });
+  }
+
+  return (
+    <div className="imports-page">
+      <h1>Imports</h1>
+      {importId ? (
+        <>
+          <button type="button" onClick={() => { setParams({}); }}>
+            Start a new import
+          </button>
+          <ImportReview importId={importId} reimport={reimportOf === importId} />
+        </>
+      ) : (
+        <NewImportForm onUploaded={(created) => { open(created.id, created.reimport); }} />
+      )}
+      <ImportHistory onOpen={(id) => { open(id); }} />
+    </div>
+  );
 }

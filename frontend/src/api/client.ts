@@ -39,7 +39,7 @@ export type QueryValue = string | number | boolean | null | undefined;
 
 export interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Serialized as JSON. Decimal amounts must already be strings. */
+  /** Serialized as JSON (decimal amounts must already be strings); FormData is sent as multipart. */
   body?: unknown;
   query?: Record<string, QueryValue>;
   headers?: Record<string, string>;
@@ -75,18 +75,20 @@ export function buildUrl(path: string, query?: Record<string, QueryValue>): stri
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = "GET", body, query, headers = {}, signal } = options;
   const csrf = UNSAFE_METHODS.has(method) ? readCookie(CSRF_COOKIE) : null;
+  // The browser sets the multipart Content-Type (with its boundary) for FormData bodies.
+  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
   const init: RequestInit = {
     method,
     credentials: "include",
     cache: "no-store",
     headers: {
       Accept: "application/json",
-      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
       ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
       ...headers,
     },
   };
-  if (body !== undefined) init.body = JSON.stringify(body);
+  if (body !== undefined) init.body = isForm ? body : JSON.stringify(body);
   if (signal) init.signal = signal;
 
   let response: Response;

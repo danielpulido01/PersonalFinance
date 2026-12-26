@@ -32,3 +32,24 @@ body { margin: 0; }
 .search-results { padding-left: 1.25rem; }
 .search-hit { margin-bottom: 1rem; }
 .chunk-text { white-space: pre-wrap; }
+/* Imports (WI-06) */
+.import-panel { margin: 1.5rem 0; }
+.import-panel label { display: block; margin: 0.5rem 0; }
+.import-panel label select, .import-panel label input { margin-left: 0.5rem; }
+.sub-form { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid #d0d7de; border-radius: 4px; }
+.wizard-steps { color: #444444; }
+.counters { display: grid; grid-template-columns: max-content max-content; gap: 0.1rem 1rem; }
+.counters dt { font-weight: 600; }
+.counters dd { margin: 0; }
+.amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount-negative { color: #8a1c1c; }
+.row-errors { margin: 0; padding-left: 1rem; color: #8a1c1c; }
+.row-invalid td:first-child { border-left: 4px solid #8a1c1c; }
+.row-duplicate_candidate td:first-child { border-left: 4px dashed #b35900; }
+.comparison { margin: 0.25rem 0 0.5rem 1.5rem; }
+.comparison caption { caption-side: bottom; font-weight: normal; }
+.error { color: #8a1c1c; }
+.warning { color: #7a4a00; }
+.success { color: #1a6b2f; }
+.notice { padding: 0.5rem 0.75rem; border-left: 4px solid #257de0; background: #f0f6fd; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
