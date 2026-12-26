@@ -101,6 +101,55 @@ Commit both files whenever an API contract changes; CI fails if `openapi.json` i
 - Decimals are JSON strings, dates ISO-8601. The frontend never converts money to `number`.
 - Configuration is environment-driven with the `WI_` prefix (`app/core/config.py`).
 
+## Backup, restore, purge and retention
+
+Backups are a `pg_dump` (custom format) plus the private encrypted source blobs and a manifest
+(format/app version, Alembic revision, size + SHA-256 of every file), packed into a tar and
+encrypted with a **separate backup key** (AES-256-GCM, chunked STREAM construction: wrong key,
+tampering, truncation and reordering all fail). The blob key is never inside a backup; keep both
+keys apart from the archives (e.g. offline). Archives land in `WI_BACKUP_DIR`
+(`wi-backup-<UTC time>-<id>.wibk`, owner-only permissions).
+
+```bash
+cd backend
+python -m uv run python scripts/generate_blob_key.py /abs/path/wi-secrets/backup.key  # once
+# Compose stack (the DB has no host port, so run pg tools inside its container):
+python -m uv run python scripts/backup.py --pg-exec "docker compose exec -T postgres" \
+    --key-file /abs/path/wi-secrets/backup.key --output-dir /abs/path/backups
+python -m uv run python -m app.backup.cli verify /abs/path/backups/wi-backup-....wibk
+# Restore drill: into a FRESH, EMPTY database (do not migrate it first) + empty blob dir.
+docker compose exec -T postgres createdb -U wi wi_restore
+python -m uv run python scripts/restore.py /abs/path/backups/wi-backup-....wibk \
+    --pg-exec "docker compose exec -T postgres" \
+    --database-url postgresql+psycopg://wi:...@postgres:5432/wi_restore --blob-dir /abs/path/restored-blobs
+# then: alembic upgrade head against the restored database
+```
+
+Restore decrypts into a private temp directory, verifies the manifest and every hash, checks the
+schema revision is known and the target is empty, and only then runs `pg_restore
+--single-transaction` and writes blobs: a wrong key or a missing/tampered/truncated archive
+changes nothing. Settings → "Create encrypted backup" (`POST /api/v1/settings/backup`) queues a
+`settings.backup` job; the worker needs `pg_dump` >= 17 locally or `WI_BACKUP_PG_EXEC`
+(the stock backend image has no PostgreSQL client yet, so in Compose prefer the host script).
+Target: manual weekly backup, a restore drill per development session; no SLA.
+
+**Purge** (Settings, `POST /api/v1/settings/purge`) needs the exact phrase
+`DELETE ALL PRIVATE DATA` plus the owner password. In one transaction (using the
+`app.allow_purge` bypass of the ledger immutability triggers) it deletes every row of the
+`private` schema (owner, sessions, workspace, ledger, imports, portfolio, audit) and the
+workspace's `ops.job` rows, then the private blobs, `WI_PRIVATE_CACHE_DIR`,
+`WI_MODEL_ARTIFACT_DIR` and, only if requested, the archives in `WI_BACKUP_DIR`. Public
+`research`/`market` data is kept. Remnants it cannot remove: backups elsewhere, deleted tuples in
+PostgreSQL files/WAL until vacuumed (`VACUUM FULL` or drop the volume), unlinked-not-shredded
+files on SSD/snapshots, the key files, and copies outside the app.
+
+**Raw-source retention**: each import's `source_file.retention_until` = import date +
+`WI_RAW_RETENTION_DAYS` (default 90; 0 keeps forever). The `retention.raw_sources` job (Settings →
+"Run retention now", `POST /api/v1/settings/retention/run`) deletes expired blobs, keeps the
+content hash, staged rows, events and entries, and records `source_file.raw_expired` audit events.
+Deleting raw sources reduces future auditability (they can no longer be re-parsed or inspected).
+Re-uploading the same bytes stores them again.
+
 ## Privacy
 
 Never commit `.env`, real statements, account numbers, balances, tokens or API keys. Logs carry
