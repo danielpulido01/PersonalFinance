@@ -609,13 +609,21 @@
       "Body_createImport": {
         "properties": {
           "account_id": {
-            "format": "uuid",
-            "title": "Account Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Statement account; omit for IBKR reports (accounts per alias).",
+            "title": "Account Id"
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "description": "CSV or XLSX statement (max size enforced).",
+            "description": "CSV/XLSX statement or IBKR Flex XML report (max size enforced).",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -629,7 +637,6 @@
         },
         "required": [
           "file",
-          "account_id",
           "profile_id"
         ],
         "title": "Body_createImport",
@@ -2298,6 +2305,55 @@
         "title": "Highlight",
         "type": "object"
       },
+      "IbkrFlexProfileConfig": {
+        "additionalProperties": false,
+        "description": "How to read an IBKR Activity Flex Query XML report (blueprint section 5.1).\n\nExact Flex columns depend on how the owner set the query up, so the section/attribute\nmapping is versioned (``mapping_version``; the mapping itself lives in\n:mod:`app.ingestion.adapters.ibkr_xml`) and the sections the import relies on are\nvalidated up front (``required_sections``). ``CorporateActions`` is optional by default:\nan absent section means \"none reported\", which the adapter records as a coverage gap.",
+        "properties": {
+          "format": {
+            "const": "ibkr_flex_xml",
+            "default": "ibkr_flex_xml",
+            "title": "Format",
+            "type": "string"
+          },
+          "mapping_version": {
+            "const": "flex-v1",
+            "default": "flex-v1",
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "required_sections": {
+            "default": [
+              "AccountInformation",
+              "Trades",
+              "CashTransactions",
+              "OpenPositions",
+              "CashReport"
+            ],
+            "items": {
+              "enum": [
+                "AccountInformation",
+                "Trades",
+                "CashTransactions",
+                "OpenPositions",
+                "CashReport",
+                "CorporateActions"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Required Sections",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          }
+        },
+        "title": "IbkrFlexProfileConfig",
+        "type": "object"
+      },
       "IbkrSyncIn": {
         "additionalProperties": false,
         "properties": {
@@ -2431,6 +2487,41 @@
               }
             ],
             "title": "Invalid"
+          },
+          "issues": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Broker report issues (WI-13).",
+            "title": "Issues"
+          },
+          "needs_review": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Broker events kept for review instead of being posted.",
+            "title": "Needs Review"
+          },
+          "positions_reported": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Positions Reported"
           },
           "rejected": {
             "anyOf": [
@@ -2785,7 +2876,23 @@
         ],
         "properties": {
           "configuration": {
-            "$ref": "#/components/schemas/ImportProfileConfig"
+            "discriminator": {
+              "mapping": {
+                "csv": "#/components/schemas/ImportProfileConfig",
+                "ibkr_flex_xml": "#/components/schemas/IbkrFlexProfileConfig",
+                "xlsx": "#/components/schemas/ImportProfileConfig"
+              },
+              "propertyName": "format"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportProfileConfig"
+              },
+              {
+                "$ref": "#/components/schemas/IbkrFlexProfileConfig"
+              }
+            ],
+            "title": "Configuration"
           },
           "name": {
             "maxLength": 120,
@@ -2804,7 +2911,23 @@
       "ImportProfileRead": {
         "properties": {
           "configuration": {
-            "$ref": "#/components/schemas/ImportProfileConfig"
+            "discriminator": {
+              "mapping": {
+                "csv": "#/components/schemas/ImportProfileConfig",
+                "ibkr_flex_xml": "#/components/schemas/IbkrFlexProfileConfig",
+                "xlsx": "#/components/schemas/ImportProfileConfig"
+              },
+              "propertyName": "format"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportProfileConfig"
+              },
+              {
+                "$ref": "#/components/schemas/IbkrFlexProfileConfig"
+              }
+            ],
+            "title": "Configuration"
           },
           "created_at": {
             "format": "date-time",
@@ -2814,7 +2937,8 @@
           "format": {
             "enum": [
               "csv",
-              "xlsx"
+              "xlsx",
+              "ibkr_flex_xml"
             ],
             "title": "Format",
             "type": "string"
@@ -4769,8 +4893,157 @@
         "title": "RateBasis",
         "type": "string"
       },
+      "ReconciliationItemRead": {
+        "description": "One broker snapshot check: computed (ledger/executions) vs reported.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "computed": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "reported - computed.",
+            "title": "Difference"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "kind": {
+            "enum": [
+              "position",
+              "cash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cash effect of events kept for review.",
+            "title": "Pending"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "reported": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reported quantity (position) or cash.",
+            "title": "Reported"
+          },
+          "status": {
+            "enum": [
+              "matched",
+              "discrepancy",
+              "unverified",
+              "blocked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "account_id",
+          "instrument_id",
+          "currency",
+          "as_of",
+          "status",
+          "reported",
+          "computed",
+          "difference",
+          "pending",
+          "reasons"
+        ],
+        "title": "ReconciliationItemRead",
+        "type": "object"
+      },
       "ReconciliationRead": {
         "properties": {
+          "items": {
+            "description": "Broker position and cash checks (WI-15).",
+            "items": {
+              "$ref": "#/components/schemas/ReconciliationItemRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
           "note": {
             "description": "Reconciliation against statement balances is not computed yet (WI-08).",
             "title": "Note",
@@ -5991,6 +6264,18 @@
             "title": "Errors",
             "type": "array"
           },
+          "event_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "cash_transaction, broker_trade, broker_cash, corporate_action.",
+            "title": "Event Type"
+          },
           "external_id": {
             "anyOf": [
               {
@@ -6039,6 +6324,18 @@
               }
             ],
             "title": "Reference"
+          },
+          "review_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why an approved broker event was kept for review.",
+            "title": "Review Reason"
           },
           "row_number": {
             "title": "Row Number",

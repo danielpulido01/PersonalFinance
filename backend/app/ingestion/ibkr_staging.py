@@ -2,22 +2,21 @@
 
 Both entry points go through :func:`stage_ibkr_xml`: the exact bytes are stored encrypted once
 (``source_file``, UQ(workspace, sha256)), an ``import_batch`` is created and the regular
-``import.parse`` job is enqueued. :func:`app.ingestion.staging.parse_batch` dispatches IBKR
-sources to :func:`parse_ibkr_batch`, which runs the WI-13 adapter
-(:class:`~app.ingestion.adapters.ibkr_xml.IbkrFlexXmlAdapter`) and writes one ``staged_row``
-per mapped record. A synced statement and a manually uploaded file with the same bytes are the
-same source file and the same batch.
+``import.parse`` job is enqueued. :func:`app.ingestion.staging.parse_batch` parses these
+profile-less batches with the built-in ``flex-v1`` profile and the WI-15 broker staging
+(:mod:`app.ingestion.broker_staging`), exactly like profile-based IBKR uploads. A synced
+statement and a manually uploaded file with the same bytes are the same source file and the
+same batch.
 
 Broker batches have no single ledger account (a Flex statement may cover several aliased
 accounts), so ``import_batch.account_id`` and ``profile_id`` are NULL and the built-in
-``flex-v1`` profile is used. They stay in ``review_required``: mapping broker activity to the
-ledger and snapshots is WI-15 (approval answers ``import_not_ready`` until then).
+``flex-v1`` profile is used. Approval maps broker activity to the ledger and snapshots
+(:mod:`app.portfolio.broker_import`, WI-15).
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
 import uuid
 from pathlib import PurePath
 from typing import Any, BinaryIO
@@ -25,23 +24,19 @@ from typing import Any, BinaryIO
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.storage import BlobStore, StorageError
-from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION, IbkrFlexXmlAdapter
-from app.ingestion.contracts import ImportResult
-from app.ingestion.enums import ImportStage, ReconciliationStatus, SourceType, StagedRowStatus
+from app.core.storage import BlobStore
+from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION
+from app.ingestion.enums import ImportStage, ReconciliationStatus, SourceType
 from app.ingestion.errors import FileErrorCode, ImportFileError
-from app.ingestion.examples import IBKR_FLEX, ibkr_flex_ref
 from app.ingestion.file_validation import read_bounded
-from app.ingestion.models import ImportBatch, SourceFile, StagedRow
+from app.ingestion.models import ImportBatch
 from app.ingestion.staging import (
     PARSE_JOB_TYPE,
     CreatedImport,
-    counters_for,
     parse_job_for,
     store_source_file,
 )
 from app.jobs.queue import enqueue
-from app.jobs.registry import RetryableJobError
 from app.ledger.service import audit
 
 IBKR_PARSER_VERSION = f"{ADAPTER_NAME}/{ADAPTER_VERSION}"[:32]
@@ -138,110 +133,3 @@ def stage_ibkr_xml(
     audit(session, workspace_id, "import_batch.created", "import_batch", batch.id, actor=actor)
     session.flush()
     return CreatedImport(batch, job, created=True)
-
-
-def _preserved(batch: ImportBatch) -> dict[str, Any]:
-    return {k: batch.counters[k] for k in PRESERVED_COUNTERS if k in batch.counters}
-
-
-def _staged_rows(batch: ImportBatch, result: ImportResult, blob_ref: str) -> list[StagedRow]:
-    issues: dict[int, list[str]] = {}
-    for issue in result.issues:
-        for n in issue.row_numbers:
-            issues.setdefault(n, []).append(issue.code)
-    rows: dict[int, StagedRow] = {}
-    for err in result.row_errors:
-        detail = {"code": err.code.value, "column": err.column, "section": err.section}
-        row = rows.get(err.row_number)
-        if row is None:
-            rows[err.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=err.row_number,
-                raw_payload_ref=f"{blob_ref}#row={err.row_number}",
-                normalized={"errors": [detail]},
-                status=StagedRowStatus.INVALID,
-                error_code=err.code.value,
-            )
-        else:
-            row.normalized = {"errors": [*row.normalized.get("errors", []), detail]}
-    for event in result.typed_events:
-        if event.row_number in rows:
-            continue
-        fields = event.model_dump(mode="json", exclude={"row_number"})
-        if event.row_number in issues:
-            fields["issues"] = issues[event.row_number]
-        rows[event.row_number] = StagedRow(
-            workspace_id=batch.workspace_id,
-            batch_id=batch.id,
-            row_number=event.row_number,
-            raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-            normalized=fields,
-            external_id=event.external_id,
-            status=StagedRowStatus.VALID,
-        )
-    return [rows[n] for n in sorted(rows)]
-
-
-def parse_ibkr_batch(
-    session: Session, batch: ImportBatch, source_file: SourceFile, store: BlobStore
-) -> ImportBatch:
-    """Parse an ``uploaded`` IBKR batch (the caller holds the batch row lock)."""
-    try:
-        data = store.get(source_file.encrypted_blob_ref)
-    except StorageError as exc:
-        raise RetryableJobError(exc.code) from None
-    try:
-        result = IbkrFlexXmlAdapter(max_bytes=max(len(data), 1)).parse(
-            io.BytesIO(data), ibkr_flex_ref()
-        )
-    except ImportFileError as exc:
-        batch.status = ImportStage.FAILED
-        batch.counters = {**_preserved(batch), "file_error": exc.code.value}
-        batch.revision += 1
-        audit(
-            session,
-            batch.workspace_id,
-            "import_batch.failed",
-            "import_batch",
-            batch.id,
-            actor="worker",
-            reason_code=exc.code.value,
-        )
-        session.flush()
-        return batch
-    rows = _staged_rows(batch, result, source_file.encrypted_blob_ref)
-    session.add_all(rows)
-    manifest = result.manifest
-    batch.counters = {
-        **_preserved(batch),
-        **counters_for(rows),
-        "balances_reported": len(result.balance_snapshots),
-        "positions_reported": len(result.position_snapshots),
-        "accounts": len(result.accounts),
-        "issues": [
-            {"code": i.code, "section": i.section, "rows": len(i.row_numbers)}
-            for i in result.issues
-        ],
-        "mapping_version": IBKR_FLEX.mapping_version,
-        "period_start": manifest.reported_period_start.isoformat()
-        if manifest.reported_period_start
-        else None,
-        "period_end": manifest.reported_period_end.isoformat()
-        if manifest.reported_period_end
-        else None,
-    }
-    batch.reconciliation_status = (
-        ReconciliationStatus.PENDING
-        if result.balance_snapshots
-        else ReconciliationStatus.UNVERIFIED
-    )
-    # TODO(WI-15): map broker events to the ledger/snapshots; until then every broker batch
-    # needs review and cannot be approved.
-    batch.status = ImportStage.REVIEW_REQUIRED
-    batch.revision += 1
-    audit(
-        session, batch.workspace_id, "import_batch.parsed", "import_batch", batch.id, actor="worker"
-    )
-    session.flush()
-    return batch

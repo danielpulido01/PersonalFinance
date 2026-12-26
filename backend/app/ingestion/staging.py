@@ -43,6 +43,7 @@ from app.ingestion.enums import (
     StagedRowStatus,
 )
 from app.ingestion.errors import ImportFileError
+from app.ingestion.examples import ibkr_flex_ref
 from app.ingestion.file_validation import validate_upload
 from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
@@ -496,24 +497,29 @@ def parse_batch(
     if batch.status != ImportStage.UPLOADED:
         return batch
     source_file = session.get(SourceFile, batch.file_id)
-    if source_file is not None and source_file.source_type == SourceType.IBKR_FLEX_XML:
-        from app.ingestion.ibkr_staging import parse_ibkr_batch
-
-        return parse_ibkr_batch(session, batch, source_file, store)
     profile = session.get(ImportProfile, batch.profile_id) if batch.profile_id else None
     account = session.get(Account, batch.account_id) if batch.account_id else None
-    if source_file is None or profile is None:
+    if source_file is None:
+        raise PermanentJobError("import_batch_incomplete")
+    preserved: dict[str, Any] = {}
+    if profile is not None:
+        ref = to_ref(profile)
+    elif source_file.source_type == SourceType.IBKR_FLEX_XML:
+        # Profile-less IBKR batches (manual ``/imports/ibkr-flex`` upload and Flex Web Service
+        # sync, WI-14) use the built-in flex-v1 profile; sync coverage survives (re)parsing.
+        ref = ibkr_flex_ref()
+        preserved = {k: batch.counters[k] for k in ("sync",) if k in batch.counters}
+    else:
         raise PermanentJobError("import_batch_incomplete")
     try:
         data = store.get(source_file.encrypted_blob_ref)
     except StorageError as exc:
         raise RetryableJobError(exc.code) from None
-    ref = to_ref(profile)
     try:
         result = adapter_for(ref.configuration.format).parse(io.BytesIO(data), ref)
     except ImportFileError as exc:
         batch.status = ImportStage.FAILED
-        batch.counters = {"file_error": exc.code.value}
+        batch.counters = {**preserved, "file_error": exc.code.value}
         batch.revision += 1
         audit(
             session,
@@ -533,6 +539,7 @@ def parse_batch(
             result,
             source_file.encrypted_blob_ref,
             ref.configuration.required_sections,
+            preserved=preserved,
         )
     if account is None:
         raise PermanentJobError("import_batch_incomplete")
@@ -569,10 +576,15 @@ def _parse_broker(
     result: ImportResult,
     blob_ref: str,
     required_sections: Sequence[str],
+    *,
+    preserved: dict[str, Any] | None = None,
 ) -> ImportBatch:
     """Stage an IBKR report: one row per broker event; report facts kept for approval."""
     rows = broker_staging.staged_broker_rows(batch, result, blob_ref)
-    batch.counters = {"broker": broker_staging.broker_snapshot(result, required_sections)}
+    batch.counters = {
+        **(preserved or {}),
+        "broker": broker_staging.broker_snapshot(result, required_sections),
+    }
     lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
     for alias in lanes:
         session.execute(

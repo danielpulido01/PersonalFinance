@@ -181,7 +181,7 @@ def test_sync_success_stages_like_manual_upload(
         "missing_inputs": [],
     }
     imported = api.get(f"{V1}/imports/{sync['import_id']}").json()
-    assert imported["status"] == "review_required"
+    assert imported["status"] == "validated"  # broker staging (WI-15): nothing needs review
     assert imported["account_id"] is None
     assert imported["job"]["state"] == "succeeded"
     assert imported["period_start"] == "2026-04-01"
@@ -371,14 +371,18 @@ def test_manual_upload_fallback_without_credentials(
     with session_factory() as s:
         batch = s.get(ImportBatch, uuid.UUID(created.json()["id"]))
         assert batch is not None
-        assert "unsupported_corporate_action" in {i["code"] for i in batch.counters["issues"]}
+        assert "unsupported_corporate_action" in {
+            i["code"] for i in batch.counters["broker"]["issues"]
+        }
         assert "sync" not in batch.counters
-    # Broker activity is not postable until WI-15.
+    # Profile-less broker batches are mapped to the ledger like profile-based ones (WI-15).
     approve = manual_api.post(
         f"{V1}/imports/{created.json()['id']}/approve",
         json={"revision": imported["revision"]},
     )
-    assert approve.status_code == 409
+    assert approve.status_code == 201, approve.text
+    assert approve.json()["status"] == "posted"
+    assert approve.json()["accepted"] > 0
 
 
 def test_manual_upload_malformed_xml_marks_batch_failed(
