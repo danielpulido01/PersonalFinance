@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from app.core.config import Settings
 
@@ -34,3 +35,15 @@ def test_env_file_values_are_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     env_file = tmp_path / ".env"
     env_file.write_text("WI_LOG_LEVEL=ERROR\n", encoding="utf-8")
     assert Settings(_env_file=env_file).log_level == "ERROR"  # type: ignore[call-arg]
+
+
+def test_allowed_origins_from_comma_separated_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WI_ALLOWED_ORIGINS", "http://a.test:1/, http://b.test")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.allowed_origins == ["http://a.test:1", "http://b.test"]
+
+
+def test_secret_settings_not_in_repr() -> None:
+    settings = Settings(_env_file=None, blob_key=SecretStr("blob-key-synthetic"))  # type: ignore[call-arg]
+    assert "blob-key-synthetic" not in repr(settings)
+    assert "blob-key-synthetic" not in str(settings.model_dump())

@@ -45,6 +45,9 @@ def test_all_section_3_tables_present() -> None:
             "valuation_run",
             "valuation_item",
             "audit_event",
+            # WI-03 auth tables (migration 0002).
+            "owner_account",
+            "auth_session",
         },
         MARKET: {"currency", "fx_rate", "security_price"},
         RESEARCH: {

@@ -5,6 +5,7 @@ Alembic's ``env.py`` and schema tests import it. Add new model modules here.
 
 from __future__ import annotations
 
+from app.auth.models import AuthSession, OwnerAccount
 from app.core.base import Base
 from app.core.models import AuditEvent, Currency, Workspace
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
@@ -47,6 +48,7 @@ metadata = Base.metadata
 __all__ = [
     "Account",
     "AuditEvent",
+    "AuthSession",
     "BalanceSnapshot",
     "Base",
     "BrokerEvent",
@@ -71,6 +73,7 @@ __all__ = [
     "LotDisposal",
     "MacroObservation",
     "MacroSeries",
+    "OwnerAccount",
     "PositionSnapshot",
     "Posting",
     "ResearchRun",

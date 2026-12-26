@@ -1,31 +1,53 @@
-"""The single versioned API router.
+"""The versioned API routers (prefix ``/api/v1``).
 
-Every feature module exposes its own ``APIRouter`` and is included here, into ``api_v1``
-(prefix ``/api/v1``). Include feature routers *before* ``create_app`` mounts ``api_v1``; FastAPI
-copies routes at include time. Keep this file to one ``include_router`` line per feature.
+* ``api_v1`` - **authenticated by default**: router-level dependencies enforce the Origin check
+  and a live session (+ CSRF token on unsafe methods) for every route included here. Feature
+  modules expose their own ``APIRouter`` and are included into ``api_v1`` (one line each).
+* ``public_api`` - the only unauthenticated routes: health and the auth endpoints (status,
+  first-run setup, login). Still Origin-checked. Do not add feature routes here.
 
-TODO(WI-03): attach authentication at this router level (``dependencies=[...]``), keeping
-``/health`` public.
+Include feature routers *before* ``create_app`` mounts the routers; FastAPI copies routes (and
+the router-level dependencies) at include time. ``tests/unit/test_route_auth.py`` enumerates
+every route and fails if anything outside the public allowlist is reachable without a session.
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api import health, import_profiles
+from app.api import auth, health, import_profiles, workspace
+from app.auth.deps import require_auth, verify_origin
 from app.core.errors import ErrorResponse
 
 API_V1_PREFIX = "/api/v1"
 
+_ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
+    422: {"model": ErrorResponse, "description": "Validation error"},
+    500: {"model": ErrorResponse, "description": "Unexpected error"},
+}
+
+public_api = APIRouter(
+    prefix=API_V1_PREFIX,
+    dependencies=[Depends(verify_origin)],
+    responses={
+        **_ERROR_RESPONSES,
+        403: {"model": ErrorResponse, "description": "Origin rejected"},
+    },
+)
+public_api.include_router(health.router)
+public_api.include_router(auth.router)
+
 api_v1 = APIRouter(
     prefix=API_V1_PREFIX,
+    dependencies=[Depends(verify_origin), Depends(require_auth)],
     responses={
-        422: {"model": ErrorResponse, "description": "Validation error"},
-        500: {"model": ErrorResponse, "description": "Unexpected error"},
+        **_ERROR_RESPONSES,
+        401: {"model": ErrorResponse, "description": "Authentication required"},
+        403: {"model": ErrorResponse, "description": "Origin or CSRF check failed"},
     },
 )
 
-api_v1.include_router(health.router)
+api_v1.include_router(workspace.router)
 api_v1.include_router(import_profiles.router)
 # Feature routers (one line each), e.g.:
 # api_v1.include_router(ledger_routes.router)  # TODO(WI-07)
