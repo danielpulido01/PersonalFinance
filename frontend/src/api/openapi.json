@@ -214,6 +214,75 @@
         "title": "AccountRead",
         "type": "object"
       },
+      "AccountReconciliationRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/CheckpointRead"
+            },
+            "title": "Checkpoints",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "last_reconciled_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Reconciled Date"
+          },
+          "ledger_balance": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ledger Balance",
+            "type": "string"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/StatementReconciliationRead"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          }
+        },
+        "required": [
+          "account_id",
+          "currency",
+          "status",
+          "ledger_balance",
+          "last_reconciled_date",
+          "checkpoints",
+          "statements",
+          "missing_inputs"
+        ],
+        "title": "AccountReconciliationRead",
+        "type": "object"
+      },
       "AccountStatus": {
         "enum": [
           "active",
@@ -522,6 +591,76 @@
           "kind"
         ],
         "title": "Body_importMarketData",
+        "type": "object"
+      },
+      "CheckpointRead": {
+        "properties": {
+          "as_of_date": {
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "difference": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Difference",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`opening` (balance before the day) or `closing` (end of day).",
+            "title": "Kind",
+            "type": "string"
+          },
+          "ledger_balance": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Ledger Balance",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "format": "uuid",
+            "title": "Snapshot Id",
+            "type": "string"
+          },
+          "source_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File Id"
+          },
+          "statement_balance": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Statement Balance",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "as_of_date",
+          "kind",
+          "source_file_id",
+          "statement_balance",
+          "ledger_balance",
+          "difference",
+          "status"
+        ],
+        "title": "CheckpointRead",
         "type": "object"
       },
       "ChunkResponse": {
@@ -3506,18 +3645,185 @@
       },
       "ReconciliationRead": {
         "properties": {
-          "note": {
-            "description": "Reconciliation against statement balances is not computed yet (WI-08).",
-            "title": "Note",
+          "basis": {
+            "description": "`booked` once approved (ledger rows); `statement_preview` before approval.",
+            "title": "Basis",
             "type": "string"
+          },
+          "booked_movement": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Booked Movement",
+            "type": "string"
+          },
+          "closing_balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Balance"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "closing - expected_closing",
+            "title": "Difference"
+          },
+          "expected_closing": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "opening + booked movements",
+            "title": "Expected Closing"
+          },
+          "ledger_closing": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ledger balance at period_end (when the ledger is anchored).",
+            "title": "Ledger Closing"
+          },
+          "ledger_difference": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Difference"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "statement_movement": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of every statement row (null if a row has no readable amount).",
+            "title": "Statement Movement"
           },
           "status": {
             "$ref": "#/components/schemas/ReconciliationStatus"
+          },
+          "unmatched_rows": {
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedRowRead"
+            },
+            "title": "Unmatched Rows",
+            "type": "array"
           }
         },
         "required": [
           "status",
-          "note"
+          "basis",
+          "period_start",
+          "period_end",
+          "opening_balance",
+          "closing_balance",
+          "statement_movement",
+          "booked_movement",
+          "expected_closing",
+          "difference",
+          "ledger_closing",
+          "ledger_difference",
+          "unmatched_rows",
+          "missing_inputs"
         ],
         "title": "ReconciliationRead",
         "type": "object"
@@ -4198,6 +4504,201 @@
         "title": "StatementLabels",
         "type": "object"
       },
+      "StatementReconciliationRead": {
+        "properties": {
+          "basis": {
+            "description": "`booked` once approved (ledger rows); `statement_preview` before approval.",
+            "title": "Basis",
+            "type": "string"
+          },
+          "booked_movement": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Booked Movement",
+            "type": "string"
+          },
+          "closing_balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing Balance"
+          },
+          "difference": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "closing - expected_closing",
+            "title": "Difference"
+          },
+          "expected_closing": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "opening + booked movements",
+            "title": "Expected Closing"
+          },
+          "import_id": {
+            "format": "uuid",
+            "title": "Import Id",
+            "type": "string"
+          },
+          "import_status": {
+            "$ref": "#/components/schemas/ImportStage"
+          },
+          "ledger_closing": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ledger balance at period_end (when the ledger is anchored).",
+            "title": "Ledger Closing"
+          },
+          "ledger_difference": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Difference"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "statement_movement": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sum of every statement row (null if a row has no readable amount).",
+            "title": "Statement Movement"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          },
+          "unmatched_rows": {
+            "items": {
+              "$ref": "#/components/schemas/UnmatchedRowRead"
+            },
+            "title": "Unmatched Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "basis",
+          "period_start",
+          "period_end",
+          "opening_balance",
+          "closing_balance",
+          "statement_movement",
+          "booked_movement",
+          "expected_closing",
+          "difference",
+          "ledger_closing",
+          "ledger_difference",
+          "unmatched_rows",
+          "missing_inputs",
+          "import_id",
+          "import_status"
+        ],
+        "title": "StatementReconciliationRead",
+        "type": "object"
+      },
       "SyncResponse": {
         "properties": {
           "cik": {
@@ -4273,6 +4774,277 @@
           "sources"
         ],
         "title": "SyncResponse",
+        "type": "object"
+      },
+      "TransferKind": {
+        "description": "What an internal transfer is, from the owner's point of view (never consumption).",
+        "enum": [
+          "card_repayment",
+          "card_cash_advance",
+          "internal_transfer"
+        ],
+        "title": "TransferKind",
+        "type": "string"
+      },
+      "TransferLegRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "account_label": {
+            "title": "Account Label",
+            "type": "string"
+          },
+          "account_subtype": {
+            "title": "Account Subtype",
+            "type": "string"
+          },
+          "amount": {
+            "description": "Signed from the account's view (+ = money in).",
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "booked_date": {
+            "format": "date",
+            "title": "Booked Date",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "source_event_id": {
+            "format": "uuid",
+            "title": "Source Event Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_event_id",
+          "account_id",
+          "account_label",
+          "account_subtype",
+          "booked_date",
+          "amount",
+          "currency",
+          "description",
+          "reference"
+        ],
+        "title": "TransferLegRead",
+        "type": "object"
+      },
+      "TransferMatchStatus": {
+        "enum": [
+          "proposed",
+          "confirmed",
+          "rejected"
+        ],
+        "title": "TransferMatchStatus",
+        "type": "string"
+      },
+      "TransferRead": {
+        "properties": {
+          "ambiguous": {
+            "description": "A leg also appears in another open candidate; the owner must choose.",
+            "title": "Ambiguous",
+            "type": "boolean"
+          },
+          "business_days_apart": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Days Apart"
+          },
+          "confidence": {
+            "description": "high / medium / low",
+            "title": "Confidence",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "cross_currency": {
+            "title": "Cross Currency",
+            "type": "boolean"
+          },
+          "entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Entry Ids",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "implied_rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Executed CRC per USD implied by both amounts (cross-currency only).",
+            "title": "Implied Rate"
+          },
+          "inflow": {
+            "$ref": "#/components/schemas/TransferLegRead"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TransferKind",
+            "description": "card_repayment / card_cash_advance / internal_transfer (never consumption)."
+          },
+          "match_score": {
+            "description": "0..1 confidence score (decimal string).",
+            "title": "Match Score",
+            "type": "string"
+          },
+          "outflow": {
+            "$ref": "#/components/schemas/TransferLegRead"
+          },
+          "reference_match": {
+            "title": "Reference Match",
+            "type": "boolean"
+          },
+          "rejected_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Reason"
+          },
+          "requires_confirmation": {
+            "description": "True while the candidate is proposed.",
+            "title": "Requires Confirmation",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TransferMatchStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "kind",
+          "match_score",
+          "confidence",
+          "requires_confirmation",
+          "ambiguous",
+          "cross_currency",
+          "business_days_apart",
+          "reference_match",
+          "implied_rate",
+          "outflow",
+          "inflow",
+          "confirmed_at",
+          "entry_ids",
+          "rejected_reason"
+        ],
+        "title": "TransferRead",
+        "type": "object"
+      },
+      "UnmatchedRowRead": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ledger sign; null when the row has no amount.",
+            "title": "Amount"
+          },
+          "booked_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booked Date"
+          },
+          "row_number": {
+            "title": "Row Number",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Staged row status (rejected, invalid, valid, ...).",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_number",
+          "status",
+          "booked_date",
+          "amount"
+        ],
+        "title": "UnmatchedRowRead",
         "type": "object"
       },
       "ValueStatus": {
@@ -4616,6 +5388,90 @@
         "summary": "Create Account Route",
         "tags": [
           "accounts"
+        ]
+      }
+    },
+    "/api/v1/accounts/{account_id}/reconciliation": {
+      "get": {
+        "description": "Statement balance checkpoints vs the ledger, and each imported statement's check.",
+        "operationId": "getAccountReconciliation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountReconciliationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Get Account Reconciliation",
+        "tags": [
+          "reconciliation"
         ]
       }
     },
@@ -5374,7 +6230,7 @@
     },
     "/api/v1/imports/{import_id}": {
       "get": {
-        "description": "Status, validation counters, duplicate candidates and reconciliation placeholder.",
+        "description": "Status, validation counters, duplicate candidates and statement reconciliation.",
         "operationId": "getImport",
         "parameters": [
           {
@@ -7684,6 +8540,308 @@
         "summary": "Correct Transaction",
         "tags": [
           "transactions"
+        ]
+      }
+    },
+    "/api/v1/transfers": {
+      "get": {
+        "description": "Transfer candidates (default: open proposals), best score first.",
+        "operationId": "listTransfers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TransferMatchStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "proposed",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TransferRead"
+                  },
+                  "title": "Response Listtransfers",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "List Transfers",
+        "tags": [
+          "transfers"
+        ]
+      }
+    },
+    "/api/v1/transfers/{transfer_id}/confirm": {
+      "post": {
+        "description": "Confirm a candidate: both legs are re-booked as an internal transfer (idempotent).",
+        "operationId": "confirmTransfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Confirm Transfer Route",
+        "tags": [
+          "transfers"
+        ]
+      }
+    },
+    "/api/v1/transfers/{transfer_id}/reject": {
+      "post": {
+        "description": "Dismiss a candidate; its rows stay booked as imported (idempotent).",
+        "operationId": "rejectTransfer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Reject Transfer Route",
+        "tags": [
+          "transfers"
         ]
       }
     },
