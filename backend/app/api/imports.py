@@ -36,7 +36,9 @@ from app.ingestion.approval import (
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
+from app.intelligence.categorization.schemas import CategorySuggestionRead
 from app.ledger.reconciliation import compute_batch_reconciliation
+from app.portfolio.broker_import import is_broker_batch
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -62,6 +64,35 @@ class ImportCounters(BaseModel):
     accepted: int | None = Field(default=None, description="Set once approved.")
     skipped: int | None = None
     rejected: int | None = None
+    needs_review: int | None = Field(
+        default=None, description="Broker events kept for review instead of being posted."
+    )
+    issues: int | None = Field(default=None, description="Broker report issues (WI-13).")
+    positions_reported: int | None = None
+
+
+class ReconciliationItemRead(BaseModel):
+    """One broker snapshot check: computed (ledger/executions) vs reported."""
+
+    kind: Literal["position", "cash"]
+    account_id: uuid.UUID
+    instrument_id: uuid.UUID | None
+    currency: str
+    as_of: date | None
+    status: Literal["matched", "discrepancy", "unverified", "blocked"]
+    reported: MoneyStr | None = Field(description="Reported quantity (position) or cash.")
+    computed: MoneyStr | None
+    difference: MoneyStr | None = Field(description="reported - computed.")
+    pending: MoneyStr | None = Field(description="Cash effect of events kept for review.")
+    reasons: list[str]
+
+
+class ImportReconciliationRead(ReconciliationRead):
+    """Statement reconciliation (WI-08) plus broker snapshot checks (WI-15)."""
+
+    items: list[ReconciliationItemRead] = Field(
+        default_factory=list, description="Broker position and cash checks (WI-15)."
+    )
 
 
 class DuplicateRead(BaseModel):
@@ -83,7 +114,7 @@ class ImportRead(BaseModel):
     period_start: date | None
     period_end: date | None
     counters: ImportCounters
-    reconciliation: ReconciliationRead = Field(
+    reconciliation: ImportReconciliationRead = Field(
         description=(
             "Computed live against the current ledger on every read. `status` and the stored "
             "`counters` reflect the outcome at approval and can differ after later ledger changes "
@@ -127,6 +158,9 @@ def _counters(batch: ImportBatch) -> ImportCounters:
         accepted=approval.get("accepted"),
         skipped=approval.get("skipped"),
         rejected=approval.get("rejected"),
+        needs_review=approval.get("needs_review"),
+        issues=c.get("issues"),
+        positions_reported=c.get("positions_reported"),
     )
 
 
@@ -158,6 +192,18 @@ def _duplicates(db: DbSession, batch: ImportBatch) -> list[DuplicateRead]:
     return out
 
 
+def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRead:
+    base = ReconciliationRead.of(compute_batch_reconciliation(db, batch))
+    items = [
+        ReconciliationItemRead.model_validate(i)
+        for i in batch.counters.get("reconciliation", {}).get("items", [])
+    ]
+    fields = dict(base)
+    if is_broker_batch(batch):  # broker snapshot checks decide the status (WI-15)
+        fields["status"] = batch.reconciliation_status
+    return ImportReconciliationRead(**fields, items=items)
+
+
 def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
     """Response fields; ``detail=False`` (history list) skips duplicates and reconciliation."""
     job = parse_job_for(db, batch)
@@ -174,9 +220,7 @@ def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str
         "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
-        "reconciliation": ReconciliationRead.of(compute_batch_reconciliation(db, batch))
-        if detail
-        else None,
+        "reconciliation": _reconciliation(db, batch) if detail else None,
         "job": JobRead.of(job) if job is not None else None,
         "duplicate_candidates": _duplicates(db, batch) if detail else [],
     }
@@ -205,8 +249,15 @@ def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> I
     },
 )
 def create_import_route(
-    file: Annotated[UploadFile, File(description="CSV or XLSX statement (max size enforced).")],
-    account_id: Annotated[uuid.UUID, Form()],
+    *,
+    file: Annotated[
+        UploadFile,
+        File(description="CSV/XLSX statement or IBKR Flex XML report (max size enforced)."),
+    ],
+    account_id: Annotated[
+        uuid.UUID | None,
+        Form(description="Statement account; omit for IBKR reports (accounts per alias)."),
+    ] = None,
     profile_id: Annotated[uuid.UUID, Form(description="A stored import profile version.")],
     workspace: CurrentWorkspace,
     settings: AppSettings,
@@ -333,10 +384,20 @@ class StagedRowRead(BaseModel):
     original_description: str | None
     reference: str | None
     external_id: str | None
+    event_type: str | None = Field(
+        default=None, description="cash_transaction, broker_trade, broker_cash, corporate_action."
+    )
+    review_reason: str | None = Field(
+        default=None, description="Why an approved broker event was kept for review."
+    )
     occurrence_in_file: int | None
     duplicate: DuplicateInfo | None
     source_event_id: uuid.UUID | None
     entry_id: uuid.UUID | None
+    category_suggestion: CategorySuggestionRead | None = None
+    category_id: uuid.UUID | None = Field(
+        default=None, description="Category confirmed at approval, if any."
+    )
 
     @classmethod
     def of(cls, r: StagedRow, events: dict[uuid.UUID, SourceEvent] | None = None) -> StagedRowRead:
@@ -363,6 +424,8 @@ class StagedRowRead(BaseModel):
             original_description=n.get("original_description"),
             reference=n.get("reference"),
             external_id=r.external_id,
+            event_type=n.get("event_type"),
+            review_reason=n.get("review_reason"),
             occurrence_in_file=n.get("occurrence_in_file"),
             duplicate=DuplicateInfo(
                 reason=dup["reason"],
@@ -373,6 +436,8 @@ class StagedRowRead(BaseModel):
             else None,
             source_event_id=uid_or_none(n.get("source_event_id")),
             entry_id=uid_or_none(n.get("entry_id")),
+            category_suggestion=CategorySuggestionRead.from_json(n.get("category_suggestion")),
+            category_id=uid_or_none(n.get("category_id")),
         )
 
 
@@ -446,6 +511,10 @@ class DecisionIn(BaseModel):
 
     row_number: int = Field(ge=1)
     action: Literal["accept", "skip", "reject"]
+    category_id: uuid.UUID | None = Field(
+        default=None,
+        description="Confirmed category for an accepted row (books its income/expense leg).",
+    )
 
 
 class ApproveIn(BaseModel):
@@ -463,6 +532,11 @@ class ApproveIn(BaseModel):
     fx_rate_id: uuid.UUID | None = Field(
         default=None,
         description="Recorded rate for accounts outside the book currency (required there).",
+    )
+    accept_suggestions: bool = Field(
+        default=False,
+        description="Confirm the stored rule/keyword suggestion of accepted rows without an"
+        " explicit category (otherwise they stay in review/suspense).",
     )
 
 
@@ -512,8 +586,11 @@ def approve_import_route(
                 workspace.id,
                 import_id,
                 revision=body.revision,
-                decisions=[RowDecision(d.row_number, d.action) for d in body.decisions],
+                decisions=[
+                    RowDecision(d.row_number, d.action, d.category_id) for d in body.decisions
+                ],
                 fx_rate_id=body.fx_rate_id,
+                accept_suggestions=body.accept_suggestions,
                 transfer_window_business_days=settings.transfer_match_window_business_days,
             )
             out = ApprovalRead.of(result)

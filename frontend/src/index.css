@@ -52,4 +52,13 @@ body { margin: 0; }
 .warning { color: #7a4a00; }
 .success { color: #1a6b2f; }
 .notice { padding: 0.5rem 0.75rem; border-left: 4px solid #257de0; background: #f0f6fd; }
+/* Transactions (WI-09) */
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.reason { font-size: 0.85rem; }
+.badge-manual { font-weight: 600; }
+.badge-uncategorized { border-style: dashed; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100%); overflow-y: auto; padding: 1rem; background: #ffffff; border-left: 1px solid #d0d7de; box-shadow: -2px 0 8px rgba(0, 0, 0, 0.1); }
+.drawer-header { display: flex; justify-content: space-between; align-items: center; }
+.lineage-list dt { font-weight: 600; }
+.lineage-list dd { margin: 0 0 0.5rem 0; word-break: break-all; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

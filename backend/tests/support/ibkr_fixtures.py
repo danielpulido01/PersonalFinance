@@ -75,7 +75,11 @@ def account_info(account: str = ACCOUNT_ID) -> tuple[str, Attrs]:
 
 
 def _instrument(symbol: str) -> Attrs:
-    conid, isin = {"SYNA": ("900001", "US00SYNA0001"), "SYNB": ("900002", "US00SYNB0002")}[symbol]
+    conid, isin = {
+        "SYNA": ("900001", "US00SYNA0001"),
+        "SYNB": ("900002", "US00SYNB0002"),
+        "SYNC": ("900003", "US00SYNC0003"),
+    }[symbol]
     return {
         "currency": "USD",
         "assetCategory": "STK",
@@ -101,12 +105,15 @@ def trade(
     settle_date: str,
     level: str = "EXECUTION",
     account: str = ACCOUNT_ID,
+    currency: str = "USD",
+    commission_currency: str = "USD",
 ) -> tuple[str, Attrs]:
     return (
         "Trade",
         {
             "accountId": account,
             **_instrument(symbol),
+            "currency": currency,
             "tradeID": trade_id,
             "ibExecID": f"0000e{trade_id}.01",
             "transactionType": "ExchTrade",
@@ -116,7 +123,7 @@ def trade(
             "tradePrice": price,
             "proceeds": proceeds,
             "ibCommission": commission,
-            "ibCommissionCurrency": "USD",
+            "ibCommissionCurrency": commission_currency,
             "buySell": side,
             "levelOfDetail": level,
         },
@@ -315,6 +322,99 @@ def corporate_action() -> bytes:
     return render([(_stmt(), sections(corporate_actions=[action]))])
 
 
+#: WI-15 golden scenario: contribution, fee, buy, dividend, partial sell with known basis and a
+#: sell of SYNC, whose purchase predates the report (unknown basis, opening position unknown).
+GOLDEN_TRADES = [
+    trade("5100001", "SYNA", "BUY", "10", "100.25", "-1002.5", "-1", "20260406", "20260408"),
+    trade("5100002", "SYNA", "SELL", "-4", "110", "440", "-1", "20260413", "20260415"),
+    trade("5100003", "SYNC", "SELL", "-3", "20", "60", "-1", "20260420", "20260422"),
+]
+GOLDEN_CASH = [
+    cash("7100001", "Deposits/Withdrawals", "5000", "20260401", "SYNTHETIC CONTRIBUTION"),
+    cash("7100002", "Other Fees", "-10", "20260402", "SYNTHETIC MONTHLY FEE"),
+    cash("7100003", "Dividends", "4.00", "20260415", "SYNA CASH DIVIDEND USD 0.40", "SYNA"),
+]
+GOLDEN_CLOSING_CASH = Decimal("5000") - 10 - Decimal("1003.5") + 4 + 439 + 59
+GOLDEN_POSITIONS = [
+    position("SYNA", "6", "112.5", "675", "601.5"),
+    position("SYNC", "2", "21", "42", None),
+]
+
+
+def cross_currency_commissions() -> bytes:
+    """A USD trade charged a CRC commission and a CRC trade charged a USD commission."""
+    trades = [
+        trade(
+            "5000101",
+            "SYNA",
+            "BUY",
+            "2",
+            "100",
+            "-200",
+            "-750",
+            "20260406",
+            "20260408",
+            commission_currency="CRC",
+        ),
+        trade(
+            "5000102",
+            "SYNC",
+            "BUY",
+            "3",
+            "25000",
+            "-75000",
+            "-2",
+            "20260407",
+            "20260409",
+            currency="CRC",
+        ),
+    ]
+    return render(
+        [
+            (
+                _stmt(),
+                sections(trades=trades, cash_rows=[CASH[0]]),
+            )
+        ]
+    )
+
+
+def golden() -> bytes:
+    report = (
+        "CashReport",
+        [
+            (
+                "CashReportCurrency",
+                {
+                    "accountId": ACCOUNT_ID,
+                    "currency": "USD",
+                    "levelOfDetail": "Currency",
+                    "fromDate": "20260401",
+                    "toDate": "20260430",
+                    "startingCash": "0",
+                    "endingCash": str(GOLDEN_CLOSING_CASH),
+                    "depositWithdrawals": "5000",
+                    "dividends": "4.00",
+                    "otherFees": "-10",
+                },
+            )
+        ],
+    )
+    return render(
+        [
+            (
+                _stmt(),
+                sections(
+                    trades=GOLDEN_TRADES,
+                    cash_rows=GOLDEN_CASH,
+                    positions=GOLDEN_POSITIONS,
+                    report=report,
+                ),
+            )
+        ]
+    )
+
+
 def malformed() -> bytes:
     return success()[:-60]
 
@@ -338,6 +438,7 @@ FIXTURES = {
     "synthetic_flex_corporate_action.xml": corporate_action,
     "synthetic_flex_malformed.xml": malformed,
     "synthetic_flex_xxe.xml": xxe,
+    "synthetic_flex_golden.xml": golden,
 }
 
 

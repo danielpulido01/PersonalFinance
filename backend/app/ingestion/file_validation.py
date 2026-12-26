@@ -15,7 +15,7 @@ from pathlib import PurePath
 from typing import BinaryIO, Final
 
 from app.ingestion.errors import FileErrorCode, ImportFileError
-from app.ingestion.profiles import ImportFormat
+from app.ingestion.profiles import ProfileFormat
 
 DEFAULT_MAX_FILE_BYTES: Final = 15 * 1024 * 1024
 _CHUNK = 64 * 1024
@@ -37,7 +37,11 @@ _BINARY_SIGNATURES: Final = (
 )
 _MACRO_EXTENSIONS: Final = frozenset({".xlsm", ".xltm", ".xlam", ".xlsb", ".xla"})
 _UNSUPPORTED_SPREADSHEETS: Final = frozenset({".xls", ".xlt", ".ods", ".numbers"})
-_EXTENSIONS: Final[dict[str, ImportFormat]] = {".csv": "csv", ".xlsx": "xlsx"}
+_EXTENSIONS: Final[dict[str, ProfileFormat]] = {
+    ".csv": "csv",
+    ".xlsx": "xlsx",
+    ".xml": "ibkr_flex_xml",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +61,7 @@ DEFAULT_ARCHIVE_LIMITS: Final = ArchiveLimits()
 class ValidatedFile:
     data: bytes
     sha256: str
-    format: ImportFormat
+    format: ProfileFormat
 
 
 def read_bounded(stream: BinaryIO, max_bytes: int = DEFAULT_MAX_FILE_BYTES) -> tuple[bytes, str]:
@@ -76,7 +80,7 @@ def read_bounded(stream: BinaryIO, max_bytes: int = DEFAULT_MAX_FILE_BYTES) -> t
     return buffer.getvalue(), digest.hexdigest()
 
 
-def format_from_filename(filename: str) -> ImportFormat:
+def format_from_filename(filename: str) -> ProfileFormat:
     """Map the (client-supplied) file name's extension to a format; the name is not stored."""
     suffix = PurePath(filename.replace("\\", "/")).suffix.lower()
     if suffix in _MACRO_EXTENSIONS:
@@ -89,7 +93,7 @@ def format_from_filename(filename: str) -> ImportFormat:
         raise ImportFileError(FileErrorCode.UNSUPPORTED_EXTENSION) from None
 
 
-def check_signature(data: bytes, fmt: ImportFormat) -> None:
+def check_signature(data: bytes, fmt: ProfileFormat) -> None:
     """Content must match the claimed format (magic bytes, no binary payload in CSV)."""
     if not data:
         raise ImportFileError(FileErrorCode.EMPTY_FILE)
@@ -166,7 +170,7 @@ def validate_upload(
     filename: str,
     *,
     max_bytes: int = DEFAULT_MAX_FILE_BYTES,
-    expected_format: ImportFormat | None = None,
+    expected_format: ProfileFormat | None = None,
     archive_limits: ArchiveLimits = DEFAULT_ARCHIVE_LIMITS,
 ) -> ValidatedFile:
     """Run every upload check; returns the bytes, their SHA-256 and the detected format.

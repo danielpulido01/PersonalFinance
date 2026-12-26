@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FlexQueryResponse queryName="Synthetic activity" type="AF">
+  <FlexStatements count="1">
+    <FlexStatement accountId="SYNTH0001" fromDate="20260401" toDate="20260430" period="LastMonth" whenGenerated="20260501;083000">
+      <AccountInformation accountId="SYNTH0001" acctAlias="" currency="USD" accountType="Individual" name="Synthetic Owner" />
+      <Trades>
+        <Trade accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNA" description="SYNTHETIC SYNA INC" conid="900001" securityID="US00SYNA0001" securityIDType="ISIN" isin="US00SYNA0001" listingExchange="NASDAQ" tradeID="5100001" ibExecID="0000e5100001.01" transactionType="ExchTrade" tradeDate="20260406" settleDateTarget="20260408" quantity="10" tradePrice="100.25" proceeds="-1002.5" ibCommission="-1" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="EXECUTION" />
+        <Trade accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNA" description="SYNTHETIC SYNA INC" conid="900001" securityID="US00SYNA0001" securityIDType="ISIN" isin="US00SYNA0001" listingExchange="NASDAQ" tradeID="5100002" ibExecID="0000e5100002.01" transactionType="ExchTrade" tradeDate="20260413" settleDateTarget="20260415" quantity="-4" tradePrice="110" proceeds="440" ibCommission="-1" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="EXECUTION" />
+        <Trade accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNC" description="SYNTHETIC SYNC INC" conid="900003" securityID="US00SYNC0003" securityIDType="ISIN" isin="US00SYNC0003" listingExchange="NASDAQ" tradeID="5100003" ibExecID="0000e5100003.01" transactionType="ExchTrade" tradeDate="20260420" settleDateTarget="20260422" quantity="-3" tradePrice="20" proceeds="60" ibCommission="-1" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="EXECUTION" />
+      </Trades>
+      <CashTransactions>
+        <CashTransaction accountId="SYNTH0001" currency="USD" dateTime="20260401;000000" settleDate="20260401" amount="5000" type="Deposits/Withdrawals" description="SYNTHETIC CONTRIBUTION" levelOfDetail="DETAIL" transactionID="7100001" />
+        <CashTransaction accountId="SYNTH0001" currency="USD" dateTime="20260402;000000" settleDate="20260402" amount="-10" type="Other Fees" description="SYNTHETIC MONTHLY FEE" levelOfDetail="DETAIL" transactionID="7100002" />
+        <CashTransaction accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNA" description="SYNA CASH DIVIDEND USD 0.40" conid="900001" securityID="US00SYNA0001" securityIDType="ISIN" isin="US00SYNA0001" listingExchange="NASDAQ" dateTime="20260415;000000" settleDate="20260415" amount="4.00" type="Dividends" levelOfDetail="DETAIL" transactionID="7100003" />
+      </CashTransactions>
+      <OpenPositions>
+        <OpenPosition accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNA" description="SYNTHETIC SYNA INC" conid="900001" securityID="US00SYNA0001" securityIDType="ISIN" isin="US00SYNA0001" listingExchange="NASDAQ" reportDate="20260430" position="6" markPrice="112.5" positionValue="675" side="Long" levelOfDetail="SUMMARY" costBasisMoney="601.5" />
+        <OpenPosition accountId="SYNTH0001" currency="USD" assetCategory="STK" symbol="SYNC" description="SYNTHETIC SYNC INC" conid="900003" securityID="US00SYNC0003" securityIDType="ISIN" isin="US00SYNC0003" listingExchange="NASDAQ" reportDate="20260430" position="2" markPrice="21" positionValue="42" side="Long" levelOfDetail="SUMMARY" />
+      </OpenPositions>
+      <CashReport>
+        <CashReportCurrency accountId="SYNTH0001" currency="USD" levelOfDetail="Currency" fromDate="20260401" toDate="20260430" startingCash="0" endingCash="4488.5" depositWithdrawals="5000" dividends="4.00" otherFees="-10" />
+      </CashReport>
+      <CorporateActions />
+    </FlexStatement>
+  </FlexStatements>
+</FlexQueryResponse>

@@ -719,6 +719,10 @@ def _system_account(
     return account
 
 
+#: Public get-or-create for workspace system accounts (used by categorization, WI-09).
+system_account = _system_account
+
+
 def opening_equity_account(session: Session, workspace_id: uuid.UUID) -> Account:
     return _system_account(
         session,

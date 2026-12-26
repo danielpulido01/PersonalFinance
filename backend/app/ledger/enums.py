@@ -124,7 +124,10 @@ class EntrySourceRole(StrEnum):
 
 
 class FlowGroup(StrEnum):
+    """Category flow group (no DB CHECK); drives report grouping and the category ledger leg."""
+
     INCOME = "income"
+    INVESTMENT_INCOME = "investment_income"
     CONSUMPTION = "consumption"
     FEE = "fee"
     TAX = "tax"
