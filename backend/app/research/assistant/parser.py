@@ -32,8 +32,9 @@ class IssuerRef:
 _PRIVATE_RE = re.compile(
     r"(?i)\b(?:my|our|mine)\s+(?:[a-z-]+\s+){0,2}(?:accounts?|portfolio|holdings?|positions?|"
     r"balances?|transactions?|spending|budget|cash\s*flow|income|salary|savings|"
-    r"investments?|net\s+worth|trades?|statements?|card|loans?|debts?|expenses?)\b"
+    r"investments?|net\s+worth|trades?|statements?|card|loans?|debts?|expenses?|cost\s+basis)\b"
     r"|\bnet\s+worth\b|\b(?:should\s+i|do\s+i\s+own|i\s+own|i\s+hold)\b"
+    r"|\bi\s+(?:spent|spend|paid|pay|bought|sold|earned|owe)\b"
 )
 
 #: metric key -> phrases (lower case, matched on word boundaries).

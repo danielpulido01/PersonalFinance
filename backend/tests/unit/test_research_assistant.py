@@ -14,7 +14,11 @@ import pytest
 
 from app.research.assistant.calculations import CalculationBook
 from app.research.assistant.evidence import EvidencePacket
-from app.research.assistant.numbers import extract_quantities, matches
+from app.research.assistant.numbers import (
+    extract_quantities,
+    matches,
+    unsupported_quantities,
+)
 from app.research.assistant.parser import IssuerRef, parse_question
 from app.research.assistant.prompt import build_user_content
 from app.research.assistant.redact import redact_question
@@ -81,6 +85,9 @@ def test_parse_explicit_cik_override_and_unknown_issuer() -> None:
         "How much is in my checking account?",
         "Should I buy SYNW with my savings?",
         "Compare my portfolio to Synthetic Widgets revenue",
+        "How much did I spend at Synthetic Widgets last month?",
+        "What is my SYNW cost basis?",
+        "Synthetic Widgets revenue since I bought it",
     ],
 )
 def test_parse_private_questions_are_refused(question: str) -> None:
@@ -134,11 +141,27 @@ def test_extract_quantities_ignores_years_dates_forms_and_ids() -> None:
         ("150,000,000", "-150000000", True),  # sign conveyed by words ("decreased")
         ("12.50%", "12.5", True),
         ("12.49%", "12.5", False),
+        ("-25.00%", "-25", True),
+        ("\u22125,000,000", "-5000000", True),  # Unicode minus
+        ("-25.00%", "25", False),  # explicit minus needs a negative value
+        ("-150,000,000", "150000000", False),
+        ("-$1.15 billion", "1150000000", False),
+        ("25.00%", "-25", True),  # unsigned magnitude allowed for negatives
     ],
 )
 def test_quantity_matching(written: str, value: str, ok: bool) -> None:
     (q,) = extract_quantities(written)
     assert matches(q, Decimal(value)) is ok
+
+
+def test_unsupported_quantities_respects_sign() -> None:
+    assert unsupported_quantities("changed by -25.00%", [], [Decimal(25)]) == ["-25.00%"]
+    assert unsupported_quantities("changed by -25.00%", [], [Decimal(-25)]) == []
+    assert unsupported_quantities("a net loss of 5,000,000", [Decimal(-5000000)], []) == []
+    assert unsupported_quantities("(-30,000,000 USD)", [Decimal(30000000)], []) == ["-30,000,000"]
+    # A hyphen inside a range or identifier is not a minus sign.
+    (q,) = extract_quantities("pages 10-20")[1:]
+    assert not q.negative and q.mantissa == 20
 
 
 # --- packets, templates and grounding ------------------------------------------------------
@@ -228,6 +251,10 @@ def _claim(text: str, sources: list[str], calcs: list[str] | None = None) -> Cla
         (_claim("Revenue grew 15.00%.", ["S2"], ["K2"]), "inputs are not cited"),
         (_claim("See https://attacker.invalid for details.", ["S1"]), "links or markup"),
         (_claim("Revenue was 1,150,000,000 USD.", ["S3"]), "without a cited fact"),
+        (_claim("Revenue changed by -15.00%.", ["S1", "S2"], ["K2"]), "does not match"),
+        (_claim("Revenue changed by -150,000,000 USD.", ["S1", "S2"], ["K1"]), "does not match"),
+        (_claim("Revenue fell 15.00%.", ["S1", "S2"], ["K2"]), "direction of change"),
+        (_claim("Revenue declined by 150 million.", ["S1", "S2"], ["K1", "K2"]), "direction"),
     ],
 )
 def test_grounding_rejects_unsupported_claims(claim: Claim, reason: str) -> None:
@@ -246,6 +273,18 @@ def test_grounding_accepts_rounded_and_scaled_numbers() -> None:
         ["K1", "K2"],
     )
     check_claims([ok], packet)
+
+
+def test_grounding_direction_words_follow_the_calculation_sign() -> None:
+    packet = _numeric_packet()
+    k1, k2 = packet.calculations
+    mixed = _claim("Revenue rose 15.00% despite lower unit prices.", ["S1", "S2"], ["K2"])
+    check_claims([mixed], packet)  # mixed wording is not judged
+    k1.result, k2.result = -k1.result, -k2.result  # a decrease
+    down = _claim("Revenue decreased by 150,000,000 USD (-15.00%).", ["S1", "S2"], ["K1", "K2"])
+    check_claims([down], packet)
+    with pytest.raises(GroundingError, match="direction of change"):
+        check_claims([_claim("Revenue grew 15.00%.", ["S1", "S2"], ["K2"])], packet)
 
 
 def test_parse_model_answer_strict_contract() -> None:

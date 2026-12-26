@@ -79,6 +79,9 @@ class StoredRun:
 
 
 def tokens_used_today(session: Session, now: datetime) -> int:
+    """Tokens recorded today (UTC). The budget check that uses it is read-then-call, not
+    atomic: concurrent requests may overshoot the daily cap by at most one call each. That is
+    acceptable for a single-user local app."""
     start = datetime.combine(now.astimezone(UTC).date(), dtime.min, tzinfo=UTC)
     used = session.execute(
         select(

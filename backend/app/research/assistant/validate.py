@@ -8,7 +8,10 @@ A claim is accepted only when:
 * every quantity in it (outside dates, years, form names and the cited units/titles) matches,
   at the written precision, a cited fact/observation value or a cited calculation result.
   Percentages must match a percent calculation (or a percent-unit observation). A quantitative
-  claim citing only filing passages is rejected.
+  claim citing only filing passages is rejected. A number written with an explicit minus must
+  match a negative value;
+* when every cited change calculation points the same way, the claim does not describe the
+  change with only the opposite direction ("fell 25.00%" for a +25 % change).
 
 Any failure rejects the whole model answer; the caller then falls back to the deterministic
 answer or the raw cited evidence (never an invented answer).
@@ -25,9 +28,18 @@ from pydantic import ValidationError
 
 from app.research.assistant.evidence import EvidencePacket
 from app.research.assistant.numbers import extract_quantities, unsupported_quantities
-from app.research.assistant.schemas import Claim, ModelAnswer
+from app.research.assistant.schemas import Calculation, Claim, ModelAnswer
 
 _UNSAFE_RE = re.compile(r"(?i)https?://|www\.|<[a-z/!]|javascript:|\]\(")
+_RISE_RE = re.compile(
+    r"(?i)\b(?:rose|rise[sn]?|rising|increas(?:e|ed|es|ing)|gr[eo]w(?:n|s|th|ing)?|"
+    r"climb(?:ed|s|ing)?|gain(?:ed|s)?|up|higher|jump(?:ed|s)?|improv(?:e|ed|es|ing))\b"
+)
+_FALL_RE = re.compile(
+    r"(?i)\b(?:f[ae]ll(?:en|s|ing)?|decreas(?:e|ed|es|ing)|declin(?:e|ed|es|ing)|"
+    r"dropp?(?:ed|s|ing)?|down|lower|shr[ai]nk(?:s|ing)?|shrunk|"
+    r"contract(?:ed|ion)|reduc(?:e|ed|es|tion|ing)|plung(?:e|ed|es))\b"
+)
 MAX_LIMITATION_CHARS = 400
 
 
@@ -70,6 +82,7 @@ def check_claim(claim: Claim, packet: EvidencePacket) -> None:
             *(e.issuer_name or "" for e in cited),
         ],
     )
+    _check_direction(claim, text, cited_calcs)
     quantities = extract_quantities(text)
     if not quantities:
         return
@@ -90,6 +103,23 @@ def check_claim(claim: Claim, packet: EvidencePacket) -> None:
     if bad:
         raise GroundingError(
             f"{claim.claim_id}: quantity {bad[0]!r} does not match the cited facts/calculations"
+        )
+
+
+def _check_direction(claim: Claim, text: str, cited_calcs: Sequence[Calculation]) -> None:
+    """Reject a claim whose direction words contradict every cited change calculation.
+
+    Conservative: only applies when all cited calculations share a non-zero sign and the text
+    uses only opposite-direction words (mixed wording, e.g. "rose despite lower costs", passes).
+    """
+    signs = {calc.result > 0 for calc in cited_calcs if calc.result != 0}
+    if len(signs) != 1:
+        return
+    positive = signs.pop()
+    rises, falls = bool(_RISE_RE.search(text)), bool(_FALL_RE.search(text))
+    if (positive and falls and not rises) or (not positive and rises and not falls):
+        raise GroundingError(
+            f"{claim.claim_id}: direction of change contradicts the cited calculations"
         )
 
 
