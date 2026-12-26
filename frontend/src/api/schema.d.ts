@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/api/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["listAccounts"];
+        put?: never;
+        /**
+         * Create Account Route
+         * @description Create an account; an opening balance is booked against Opening equity (not income).
+         */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -236,6 +257,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transactions
+         * @description Posted and reversed journal entries, newest first (``effective_date``, then id).
+         */
+        get: operations["listTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transactions/{entry_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct Transaction
+         * @description Reverse a posted entry and optionally post its replacement, in one transaction.
+         */
+        post: operations["correctTransaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspace": {
         parameters: {
             query?: never;
@@ -257,6 +318,92 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountCreate
+         * @example {
+         *       "currency": "USD",
+         *       "label": "Synthetic checking USD",
+         *       "opening_balance": {
+         *         "amount": "1000.00",
+         *         "effective_date": "2026-01-01"
+         *       },
+         *       "subtype": "checking",
+         *       "type": "asset"
+         *     }
+         */
+        AccountCreate: {
+            /** Currency */
+            currency?: string | null;
+            /** Institution Alias */
+            institution_alias?: string | null;
+            /**
+             * Label
+             * @description Alias only; never an account or card number.
+             */
+            label: string;
+            opening_balance?: components["schemas"]["OpeningBalanceIn"] | null;
+            /** Subtype */
+            subtype: string;
+            type: components["schemas"]["AccountType"];
+        };
+        /** AccountCreated */
+        AccountCreated: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Institution Alias */
+            institution_alias: string | null;
+            /** Label */
+            label: string;
+            /** Opening Entry Id */
+            opening_entry_id?: string | null;
+            status: components["schemas"]["AccountStatus"];
+            /** Subtype */
+            subtype: string;
+            type: components["schemas"]["AccountType"];
+        };
+        /** AccountRead */
+        AccountRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Institution Alias */
+            institution_alias: string | null;
+            /** Label */
+            label: string;
+            status: components["schemas"]["AccountStatus"];
+            /** Subtype */
+            subtype: string;
+            type: components["schemas"]["AccountType"];
+        };
+        /**
+         * AccountStatus
+         * @enum {string}
+         */
+        AccountStatus: "active" | "closed";
+        /**
+         * AccountType
+         * @enum {string}
+         */
+        AccountType: "asset" | "liability" | "income" | "expense" | "equity";
         /** AuthStatusResponse */
         AuthStatusResponse: {
             /** Authenticated */
@@ -306,6 +453,83 @@ export interface components {
             /** Value Date */
             value_date?: string | null;
         };
+        /** CorrectionCreate */
+        CorrectionCreate: {
+            /**
+             * Reason Code
+             * @description Short slug, e.g. `wrong_amount` (no free text).
+             */
+            reason_code: string;
+            /** @description Omit to void the entry (reversal only). */
+            replacement?: components["schemas"]["ReplacementIn"] | null;
+            /**
+             * Reversal Date
+             * @description Defaults to the original entry's effective date.
+             */
+            reversal_date?: string | null;
+        };
+        /** CorrectionRead */
+        CorrectionRead: {
+            /**
+             * Original Id
+             * Format: uuid
+             */
+            original_id: string;
+            replacement: components["schemas"]["EntryRead"] | null;
+            /**
+             * Replayed
+             * @description True when this key was already applied.
+             */
+            replayed: boolean;
+            reversal: components["schemas"]["EntryRead"];
+        };
+        /** EntryPage */
+        EntryPage: {
+            /** Items */
+            items: components["schemas"]["EntryRead"][];
+            /**
+             * Next Cursor
+             * @description Opaque; pass as `cursor` for the next page.
+             */
+            next_cursor: string | null;
+        };
+        /** EntryRead */
+        EntryRead: {
+            /** Description */
+            description: string | null;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Policy Version */
+            policy_version: string;
+            /** Posted At */
+            posted_at: string | null;
+            /** Postings */
+            postings: components["schemas"]["PostingRead"][];
+            /** Reversal Of */
+            reversal_of: string | null;
+            /** Reversed By */
+            reversed_by?: string | null;
+            status: components["schemas"]["EntryStatus"];
+            /** Type */
+            type: string;
+        };
+        /**
+         * EntryStatus
+         * @description Journal entry lifecycle: ``draft -> posted -> reversed``.
+         *
+         *     Only drafts are mutable. ``posted -> reversed`` is the single allowed change to a posted
+         *     entry (status only); corrections are a reversal entry plus a replacement entry.
+         * @enum {string}
+         */
+        EntryStatus: "draft" | "posted" | "reversed";
         /**
          * ErrorResponse
          * @description Error body returned by every failing API call.
@@ -762,6 +986,89 @@ export interface components {
             /** Thousands Separator */
             thousands_separator?: ("," | "." | " " | "'" | " " | " ") | null;
         };
+        /** OpeningBalanceIn */
+        OpeningBalanceIn: {
+            /**
+             * Amount
+             * @description Natural sign: positive = money held (asset) or owed (liability).
+             * @example 1234.56
+             */
+            amount: string;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /**
+             * Fx Rate Id
+             * @description Recorded rate, required when currency != book currency.
+             */
+            fx_rate_id?: string | null;
+        };
+        /** PostingIn */
+        PostingIn: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Amount
+             * @description Signed native amount: debit positive, credit negative.
+             * @example 1234.56
+             */
+            amount: string;
+            /** Category Id */
+            category_id?: string | null;
+            /** Currency */
+            currency: string;
+            /** Fx Rate Id */
+            fx_rate_id?: string | null;
+            /** Instrument Id */
+            instrument_id?: string | null;
+            /** Quantity */
+            quantity?: string | null;
+        };
+        /** PostingRead */
+        PostingRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Book Currency */
+            book_currency: string;
+            /** Category Id */
+            category_id: string | null;
+            /** Currency */
+            currency: string;
+            /** Fx Rate Id */
+            fx_rate_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Rate Used
+             * @example 1234.56
+             */
+            rate_used: string;
+            /**
+             * Signed Amount Book
+             * @example 1234.56
+             */
+            signed_amount_book: string;
+            /**
+             * Signed Amount Native
+             * @example 1234.56
+             */
+            signed_amount_native: string;
+            /** Signed Quantity */
+            signed_quantity: string | null;
+        };
         /**
          * PriceKind
          * @enum {string}
@@ -773,6 +1080,23 @@ export interface components {
          * @enum {string}
          */
         RateBasis: "reference" | "actual";
+        /** ReplacementIn */
+        ReplacementIn: {
+            /** Description */
+            description?: string | null;
+            /**
+             * Effective Date
+             * Format: date
+             */
+            effective_date: string;
+            /** Postings */
+            postings: components["schemas"]["PostingIn"][];
+            /**
+             * Type
+             * @default standard
+             */
+            type: string;
+        };
         /** SessionResponse */
         SessionResponse: {
             /**
@@ -846,6 +1170,142 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccounts: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["AccountStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountRead"][];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountCreated"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1686,6 +2146,161 @@ export interface operations {
             };
             /** @description FRED disabled (no key) or rate limited */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listTransactions: {
+        parameters: {
+            query?: {
+                start_date?: string | null;
+                end_date?: string | null;
+                account_id?: string | null;
+                currency?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryPage"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    correctTransaction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated key; retries with the same key return the same result. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionRead"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CorrectionRead"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
