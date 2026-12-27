@@ -6,25 +6,20 @@ owner's research activity is not exposed, but no private-schema data is read her
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from fastapi import APIRouter, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import Settings
-from app.core.db import DbSession, get_session_factory
+from app.api.research_deps import CikPath, Edgar, EdgarFactory, edgar_error, parse_cik
+from app.core.db import DbSession
+from app.core.deps import SessionFactory
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import DecimalStr
-from app.research.edgar.cache import SqlResponseCache
-from app.research.edgar.cik import InvalidCikError, companyfacts_url, normalize_cik
+from app.research.edgar.cik import companyfacts_url
 from app.research.edgar.client import (
-    EdgarClient,
-    EdgarConfigError,
     EdgarError,
-    EdgarUnavailableError,
 )
 from app.research.edgar.metrics import (
     ANNUAL_FORMS,
@@ -33,7 +28,6 @@ from app.research.edgar.metrics import (
     ValueStatus,
 )
 from app.research.edgar.parse import SecPayloadError
-from app.research.edgar.ratelimit import shared_sec_limiter
 from app.research.edgar.service import (
     IssuerNotFoundError,
     NotOnWatchlistError,
@@ -47,14 +41,10 @@ from app.research.edgar.service import (
     resolve_ticker,
     sync_issuer,
 )
-from app.research.replay import replay_transport
 
 router = APIRouter(prefix="/research", tags=["research"])
 
 MetricKey = Literal["revenue", "net_income", "operating_cash_flow", "capex"]
-CikPath = Annotated[
-    str, Path(min_length=1, max_length=13, description="CIK (zero-padding optional)")
-]
 
 
 def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
@@ -65,48 +55,6 @@ def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
         503: "SEC unavailable or User-Agent not configured",
     }
     return {c: {"model": ErrorResponse, "description": descriptions[c]} for c in codes}
-
-
-def _cik(value: str) -> str:
-    try:
-        return normalize_cik(value)
-    except InvalidCikError:
-        raise AppError("invalid_cik", "The CIK is invalid.", status_code=422, field="cik") from None
-
-
-def build_edgar_client(settings: Settings, factory: sessionmaker[Session]) -> EdgarClient:
-    """SEC client on the shared limiter and the DB response cache; 503 without a User-Agent."""
-    try:
-        return EdgarClient(
-            user_agent=settings.sec_user_agent,
-            cache=SqlResponseCache(factory),
-            limiter=shared_sec_limiter(settings.sec_requests_per_second),
-            cache_ttl=timedelta(seconds=settings.sec_cache_ttl_seconds),
-            transport=replay_transport(settings.public_replay_dir),
-        )
-    except EdgarConfigError:
-        raise AppError(
-            "sec_user_agent_missing",
-            "Set WI_SEC_USER_AGENT (descriptive name with a contact e-mail) to fetch SEC data.",
-            status_code=503,
-        ) from None
-
-
-def get_edgar_client(
-    request: Request,
-    factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
-) -> Iterator[EdgarClient]:
-    with build_edgar_client(request.app.state.settings, factory) as client:
-        yield client
-
-
-Edgar = Annotated[EdgarClient, Depends(get_edgar_client)]
-
-
-def _edgar_error(exc: EdgarError) -> AppError:
-    if isinstance(exc, EdgarUnavailableError):
-        return AppError(exc.code, "SEC is unavailable; try again later.", status_code=503)
-    return AppError(exc.code, "SEC returned an unexpected response.", status_code=502)
 
 
 # --- schemas -------------------------------------------------------------------------------
@@ -301,18 +249,16 @@ def get_watchlist(session: DbSession) -> list[WatchlistItem]:
     responses=_errors(404, 409, 502, 503),
 )
 def post_watchlist(
-    body: WatchlistAdd, request: Request, response: Response, session: DbSession
+    body: WatchlistAdd, response: Response, session: DbSession, sec_client: EdgarFactory
 ) -> WatchlistItem:
     """Add an issuer by CIK, or by ticker (resolved through SEC ``company_tickers.json``)."""
     ticker: str | None = None
     if body.cik is not None:
-        cik = _cik(body.cik)
+        cik = parse_cik(body.cik)
     else:
         assert body.ticker is not None  # noqa: S101
         try:
-            with build_edgar_client(
-                request.app.state.settings, get_session_factory(request)
-            ) as client:
+            with sec_client() as client:
                 cik, _title = resolve_ticker(client, body.ticker)
             ticker = body.ticker.strip().upper()
         except SecPayloadError:  # a ValueError too, so it must be caught first
@@ -326,7 +272,7 @@ def post_watchlist(
         except TickerNotFoundError:
             raise AppError("ticker_not_found", "Unknown ticker.", status_code=404) from None
         except EdgarError as exc:
-            raise _edgar_error(exc) from None
+            raise edgar_error(exc) from None
     try:
         with session.begin():
             entry, created = add_to_watchlist(session, cik=cik, ticker=ticker, label=body.label)
@@ -342,14 +288,14 @@ def post_watchlist(
     operation_id="syncResearchIssuer",
     responses=_errors(404, 409, 502, 503),
 )
-def post_issuer_sync(cik: CikPath, request: Request, client: Edgar) -> SyncResponse:
+def post_issuer_sync(cik: CikPath, factory: SessionFactory, client: Edgar) -> SyncResponse:
     """Fetch SEC submissions + companyfacts for a watchlisted issuer and store them.
 
     Runs synchronously for now. TODO(WI-05): enqueue a job and return its id instead.
     """
-    normalized = _cik(cik)
+    normalized = parse_cik(cik)
     try:
-        report = sync_issuer(get_session_factory(request), client, normalized)
+        report = sync_issuer(factory, client, normalized)
     except NotOnWatchlistError:
         raise AppError(
             "not_on_watchlist", "Add the issuer to the watchlist first.", status_code=409
@@ -357,7 +303,7 @@ def post_issuer_sync(cik: CikPath, request: Request, client: Edgar) -> SyncRespo
     except IssuerNotFoundError:
         raise AppError("issuer_not_found", "SEC has no such issuer.", status_code=404) from None
     except EdgarError as exc:
-        raise _edgar_error(exc) from None
+        raise edgar_error(exc) from None
     except SecPayloadError:  # SEC returned something not shaped like expected
         raise AppError(
             "sec_bad_payload", "SEC returned an unexpected response.", status_code=502
@@ -379,7 +325,7 @@ def get_issuer_facts(
     ] = None,
 ) -> IssuerFactsResponse:
     """Annual comparable US-GAAP metrics with original and restated values and provenance."""
-    normalized = _cik(cik)
+    normalized = parse_cik(cik)
     try:
         with session.begin():
             issuer, series = issuer_annual_metrics(

@@ -25,8 +25,8 @@ from fastapi import APIRouter, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.deps import AppSettings
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import RateStr
 from app.ingestion.file_validation import format_from_filename, read_bounded

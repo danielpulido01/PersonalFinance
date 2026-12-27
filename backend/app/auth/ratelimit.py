@@ -12,6 +12,8 @@ import time
 from collections import deque
 from collections.abc import Callable
 
+from fastapi import Request
+
 GLOBAL_KEY = "*"
 GLOBAL_MULTIPLIER = 4
 
@@ -59,3 +61,13 @@ class LoginRateLimiter:
     def reset(self, client: str) -> None:
         with self._lock:
             self._failures.pop(client, None)
+
+
+def login_limiter(request: Request) -> LoginRateLimiter:
+    """The app's one limiter, shared by every route that checks the owner's password."""
+    limiter: LoginRateLimiter = request.app.state.login_limiter
+    return limiter
+
+
+def client_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"

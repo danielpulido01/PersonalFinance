@@ -17,7 +17,7 @@ from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.research_macro import get_fred_client
+from app.api.research_deps import get_fred_client
 from app.main import create_app
 from app.research.fred.client import FredClient
 from app.research.fred.service import query_observations, revision_counts, store_observations

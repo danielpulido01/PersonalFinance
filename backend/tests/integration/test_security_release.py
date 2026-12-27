@@ -109,8 +109,8 @@ def stack(
         anthropic_api_key=FAKE_ANTHROPIC_KEY,
     )
     recorder = ReplayTransport(DEMO_PUBLIC)
-    monkeypatch.setattr("app.api.research.replay_transport", lambda _d: recorder)
-    monkeypatch.setattr("app.api.research_macro.replay_transport", lambda _d: recorder)
+    monkeypatch.setattr("app.research.edgar.client.replay_transport", lambda _d: recorder)
+    monkeypatch.setattr("app.research.fred.client.replay_transport", lambda _d: recorder)
     wipe_owner(demo_session_factory)
     wipe_research(demo_session_factory)
     provider = RecordingProvider()
