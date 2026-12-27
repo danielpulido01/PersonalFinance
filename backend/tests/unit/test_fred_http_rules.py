@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import logging
 import traceback
+from collections.abc import Iterator
 
 import httpx
 import pytest
 import respx
 
 from app.research.fred.client import (
+    MAX_BODY_BYTES,
+    MAX_PAGE_LIMIT,
     FredClient,
     FredError,
     FredRateLimitedError,
     FredRequestError,
+    FredResponseError,
     FredUnavailableError,
 )
 from tests.support.fred_fixtures import FAKE_KEY, FRED, series_payload
@@ -150,3 +154,45 @@ def test_key_and_url_never_reach_errors_or_logs(
     app_records = [r for r in caplog.records if r.name.startswith("app")]
     assert app_records
     assert all(FAKE_KEY not in f"{r.getMessage()} {r.__dict__}" for r in app_records)
+
+
+# --- size limit (new with the shared rules)
+
+
+def _endless(pulled: list[int]) -> Iterator[bytes]:
+    for _ in range(100):
+        pulled.append(1)
+        yield b"x" * 1000
+
+
+@respx.mock
+def test_oversized_response_is_refused_while_reading(
+    client: FredClient, sleeps: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.research.fred.client.MAX_BODY_BYTES", 2500)
+    pulled: list[int] = []
+    route = respx.get(URL).mock(return_value=httpx.Response(200, content=_endless(pulled)))
+    with pytest.raises(FredResponseError, match="fred_invalid_response") as info:
+        client.get_series("DGS10")
+    assert info.value.message == "The FRED response is too large."
+    assert len(pulled) == 3
+    assert route.call_count == 1 and sleeps == []
+
+
+@respx.mock
+def test_oversized_error_reply_keeps_the_meaning_of_its_status(
+    client: FredClient, sleeps: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.research.fred.client.MAX_BODY_BYTES", 10)
+    respx.get(URL).respond(503, content=b"x" * 11)
+    with pytest.raises(FredUnavailableError):
+        client.get_series("DGS10")
+    assert sleeps == [2.0, 4.0]
+
+
+def test_size_limit_leaves_room_for_a_full_page() -> None:
+    row = (
+        b'{"realtime_start":"2026-12-20","realtime_end":"2026-12-20",'
+        b'"date":"2024-01-01","value":"123456789.123456"},'
+    )
+    assert len(row) * MAX_PAGE_LIMIT * 2 < MAX_BODY_BYTES
