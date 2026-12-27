@@ -20,8 +20,10 @@ class ImportStage(StrEnum):
     """Import batch lifecycle.
 
     ``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.
-    ``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal
-    state for files that cannot be parsed/validated at all. A re-run is a new batch revision.
+    A file with errors, duplicates or report issues goes straight from ``uploaded`` to
+    ``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``
+    is the terminal state for files that cannot be parsed/validated at all. A re-run is a new
+    batch revision.
     """
 
     UPLOADED = "uploaded"
@@ -34,8 +36,11 @@ class ImportStage(StrEnum):
     FAILED = "failed"
 
 
+#: Enforced by :func:`app.ingestion.review.advance_stage`.
 IMPORT_STAGE_TRANSITIONS: dict[ImportStage, frozenset[ImportStage]] = {
-    ImportStage.UPLOADED: frozenset({ImportStage.VALIDATED, ImportStage.FAILED}),
+    ImportStage.UPLOADED: frozenset(
+        {ImportStage.VALIDATED, ImportStage.REVIEW_REQUIRED, ImportStage.FAILED}
+    ),
     ImportStage.VALIDATED: frozenset(
         {ImportStage.REVIEW_REQUIRED, ImportStage.APPROVED, ImportStage.FAILED}
     ),

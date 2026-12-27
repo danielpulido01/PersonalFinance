@@ -737,7 +737,7 @@
         "properties": {
           "accept_suggestions": {
             "default": false,
-            "description": "Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).",
+            "description": "Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense). No effect on broker reports.",
             "title": "Accept Suggestions",
             "type": "boolean"
           },
@@ -2317,7 +2317,7 @@
                 "type": "null"
               }
             ],
-            "description": "Confirmed category for an accepted row (books its income/expense leg).",
+            "description": "Confirmed category for an accepted row (books its income/expense leg). No effect on broker reports, whose events have no category.",
             "title": "Category Id"
           },
           "row_number": {
@@ -5445,7 +5445,7 @@
         "type": "object"
       },
       "ImportStage": {
-        "description": "Import batch lifecycle.\n\n``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.\n``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal\nstate for files that cannot be parsed/validated at all. A re-run is a new batch revision.",
+        "description": "Import batch lifecycle.\n\n``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.\nA file with errors, duplicates or report issues goes straight from ``uploaded`` to\n``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``\nis the terminal state for files that cannot be parsed/validated at all. A re-run is a new\nbatch revision.",
         "enum": [
           "uploaded",
           "validated",

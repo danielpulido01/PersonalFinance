@@ -7,7 +7,8 @@ import uuid
 import pytest
 
 from app.core.errors import AppError
-from app.ingestion.approval import RowDecision, request_digest, resolve_actions
+from app.ingestion.approval import request_digest, resolve_actions
+from app.ingestion.batch_source import RowDecision
 from app.ingestion.dedup import (
     EXTERNAL_ID_MATCH,
     EXTERNAL_ID_MATCH_CONTENT_DIFFERS,

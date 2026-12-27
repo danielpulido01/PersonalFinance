@@ -12,7 +12,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.ingestion.approval import RowDecision, request_digest
+from app.ingestion.approval import request_digest
+from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import broker_fingerprint
 from app.ingestion.contracts import BrokerCashEvent, BrokerTradeEvent, CorporateActionEvent
 from app.ingestion.fingerprint import row_fingerprint
