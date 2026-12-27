@@ -1,9 +1,9 @@
-"""Shared safety rules for outbound HTTP (SEC and FRED; one tested copy instead of one per client).
+"""Shared safety rules for outbound HTTP (SEC, FRED and IBKR; one tested copy).
 
 * :func:`check_url` - HTTPS on an allowlisted host, default port, no credentials in the URL.
 * :func:`read_capped` - read a streamed body, never holding more than a byte limit in memory.
 * :func:`retry_after_seconds` / :func:`exponential_backoff` - the numbers a retry delay is made of.
-* :class:`RateLimiter` - evenly spaced requests, shared by threads.
+* :class:`RateLimiter` - evenly spaced requests and an optional limit per minute, shared by threads.
 
 Each client keeps its own error types and decides what to retry and how long to wait (they differ
 on purpose), using tenacity for the loop. The errors raised here are fixed text: a URL may hold an
@@ -15,11 +15,13 @@ from __future__ import annotations
 import re
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Collection
 from urllib.parse import urlsplit
 
 import httpx
 
+_DIGITS_RE = re.compile(r"[0-9]{1,18}")
 _DELAY_RE = re.compile(r"[0-9]{1,18}(\.[0-9]{1,18})?")
 
 
@@ -60,8 +62,12 @@ def check_url(url: str, allowed_hosts: Collection[str]) -> None:
 def read_capped(response: httpx.Response, max_bytes: int) -> bytes:
     """Read a streamed body, raising :class:`ResponseTooLargeError` as soon as it is too large.
 
-    The count is of decoded (decompressed) bytes, so it bounds memory, not just the wire.
+    A larger ``Content-Length`` is refused before anything is read. The count is of decoded
+    (decompressed) bytes, so it bounds memory, not just the wire.
     """
+    declared = response.headers.get("Content-Length", "")
+    if _DIGITS_RE.fullmatch(declared) and int(declared) > max_bytes:
+        raise ResponseTooLargeError()
     chunks: list[bytes] = []
     total = 0
     for chunk in response.iter_bytes():
@@ -87,7 +93,8 @@ def exponential_backoff(attempt: int, *, base: float, cap: float) -> float:
 
 
 class RateLimiter:
-    """Evenly spaced requests (``1 / rate`` seconds apart), thread-safe.
+    """Evenly spaced requests (``1 / rate`` seconds apart), thread-safe. With ``per_minute``, also
+    at most that many in any rolling 60 seconds.
 
     :meth:`acquire` waits for the next slot; callers are served one at a time, and the spacing is
     measured from when the previous caller was really let through. :meth:`penalize` pushes every
@@ -98,17 +105,22 @@ class RateLimiter:
         self,
         requests_per_second: float,
         *,
+        per_minute: int | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if requests_per_second <= 0:
             raise ValueError("rate must be positive")
+        if per_minute is not None and per_minute < 1:
+            raise ValueError("per_minute must be >= 1")
         self.interval = 1.0 / requests_per_second
         self._clock = clock
         self._sleep = sleep
         self._next = float("-inf")
+        self._per_minute = per_minute
+        self._sent: deque[float] = deque(maxlen=per_minute or 0)  # the last per_minute requests
         self._turn = threading.Lock()  # held while waiting
-        self._state = threading.Lock()  # guards _next; never held while waiting
+        self._state = threading.Lock()  # guards _next and _sent; never held while waiting
 
     def acquire(self) -> None:
         """Wait for the next slot and take it."""
@@ -116,11 +128,15 @@ class RateLimiter:
             with self._state:
                 now = self._clock()
                 slot = max(now, self._next)
+                if self._per_minute is not None and len(self._sent) == self._per_minute:
+                    slot = max(slot, self._sent[0] + 60.0)
             wait = slot - now
             if wait > 0:
                 self._sleep(wait)
             with self._state:
-                self._next = max(self._next, max(slot, self._clock()) + self.interval)
+                sent = max(slot, self._clock())
+                self._sent.append(sent)
+                self._next = max(self._next, sent + self.interval)
 
     def penalize(self, seconds: float) -> None:
         """Delay the next slot to at least ``seconds`` from now."""
