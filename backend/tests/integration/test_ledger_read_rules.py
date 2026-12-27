@@ -23,7 +23,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, event
+from sqlalchemy import Engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
@@ -65,6 +65,7 @@ from app.ledger.service import (
     suspense_account,
 )
 from app.ledger.transfers import confirm_transfer
+from app.portfolio.analytics.flows import EntryLeg, EntryLegs
 from app.portfolio.analytics.service import load_entries
 from app.portfolio.broker_import import approve_broker_batch
 from app.portfolio.valuation_service import gather_inputs
@@ -406,6 +407,64 @@ def test_performance_entries_exclude_the_start_day_and_include_the_end_day(
     assert days(5, 10) == [(10, 2, False)]
     assert days(12, 14) == []
     assert days(19, 20) == [(20, 2, True)]
+
+
+def test_performance_entries_in_full(session_factory: Factory, books: Books) -> None:
+    """Every field the flow classification and the performance manifest hash read."""
+    ws, chart = books.ws, books.chart
+    with transaction(session_factory) as s:
+        legs = (
+            DraftPosting(chart["broker_cash"], Decimal("18"), "USD"),
+            DraftPosting(chart["fee"], Decimal("2"), "USD"),
+            DraftPosting(chart["invest_income"], Decimal("-20"), "USD"),
+        )
+        post_entry(s, ws, DraftEntry(_day(25), legs, type=EntryType.INCOME))
+    with session_factory() as s:
+        entries = load_entries(s, ws, _day(1), _day(31))
+        posted = s.scalars(
+            select(JournalEntry).where(
+                JournalEntry.workspace_id == ws, JournalEntry.status != EntryStatus.DRAFT
+            )
+        ).all()
+        postings = {
+            e.id: s.scalars(
+                select(Posting).where(Posting.entry_id == e.id).order_by(Posting.id)
+            ).all()
+            for e in posted
+        }
+
+    roles = {
+        chart["cash"]: "balance_sheet",
+        chart["broker_cash"]: "portfolio_cash",
+        books.netted: "portfolio_cash",
+        chart["security"]: "portfolio_security",
+        chart["fee"]: "income_expense",
+        chart["invest_income"]: "income_expense",
+    }
+    touching = [
+        e
+        for e in posted
+        if any(roles.get(p.account_id, "").startswith("portfolio") for p in postings[e.id])
+    ]
+    assert len(touching) == 7
+    assert entries == [
+        EntryLegs(
+            e.id,
+            e.effective_date,
+            tuple(
+                EntryLeg(p.account_id, roles[p.account_id], p.currency, p.signed_amount_native)
+                for p in postings[e.id]
+            ),
+            e.reversal_of,
+        )
+        for e in sorted(touching, key=lambda e: (e.effective_date, e.id))
+    ]
+    (dividend,) = [e for e in entries if e.effective_date == _day(25)]
+    assert sorted((x.role, str(x.amount)) for x in dividend.legs) == [
+        ("income_expense", "-20.00000000"),
+        ("income_expense", "2.00000000"),
+        ("portfolio_cash", "18.00000000"),
+    ]
 
 
 def test_opening_anchor_must_be_posted(session_factory: Factory, books: Books) -> None:
