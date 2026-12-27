@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import copy
 import json
-import uuid
 from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
@@ -18,17 +17,14 @@ import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
-from app.main import create_app
 from app.research.edgar.cik import COMPANY_TICKERS_URL, companyfacts_url, submissions_url
 from app.research.models import Fact, Filing, Issuer, SourceCache, Watchlist
 from tests.support import sec_fixtures as fx
+from tests.support.api import api_client, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -38,29 +34,12 @@ CIKS = (fx.WIDGETS_CIK, fx.RETAIL_CIK)
 
 
 def _settings(postgres_url: str, **kw: Any) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
+    return make_settings(
+        database_url=postgres_url,
         sec_requests_per_second=10,
         sec_cache_ttl_seconds=0,  # always revalidate (exercise conditional requests)
         **kw,
     )
-
-
-def _client(settings: Settings) -> TestClient:
-    app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +59,7 @@ def _clean(session_factory: sessionmaker[Session]) -> Iterator[None]:
 
 @pytest.fixture
 def api(postgres_url: str) -> Iterator[TestClient]:
-    with _client(_settings(postgres_url, sec_user_agent=UA)) as client:
+    with api_client(_settings(postgres_url, sec_user_agent=UA)) as client:
         yield client
 
 
@@ -141,7 +120,7 @@ def test_sync_requires_watchlist(api: TestClient) -> None:
 
 
 def test_sync_refuses_without_user_agent(postgres_url: str) -> None:
-    with _client(_settings(postgres_url)) as client, respx.mock(assert_all_called=False) as mock:
+    with api_client(_settings(postgres_url)) as client, respx.mock(assert_all_called=False) as mock:
         assert client.post(f"{V1}/watchlist", json={"cik": fx.WIDGETS_CIK}).status_code == 201
         response = client.post(f"{V1}/issuers/{fx.WIDGETS_CIK}/sync")
         assert not mock.calls

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -19,13 +18,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.research_macro import get_fred_client
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
-from app.core.config import Settings
 from app.main import create_app
 from app.research.fred.client import FredClient
 from app.research.fred.service import query_observations, revision_counts, store_observations
 from app.research.models import MacroObservation
+from tests.support.api import client_for, login_as, make_settings
 from tests.support.fred_fixtures import (
     FAKE_KEY,
     FRED,
@@ -43,24 +40,13 @@ SYNC_BODY = {"start": "2023-01-01", "end": "2024-12-31"}
 
 @pytest.fixture
 def app(postgres_url: str) -> FastAPI:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
+    settings = make_settings(
+        database_url=postgres_url,
         fred_api_key=SecretStr(FAKE_KEY),
     )
     application = create_app(settings)
-    now = utcnow()
     # Auth is covered by test_auth_flow.py; the session is stubbed here.
-    application.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
+    login_as(application)
 
     def client_override() -> Iterator[FredClient]:
         with FredClient(settings.fred_api_key, page_limit=2, sleep=lambda _s: None) as c:
@@ -72,9 +58,7 @@ def app(postgres_url: str) -> FastAPI:
 
 @pytest.fixture
 def api(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(
-        app, raise_server_exceptions=False, headers={"Origin": "http://testserver"}
-    ) as client:
+    with client_for(app) as client:
         yield client
 
 

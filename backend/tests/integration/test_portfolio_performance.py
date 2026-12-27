@@ -39,7 +39,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Workspace
 from app.ingestion.models import SourceEvent
@@ -49,7 +48,6 @@ from app.ledger.models import Account
 from app.ledger.service import create_account, post_entry, post_opening_balance
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
 from app.portfolio.models import BrokerEvent, Instrument
-from tests.support.imports import api_client, import_settings
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -76,15 +74,6 @@ def fx_source(session_factory: sessionmaker[Session]) -> Iterator[str]:
     yield name
     with session_factory() as s, s.begin():
         s.execute(delete(FxRate).where(FxRate.source == name))
-
-
-@pytest.fixture
-def api(
-    postgres_url: str, tmp_path_factory: pytest.TempPathFactory, new_workspace: Workspace
-) -> Iterator[TestClient]:
-    settings: Settings = import_settings(postgres_url, tmp_path_factory.mktemp("blobs"))
-    with api_client(settings, new_workspace.id) as client:
-        yield client
 
 
 def _account(

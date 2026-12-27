@@ -30,6 +30,7 @@ from app.backup.pgtools import PgConnection, _command, pg_dump
 from app.backup.purge import _clear_directory, _delete_backups, check_purge_locations
 from app.core.config import Settings
 from app.core.storage import decode_key, generate_key, write_key_file
+from tests.support.api import make_settings
 
 KEY = decode_key(generate_key())
 UNUSED_DB = "postgresql+psycopg://wi:wi@127.0.0.1:1/unused"
@@ -37,8 +38,6 @@ UNUSED_DB = "postgresql+psycopg://wi:wi@127.0.0.1:1/unused"
 
 def _settings(tmp_path: Path, **kw: object) -> Settings:
     values: dict[str, object] = {
-        "env": "test",
-        "database_url": SecretStr(UNUSED_DB),
         "blob_dir": tmp_path / "blobs",
         "public_blob_dir": tmp_path / "public",
         "backup_dir": tmp_path / "backups",
@@ -46,7 +45,7 @@ def _settings(tmp_path: Path, **kw: object) -> Settings:
         "model_artifact_dir": tmp_path / "models",
         **kw,
     }
-    return Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
+    return make_settings(**values)
 
 
 # --------------------------------------------------------------------------------- keys
