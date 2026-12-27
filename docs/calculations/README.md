@@ -106,6 +106,10 @@ Only the classifying leg of each entry counts; the cash leg is the other side.
 
 * Candidate: an outflow and an inflow in two owner accounts, same absolute amount and currency,
   within 3 business days (Mon-Fri; holidays not excluded). A matching reference raises confidence.
+* Events: bank/card statement rows and broker cash deposits/withdrawals, whichever side is imported
+  first. Broker dividends, withholding tax, interest and fees are never candidates.
+* A confirmed bank-broker transfer is internal for the household and still one external flow
+  (contribution or withdrawal) for the portfolio.
 * Cross-currency: only with both executed amounts, and a matching reference or an implied rate
   within 3 % of a recorded reference rate. The reference rate is never booked.
 * Nothing is confirmed automatically; ambiguous candidates are flagged.
