@@ -175,3 +175,30 @@ Settings -> "Source freshness" shows the last success and the latest data date p
 | SEC sync `sec_user_agent_missing`, FRED `fred_disabled` | Configure the connector (section 5) or use the offline replay |
 | Integration tests hang on Windows | Testcontainers Ryuk: set `TESTCONTAINERS_RYUK_DISABLED=true`. If Docker itself hangs, WSL may be stuck: an administrator `Restart-Service WslService -Force`, or reboot |
 | Port 8000/8080 in use | Set `WI_API_PORT` / `WI_WEB_PORT` in `.env` (always bound to 127.0.0.1) |
+
+## 7. Finding entries damaged by categorization (issue #33)
+
+Up to and including v0.1.0, a leg of a confirmed transfer or a share purchase could be given a
+category, by hand or with "accept suggestions". That moved a leg that has to stay: transfer clearing
+stopped netting to zero, or the shares left the ledger while the cost lot stayed open. New
+attempts are refused, but entries changed before the upgrade stay as they are.
+[`backend/scripts/ledger_checks.sql`](../../backend/scripts/ledger_checks.sql) finds them. It is a
+single `SELECT` and changes nothing:
+
+```bash
+docker compose -f compose.yaml -f compose.demo.yaml exec -T postgres \
+  psql -U wi -d wealth_intelligence < backend/scripts/ledger_checks.sql
+```
+
+No rows means nothing was found. Otherwise `check_name` is one of:
+
+| Check | Meaning |
+|---|---|
+| `transfer_clearing_not_zero` | The account's balance (`actual`) should be 0: a confirmed transfer lost one leg |
+| `confirmed_transfer_leg_moved` | `source_event_id` belongs to a confirmed transfer but its active entry no longer uses transfer clearing. Also catches pairs with both legs moved, where the balance is 0 again |
+| `open_lots_differ_from_ledger` | Open lots (`expected`) and the ledger (`actual`) hold different quantities of `instrument_id`. Sales kept for review because their basis is unknown, and sales of zero-cost lots, also appear here and are not damage |
+
+`GET /api/v1/transactions/review/{source_event_id}/lineage` lists every entry of a source event,
+including the original that was reversed. There is no automatic repair. An entry can be put back
+with a correction (`POST /api/v1/transactions/{entry_id}/corrections`) that repeats the postings
+of the original; take a backup first (section 4).
