@@ -249,8 +249,8 @@ class BrokerBook:
 
     def counter_for(self, kind: str, currency: str) -> Account:
         if kind in _TRANSFER_KINDS:
-            # Household transfer / external portfolio contribution: the bank side is matched
-            # later. TODO(WI-08): transfer matching replaces the review/suspense leg.
+            # Household transfer / external portfolio contribution. Confirming the transfer
+            # matched with the bank side (``app.ledger.transfers``) replaces the suspense leg.
             return suspense_account(self.session, self.workspace_id, currency)
         if kind in _INCOME_KINDS:
             return self.investment_income()
