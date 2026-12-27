@@ -13,7 +13,6 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 
 from app.api.research import CikPath, Edgar, _cik, _edgar_error
 from app.core.db import DbSession, get_session_factory
@@ -31,6 +30,7 @@ from app.research.filings.search import (
     SearchHit,
     search_chunks,
 )
+from app.research.filings.search import get_chunk as find_chunk
 from app.research.filings.service import (
     MAX_INDEX_PER_REQUEST,
     FilingNotFoundError,
@@ -39,7 +39,6 @@ from app.research.filings.service import (
     index_filings,
     list_filings,
 )
-from app.research.models import Chunk, Filing, FilingRevision, Issuer
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -383,24 +382,10 @@ def get_search(
 def get_chunk(chunk_id: Annotated[uuid.UUID, Path()], session: DbSession) -> ChunkResponse:
     """One indexed chunk: full text, offsets, section and source filing provenance."""
     with session.begin():
-        row = session.execute(
-            select(Chunk, FilingRevision, Filing, Issuer.name)
-            .join(FilingRevision, FilingRevision.id == Chunk.filing_revision_id)
-            .join(Filing, Filing.accession == FilingRevision.accession)
-            .join(Issuer, Issuer.cik == Filing.cik)
-            .where(Chunk.id == chunk_id)
-        ).first()
-        if row is None:
-            raise AppError("chunk_not_found", "The chunk was not found.", status_code=404)
-        chunk, revision, filing, issuer_name = row
-        sibling_rows = session.execute(
-            select(Chunk.ordinal, Chunk.id).where(
-                Chunk.filing_revision_id == chunk.filing_revision_id,
-                Chunk.index_version == chunk.index_version,
-                Chunk.ordinal.in_([chunk.ordinal - 1, chunk.ordinal + 1]),
-            )
-        )
-        siblings = {ordinal: sibling_id for ordinal, sibling_id in sibling_rows}
+        found = find_chunk(session, chunk_id)
+    if found is None:
+        raise AppError("chunk_not_found", "The chunk was not found.", status_code=404)
+    chunk, revision, filing = found.chunk, found.revision, found.filing
     return ChunkResponse(
         chunk_id=chunk.id,
         index_version=chunk.index_version,
@@ -411,12 +396,12 @@ def get_chunk(chunk_id: Annotated[uuid.UUID, Path()], session: DbSession) -> Chu
         end_offset=chunk.end_offset,
         text=chunk.text,
         text_hash=chunk.text_hash,
-        previous_chunk_id=siblings.get(chunk.ordinal - 1),
-        next_chunk_id=siblings.get(chunk.ordinal + 1),
+        previous_chunk_id=found.previous_chunk_id,
+        next_chunk_id=found.next_chunk_id,
         filing=FilingRef(
             accession=filing.accession,
             cik=filing.cik,
-            issuer_name=issuer_name,
+            issuer_name=found.issuer_name,
             form=filing.form,
             filed_date=filing.filed_date,
             report_period_end=filing.report_period_end,

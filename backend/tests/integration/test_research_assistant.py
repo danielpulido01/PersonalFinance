@@ -27,7 +27,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.workspaces import create_workspace
 from app.main import create_app
+from app.research.assistant.evidence import MAX_PASSAGE_CHARS, gather_evidence
 from app.research.assistant.provider import AnthropicProvider, ProviderResponse
+from app.research.assistant.schemas import ParsedQuestion
 from app.research.edgar.cik import companyfacts_url, filing_url, submissions_url
 from app.research.models import (
     Chunk,
@@ -290,6 +292,22 @@ def test_narrative_without_model_returns_cited_passages(api: TestClient) -> None
     assert all(c["chunk_id"] and c["filing_revision_id"] for c in body["citations"])
     # Injection text is only ever quoted data; nothing else happened.
     assert all(ff.SCRIPT_MARKER not in (e["quote"] or "") for e in answer["evidence"])
+
+
+def test_narrative_passages_are_the_text_of_the_cited_chunks(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _seed_sec(api, index=True)
+    parsed = ParsedQuestion(
+        kind="narrative", as_of=date(2024, 12, 31), cik=CIK, search_query="tungsten supply"
+    )
+    with session_factory() as s:
+        packet = gather_evidence(s, parsed)
+        assert packet.evidence and set(packet.passages) == set(packet.by_id())
+        for ev in packet.evidence:
+            chunk = s.get(Chunk, ev.chunk_id)
+            assert chunk is not None
+            assert packet.passages[ev.source_id] == chunk.text[:MAX_PASSAGE_CHARS]
 
 
 def test_macro_point_in_time_with_vintage(
