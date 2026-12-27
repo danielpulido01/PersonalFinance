@@ -104,7 +104,7 @@ Only the classifying leg of each entry counts; the cash leg is the other side.
 | Card timing | purchases are consumption on the purchase date; the later repayment is `card_repayments` (internal) |
 | Missing FX | one posting without a rate makes its whole item `null` (conservative) and the totals partial |
 
-### Reconciliation (`app/ledger/reconciliation.py`)
+### Reconciliation (`app/ingestion/reconciliation_math.py`)
 
 * Statement check: `opening + booked statement movements = closing`.
 * Ledger check: ledger balance at `period_end` = statement closing balance (only when the ledger

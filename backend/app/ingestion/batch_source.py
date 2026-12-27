@@ -30,6 +30,7 @@ from app.core.models import Workspace
 from app.ingestion.broker_staging import classify_broker_staged
 from app.ingestion.enums import StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ingestion.reconciliation import reconcile_import
 from app.ingestion.review import RowClassification, advance_stage
 from app.ingestion.staging import (
     CASH_EVENT_TYPE,
@@ -44,7 +45,6 @@ from app.intelligence.categorization.service import (
 )
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account, Category
-from app.ledger.reconciliation import reconcile_import
 from app.ledger.service import post_entry, suspense_account
 from app.portfolio import broker_import
 
