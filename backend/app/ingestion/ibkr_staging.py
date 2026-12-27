@@ -31,7 +31,7 @@ from app.core.storage import BlobStore
 from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION
 from app.ingestion.enums import SourceType
 from app.ingestion.errors import FileErrorCode, ImportFileError
-from app.ingestion.file_validation import ValidatedFile, read_bounded
+from app.ingestion.file_validation import ValidatedFile, read_bounded, unsupported_extension
 from app.ingestion.staging import CreatedImport, stage_validated
 
 IBKR_PARSER_VERSION = f"{ADAPTER_NAME}/{ADAPTER_VERSION}"[:32]
@@ -54,7 +54,7 @@ def check_xml_bytes(data: bytes) -> None:
 def validate_ibkr_xml_upload(stream: BinaryIO, filename: str, *, max_bytes: int) -> bytes:
     """Manual upload checks: ``.xml`` extension, size cap, XML-looking text content."""
     if PurePath(filename.replace("\\", "/")).suffix.lower() != ".xml":
-        raise ImportFileError(FileErrorCode.UNSUPPORTED_EXTENSION)
+        raise unsupported_extension("ibkr_flex_xml")
     data, _ = read_bounded(stream, max_bytes)
     check_xml_bytes(data)
     return data

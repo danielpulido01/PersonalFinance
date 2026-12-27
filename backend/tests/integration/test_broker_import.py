@@ -283,6 +283,13 @@ def test_repeated_and_overlapping_reports_are_no_ops(
     overlap = _import(api, session_factory, settings_db, fx.duplicated_executions(), profile)
     rows = _rows(api, overlap["id"]).values()
     assert {r["status"] for r in rows} == {"duplicate"}
+    # Side by side: the matched event shows the same facts as the repeated row, trades included.
+    matched = [r for r in rows if r["duplicate"]["matched_event"]]
+    assert {r["event_type"] for r in matched} == {"broker_trade", "broker_cash"}
+    for row in matched:
+        event = row["duplicate"]["matched_event"]
+        for key in ("booked_date", "amount", "currency", "description", "external_id"):
+            assert event[key] is not None and event[key] == row[key], (key, row)
     code, approval = _approve(api, overlap)
     assert code == 201 and approval["accepted"] == 0 and approval["skipped"] == len(rows)
 

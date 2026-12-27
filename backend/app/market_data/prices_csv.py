@@ -150,7 +150,7 @@ def parse_prices_csv(data: bytes, *, default_source: str | None = None) -> Price
             continue
         result.records_read += 1
         p = _RowParser(number, row, index)
-        if len(row) > len(header):
+        if not _is_blank(row[len(header) :]):  # a trailing separator adds only blank cells
             p.fail(None, "extra_cells")
         day = p.parse("date", lambda raw: parse_date_text(raw, _DATE_FORMATS))
         instrument = p.parse("instrument", parse_instrument_key)

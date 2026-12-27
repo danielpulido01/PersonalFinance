@@ -278,12 +278,17 @@ def classify_broker_staged(
 # --------------------------------------------------------------------------- staged rows
 
 
+def trade_description(side: str, quantity: Decimal, instrument_key: str) -> str:
+    """Broker trades carry no text of their own; the review shows this summary."""
+    return f"{side.upper()} {quantity} {instrument_key}"
+
+
 def _fields(event: BrokerEvent) -> dict[str, Any]:
     amount: Decimal | None
     currency: str | None
     if isinstance(event, BrokerTradeEvent):
         amount, currency = event.proceeds, event.currency
-        description = f"{event.side.upper()} {event.quantity} {event.instrument_key}"
+        description = trade_description(event.side, event.quantity, event.instrument_key)
     elif isinstance(event, BrokerCashEvent):
         amount, currency, description = event.amount, event.currency, event.description
     else:

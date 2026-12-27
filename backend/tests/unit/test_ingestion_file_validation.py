@@ -21,6 +21,7 @@ from app.ingestion.file_validation import (
     read_bounded,
     validate_upload,
 )
+from app.ingestion.profiles import ProfileFormat
 from tests.support import ingestion_fixtures as fx
 from tests.support.api import make_settings
 
@@ -233,3 +234,24 @@ def test_csv_row_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ImportFileError) as info:
         CsvAdapter().parse(io.BytesIO(body.encode()), CARD)
     assert info.value.code == FileErrorCode.TOO_MANY_ROWS
+
+
+def test_unsupported_extension_names_what_the_import_accepts() -> None:
+    def message(expected: ProfileFormat | None) -> str:
+        with pytest.raises(ImportFileError) as caught:
+            validate_upload(io.BytesIO(b"x"), "statement.txt", expected_format=expected)
+        assert caught.value.code is FileErrorCode.UNSUPPORTED_EXTENSION
+        return caught.value.message
+
+    assert message("ibkr_flex_xml") == "This import only accepts .xml files."
+    assert message("csv") == "This import only accepts .csv files."
+    assert message(None) == "Only .csv and .xlsx files are supported."
+
+
+def test_error_message_names_the_columns_when_known() -> None:
+    named = ImportFileError(FileErrorCode.MISSING_COLUMNS, "Amount, Currency")
+    assert named.message == (
+        "Columns required by the import profile are missing: Amount, Currency."
+    )
+    plain = ImportFileError(FileErrorCode.MISSING_COLUMNS)
+    assert plain.message == "Columns required by the import profile are missing."

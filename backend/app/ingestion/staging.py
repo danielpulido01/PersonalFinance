@@ -267,10 +267,35 @@ def stage_validated(
     A batch is one file read with one profile (or none) and one parser version, so the same
     bytes staged with another profile are a separate batch of the same source file; duplicate
     classification keeps their events from being posted twice. ``counters`` seeds a new batch
-    and is merged into the counters of an existing one.
+    and is merged into the counters of an existing one. An existing batch of another account is
+    refused with ``import_account_mismatch`` (409) instead of being returned.
     """
     # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
     advisory_xact_lock(session, f"import_upload:{workspace_id}:{file.sha256}")
+    existing = session.scalars(
+        select(ImportBatch)
+        .join(
+            SourceFile,
+            (SourceFile.workspace_id == ImportBatch.workspace_id)
+            & (SourceFile.id == ImportBatch.file_id),
+        )
+        .where(
+            ImportBatch.workspace_id == workspace_id,
+            SourceFile.content_sha256 == file.sha256,
+            ImportBatch.profile_id.is_not_distinct_from(profile_id),
+            ImportBatch.parser_version == parser_version,
+        )
+    ).first()
+    # Checked before the file is stored, so a refused upload leaves no blob behind.
+    if existing is not None and existing.account_id != account_id:
+        raise AppError(
+            "import_account_mismatch",
+            "This file was already uploaded to a different account with this import profile."
+            " To import it into this account, save a new version of the profile and upload the"
+            " file with that version.",
+            status_code=409,
+            field="account_id",
+        )
     source_file = store_source_file(
         session,
         workspace_id,
@@ -281,14 +306,6 @@ def stage_validated(
         store=store,
         retention_until=retention_until,
     )
-    existing = session.scalars(
-        select(ImportBatch).where(
-            ImportBatch.workspace_id == workspace_id,
-            ImportBatch.file_id == source_file.id,
-            ImportBatch.profile_id.is_not_distinct_from(profile_id),
-            ImportBatch.parser_version == parser_version,
-        )
-    ).first()
     if existing is not None:
         if counters:
             existing.counters = {**existing.counters, **counters}
@@ -553,10 +570,16 @@ def parse_batch(
     except StorageError as exc:
         raise RetryableJobError(exc.code) from None
     try:
-        result = adapter_for(ref.configuration.format).parse(io.BytesIO(data), ref)
+        # The configured size limit was enforced at upload; stored bytes always fit.
+        adapter = adapter_for(ref.configuration.format, max_bytes=len(data))
+        result = adapter.parse(io.BytesIO(data), ref)
     except ImportFileError as exc:
         batch.status = ImportStage.FAILED
-        batch.counters = {**preserved, "file_error": exc.code.value}
+        batch.counters = {
+            **preserved,
+            "file_error": exc.code.value,
+            "file_error_detail": exc.detail,
+        }
         batch.revision += 1
         audit(
             session,
