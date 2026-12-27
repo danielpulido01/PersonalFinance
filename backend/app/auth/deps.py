@@ -83,9 +83,10 @@ def require_auth(request: Request, db: DbSession, settings: AppSettings) -> Auth
     if request.method not in SAFE_METHODS:
         header = request.headers.get(CSRF_HEADER, "")
         cookie = request.cookies.get(CSRF_COOKIE, "")
+        # Compared as bytes: ``compare_digest`` raises ``TypeError`` for non-ASCII text.
         if not (
             header
-            and hmac.compare_digest(header, cookie)
+            and hmac.compare_digest(header.encode(), cookie.encode())
             and hmac.compare_digest(hash_token(header), row.csrf_token_hash)
         ):
             raise AppError("csrf_failed", "The CSRF token is missing or invalid.", status_code=403)
