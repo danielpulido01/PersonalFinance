@@ -17,8 +17,10 @@
 Jobs are at-least-once; handlers must be idempotent. Rows hold ids and codes only: never
 secrets, raw file content, descriptions or amounts.
 
-Every function runs inside the caller's transaction and never commits. Times are explicit
-(``now``) so tests can simulate lease expiry without sleeping.
+Every function runs inside the caller's transaction and never commits. All times come from the
+database clock (:func:`db_now`), like the default ``next_run_at`` of a new job: an application
+host whose clock differs must not see a new job as "not due yet" or a live lease as expired.
+Tests pass ``now`` explicitly to simulate lease expiry without sleeping.
 """
 
 from __future__ import annotations
@@ -26,9 +28,9 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -43,8 +45,11 @@ _CODE = re.compile(r"^[a-z0-9_.]{1,64}$")
 _KEY = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
 
 
-def utcnow() -> datetime:
-    return datetime.now(UTC)
+def db_now(session: Session) -> datetime:
+    """The database's current time. Not ``now()``, which is when the transaction began: a job
+    finishes in the same transaction as its handler, which may have run for minutes."""
+    now: datetime = session.execute(select(func.clock_timestamp())).scalar_one()
+    return now
 
 
 def backoff_seconds(
@@ -153,7 +158,7 @@ def claim(
 
     The caller must commit right away so the lease becomes visible to other workers.
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     while True:
         stmt = (
             select(Job)
@@ -209,7 +214,7 @@ def heartbeat(
     now: datetime | None = None,
 ) -> bool:
     """Renew the lease of the attempt we hold. ``False`` means the lease was lost."""
-    now = now or utcnow()
+    now = now or db_now(session)
     renewed = session.scalar(
         update(Job)
         .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
@@ -226,7 +231,7 @@ def complete(
 
     Call it in the same transaction as the handler's writes so both commit (or neither does).
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     done = session.scalar(
         update(Job)
         .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
@@ -249,7 +254,7 @@ def record_failure(
 
     Returns the new state, or ``None`` when fenced out.
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     job = session.scalars(
         select(Job).where(*_fenced(job_id, attempt)).with_for_update()  # type: ignore[arg-type]
     ).first()

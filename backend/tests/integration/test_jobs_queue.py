@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
 import pytest
 from sqlalchemy import func, select
@@ -56,7 +56,7 @@ def _enqueue(
             job_type=job_type,
             idempotency_key=key or f"{job_type}:{uuid.uuid4()}",
             max_attempts=max_attempts,
-            run_at=queue.utcnow() - timedelta(seconds=1),
+            run_at=datetime.now(UTC) - timedelta(seconds=1),
         )
         return job.id
 
@@ -133,7 +133,7 @@ def test_lease_expiry_reclaim_and_fencing(
     session_factory: sessionmaker[Session], job_type: str
 ) -> None:
     job_id = _enqueue(session_factory, job_type)
-    t0 = queue.utcnow()
+    t0 = datetime.now(UTC)
     first = _claim(session_factory, job_type, t0)
     assert first is not None and first.attempt == 1
     # Within the lease nobody else can take it.
@@ -171,7 +171,7 @@ def test_retry_with_backoff_then_dead_letter(
         raise RetryableJobError("provider_unavailable")
 
     job_id = _enqueue(session_factory, job_type, max_attempts=3)
-    now = queue.utcnow()
+    now = datetime.now(UTC)
     for attempt in (1, 2, 3):
         claimed = _claim(session_factory, job_type, now)
         assert claimed is not None and claimed.attempt == attempt
@@ -207,7 +207,7 @@ def test_permanent_failure_and_crash_codes(
         raise PermanentJobError("bad_input")
 
     job_id = _enqueue(session_factory, job_type)
-    now = queue.utcnow()
+    now = datetime.now(UTC)
     claimed = _claim(session_factory, job_type, now)
     assert claimed is not None
     assert (
@@ -230,7 +230,7 @@ def test_expired_last_attempt_is_dead_lettered(
     session_factory: sessionmaker[Session], job_type: str
 ) -> None:
     job_id = _enqueue(session_factory, job_type, max_attempts=1)
-    t0 = queue.utcnow()
+    t0 = datetime.now(UTC)
     assert _claim(session_factory, job_type, t0) is not None
     assert _claim(session_factory, job_type, t0 + timedelta(seconds=2 * LEASE)) is None
     job = _job(session_factory, job_id)
@@ -260,7 +260,7 @@ def test_two_workers_cannot_complete_the_same_job_twice(
         )
 
     job_id = _enqueue(session_factory, job_type)
-    t0 = queue.utcnow()
+    t0 = datetime.now(UTC)
     stale = _claim(session_factory, job_type, t0)
     later = t0 + timedelta(seconds=2 * LEASE)
     fresh = _claim(session_factory, job_type, later)
@@ -305,10 +305,10 @@ def test_parse_job_lease_expiry_retry_runs_once(
             idempotency_key=f"{job_type}:{body['id']}",
             resource_id=str(body["id"]),
             workspace_id=ws,
-            run_at=queue.utcnow() - timedelta(seconds=1),
+            run_at=datetime.now(UTC) - timedelta(seconds=1),
         )
         job_id = job.id
-    t0 = queue.utcnow()
+    t0 = datetime.now(UTC)
     crashed = _claim(session_factory, job_type, t0)  # worker dies without finishing
     assert crashed is not None
     later = t0 + timedelta(seconds=2 * LEASE)
@@ -350,3 +350,79 @@ def test_heartbeat_thread_keeps_lease_alive(
     assert runner.run_job(session_factory, registry, short, claimed) == JobState.SUCCEEDED
     assert seen == [False]
     assert _job(session_factory, job_id).heartbeat_at is not None
+
+
+# --- one clock: the application's clock must not matter (it can differ from the database's) ---
+
+
+def _shift_app_clock(monkeypatch: pytest.MonkeyPatch, offset: timedelta) -> None:
+    class ShiftedDatetime(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> ShiftedDatetime:  # type: ignore[override]
+            return super().now(tz) + offset
+
+    monkeypatch.setattr(queue, "datetime", ShiftedDatetime)
+
+
+def _db_now(factory: sessionmaker[Session]) -> datetime:
+    with transaction(factory) as s:
+        now = s.scalar(select(func.clock_timestamp()))
+        assert isinstance(now, datetime)
+        return now
+
+
+def test_new_job_is_due_when_the_app_clock_is_behind(
+    session_factory: sessionmaker[Session], job_type: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _shift_app_clock(monkeypatch, timedelta(hours=-1))
+    with transaction(session_factory) as s:
+        job, _ = queue.enqueue(s, job_type=job_type, idempotency_key=f"{job_type}:1")
+    claimed = _claim(session_factory, job_type)
+    assert claimed is not None and claimed.id == job.id
+
+
+@pytest.mark.parametrize("offset", [timedelta(hours=-1), timedelta(hours=1)])
+def test_lease_and_backoff_use_the_database_clock(
+    session_factory: sessionmaker[Session],
+    job_type: str,
+    monkeypatch: pytest.MonkeyPatch,
+    offset: timedelta,
+) -> None:
+    lease = timedelta(seconds=LEASE)
+    job_id = _enqueue(session_factory, job_type)
+    _shift_app_clock(monkeypatch, offset)
+
+    before = _db_now(session_factory)
+    claimed = _claim(session_factory, job_type, now=before)  # due whatever the default clock is
+    assert claimed is not None
+    # A live lease is not taken over, and renewing it counts from the database's time.
+    assert _claim(session_factory, job_type) is None
+    with transaction(session_factory) as s:
+        assert queue.heartbeat(s, job_id, 1, lease_seconds=LEASE)
+    after = _db_now(session_factory)
+    renewed = _job(session_factory, job_id)
+    assert renewed.lease_until is not None and renewed.heartbeat_at is not None
+    assert before + lease <= renewed.lease_until <= after + lease
+    assert before <= renewed.heartbeat_at <= after
+
+    before = _db_now(session_factory)
+    with transaction(session_factory) as s:
+        state = queue.record_failure(s, job_id, 1, error_code="synthetic", retryable=True)
+    assert state == JobState.QUEUED
+    backoff = timedelta(seconds=queue.backoff_seconds(1))
+    retry_at = _job(session_factory, job_id).next_run_at
+    assert before + backoff <= retry_at <= _db_now(session_factory) + backoff
+
+
+def test_finish_time_is_when_the_job_finished_not_when_its_transaction_began(
+    session_factory: sessionmaker[Session], job_type: str
+) -> None:
+    job_id = _enqueue(session_factory, job_type)
+    assert _claim(session_factory, job_type) is not None
+    with transaction(session_factory) as s:
+        started = s.scalar(select(func.now()))
+        s.execute(select(func.pg_sleep(0.05)))
+        assert queue.complete(s, job_id, 1)
+    finished = _job(session_factory, job_id).finished_at
+    assert started is not None and finished is not None
+    assert finished >= started + timedelta(seconds=0.05)

@@ -12,6 +12,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -174,7 +175,7 @@ def test_exclusive_enqueue_is_per_type_and_workspace_and_only_while_active(
 
     with transaction(session_factory) as s:
         done = s.get_one(Job, first.id)
-        done.state, done.finished_at = JobState.SUCCEEDED, queue.utcnow()
+        done.state, done.finished_at = JobState.SUCCEEDED, datetime.now(UTC)
     with transaction(session_factory) as s:
         fresh, reused = queue.enqueue_exclusive(s, job_type=job_type, workspace_id=ws)
         assert not reused and fresh.id != first.id
