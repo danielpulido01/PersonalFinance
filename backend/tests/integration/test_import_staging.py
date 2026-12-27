@@ -179,6 +179,7 @@ def test_whole_file_error_fails_the_batch(
     )
     code, body = _approve(api, batch)
     assert code == 409 and body["code"] == "import_not_ready"
+    assert body["message"] == "This import cannot be approved in its current state."
 
 
 def test_repeated_column_is_named(
@@ -384,6 +385,8 @@ def test_approval_is_idempotent_and_revision_checked(
     stale = {**batch, "revision": batch["revision"] - 1}
     code, body = _approve(api, stale)
     assert code == 409 and body["code"] == "revision_conflict"
+    assert body["message"] == "The import changed since it was loaded; reload it."
+    assert body["field"] == "revision"
 
     decisions = [{"row_number": 2, "action": "reject"}]
     code, first = _approve(api, batch, decisions=decisions)
@@ -396,6 +399,7 @@ def test_approval_is_idempotent_and_revision_checked(
     assert replay["entry_ids"] == first["entry_ids"]
     code, body = _approve(api, batch)  # different decisions after approval
     assert code == 409 and body["code"] == "already_approved"
+    assert body["message"] == "This import was already approved."
 
     assert _count(session_factory, JournalEntry, JournalEntry.workspace_id == ws) == 2
     rejected = _rows(api, batch["id"], status="rejected")

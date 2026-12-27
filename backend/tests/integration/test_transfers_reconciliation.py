@@ -30,6 +30,7 @@ from app.ledger.enums import AccountSubtype, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, TransferMatch
 from app.market_data.models import FxRate, PriceKind
 from tests.support import reconciliation_fixtures as fx
+from tests.support.api import error_of
 from tests.support.imports import (
     card_csv,
     card_rows,
@@ -274,8 +275,12 @@ def test_bank_and_card_reconcile_and_repayment_is_not_double_counted(h: Harness)
     assert h.transfers() == []
     assert [x["id"] for x in h.transfers(status="confirmed")] == [t["id"]]
     rejected = h.api.post(f"{V1}/transfers/{t['id']}/reject")
-    assert rejected.status_code == 409
-    assert rejected.json()["code"] == "transfer_already_confirmed"
+    assert error_of(rejected) == (
+        409,
+        "transfer_already_confirmed",
+        "A confirmed transfer cannot be rejected here.",
+        None,
+    )
 
     # April: the opening balance is verified against the ledger, not booked a second time.
     april = h.load(fx.bank_csv(fx.BANK_APRIL), bank, bank_profile)
@@ -467,7 +472,12 @@ def test_ambiguous_candidates_require_owner_choice(h: Harness) -> None:
     superseded = [x for x in h.transfers(status="rejected") if x["id"] == other["id"]]
     assert superseded and superseded[0]["rejected_reason"] == "superseded"
     late = h.api.post(f"{V1}/transfers/{other['id']}/confirm")
-    assert late.status_code == 409 and late.json()["code"] == "transfer_match_rejected"
+    assert error_of(late) == (
+        409,
+        "transfer_match_rejected",
+        "This transfer candidate was rejected.",
+        None,
+    )
 
 
 def test_reject_candidate_keeps_rows_booked(h: Harness) -> None:

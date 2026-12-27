@@ -21,6 +21,7 @@ from app.ingestion.dedup import (
 )
 from app.ingestion.enums import StagedRowStatus as S
 from app.ingestion.models import StagedRow
+from tests.support.api import assert_app_error
 
 
 def _ev(fp: str, occ: int = 1, ext: str | None = None) -> ExistingEvent:
@@ -78,22 +79,38 @@ def test_resolve_actions_defaults_and_validation() -> None:
     rows = [_row(2, S.VALID), _row(3, S.DUPLICATE), _row(4, S.INVALID)]
     assert resolve_actions(rows, []) == {2: "accept", 3: "skip", 4: "reject"}
     assert resolve_actions(rows, [RowDecision(2, "reject")])[2] == "reject"
-    for bad, code in [
-        ([RowDecision(4, "accept")], "invalid_decision"),
-        ([RowDecision(3, "accept")], "invalid_decision"),
-        ([RowDecision(9, "accept")], "unknown_row"),
-        ([RowDecision(2, "accept"), RowDecision(2, "reject")], "duplicate_decision"),
+    not_allowed = "This decision is not allowed for the row's status."
+    for bad, code, message in [
+        ([RowDecision(4, "accept")], "invalid_decision", not_allowed),
+        ([RowDecision(3, "accept")], "invalid_decision", not_allowed),
+        (
+            [RowDecision(9, "accept")],
+            "unknown_row",
+            "A decision names a row that is not in this import.",
+        ),
+        (
+            [RowDecision(2, "accept"), RowDecision(2, "reject")],
+            "duplicate_decision",
+            "A row has more than one decision.",
+        ),
     ]:
         with pytest.raises(AppError) as exc:
             resolve_actions(rows, bad)
-        assert exc.value.code == code
+        field = f"decisions.{len(bad) - 1}"
+        assert_app_error(exc.value, 422, code, message, field)
 
 
 def test_candidates_need_explicit_decision() -> None:
     rows = [_row(2, S.DUPLICATE_CANDIDATE)]
     with pytest.raises(AppError) as exc:
         resolve_actions(rows, [])
-    assert exc.value.code == "decision_required"
+    assert_app_error(
+        exc.value,
+        422,
+        "decision_required",
+        "Every duplicate candidate needs an explicit accept/skip/reject decision.",
+        "decisions",
+    )
     assert resolve_actions(rows, [RowDecision(2, "accept")]) == {2: "accept"}
     assert resolve_actions(rows, [RowDecision(2, "skip")]) == {2: "skip"}
 

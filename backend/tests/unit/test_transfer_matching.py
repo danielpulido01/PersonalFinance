@@ -5,9 +5,12 @@ from __future__ import annotations
 import uuid
 from datetime import date
 from decimal import Decimal
+from typing import Any, cast
 
 import pytest
 
+from app.core.errors import AppError
+from app.ledger import transfers
 from app.ledger.enums import AccountSubtype, TransferKind
 from app.ledger.transfer_matching import (
     TransferLeg,
@@ -17,6 +20,7 @@ from app.ledger.transfer_matching import (
     find_candidates,
     references_match,
 )
+from tests.support.api import assert_app_error
 
 BANK = uuid.uuid4()
 CARD = uuid.uuid4()
@@ -184,3 +188,17 @@ def test_find_candidates_dedupes_pairs_and_reports_ambiguity() -> None:
     found = find_candidates(pool, pool)
     pairs = {(c.outflow.event_id, c.inflow.event_id) for c in found}
     assert pairs == {(out.event_id, in1.event_id), (out.event_id, in2.event_id)}
+
+
+def test_executed_rate_needs_usd_and_crc() -> None:
+    day = date(2026, 3, 10)
+    out, into = leg(BANK, day, "-10", "USD"), leg(SAVINGS, day, "9", "EUR")
+    unused = cast(Any, None)
+    with pytest.raises(AppError) as exc:
+        transfers._executed_rate(unused, unused, out, into, day)
+    assert_app_error(
+        exc.value,
+        422,
+        "unsupported_currency_pair",
+        "Cross-currency transfers support USD/CRC only.",
+    )

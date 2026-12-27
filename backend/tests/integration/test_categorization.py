@@ -33,6 +33,7 @@ from tests.support.imports import (
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
+CATEGORY_EXISTS = (409, "category_exists", "A category with this name already exists.", None)
 
 
 def _categories(api: TestClient) -> dict[str, dict[str, Any]]:
@@ -104,9 +105,14 @@ def test_default_tree_and_rule_crud_with_versions(api: TestClient) -> None:
     assert child.status_code == 201 and child.json()["flow_group"] == "consumption"
     assert child.json()["path"] == "Living / Pets"
     dup = api.post(f"{V1}/categories", json={"name": "Pets", "parent_id": living})
-    assert dup.status_code == 409
+    assert error_of(dup) == CATEGORY_EXISTS
     root = api.post(f"{V1}/categories", json={"name": "Synthetic root"})
-    assert root.status_code == 422 and root.json()["code"] == "flow_group_required"
+    assert error_of(root) == (
+        422,
+        "flow_group_required",
+        "A root category needs a flow group.",
+        "flow_group",
+    )
 
     groceries = cats["Living / Groceries"]["id"]
     bad = api.post(
@@ -126,11 +132,53 @@ def test_default_tree_and_rule_crud_with_versions(api: TestClient) -> None:
     updated = api.put(f"{V1}/category-rules/{rule['id']}", json={**body, "priority": 5})
     assert updated.status_code == 200 and updated.json()["version"] == 2
     stale = api.put(f"{V1}/category-rules/{rule['id']}", json=body)
-    assert stale.status_code == 409 and stale.json()["code"] == "revision_conflict"
+    assert error_of(stale) == (
+        409,
+        "revision_conflict",
+        "The rule changed since it was loaded; reload it.",
+        "version",
+    )
     gone = api.delete(f"{V1}/category-rules/{rule['id']}", params={"version": 2})
     assert gone.status_code == 200
     assert gone.json()["active"] is False and gone.json()["version"] == 3
     assert [r["id"] for r in api.get(f"{V1}/category-rules").json()] == [rule["id"]]
+
+
+def test_category_and_rule_errors(api: TestClient) -> None:
+    living = _categories(api)["Living"]["id"]
+    pets = api.post(f"{V1}/categories", json={"name": "Pets", "parent_id": living}).json()["id"]
+    plants = api.post(f"{V1}/categories", json={"name": "Plants", "parent_id": living}).json()["id"]
+    taken = api.patch(f"{V1}/categories/{plants}", json={"name": "Pets"})
+    assert error_of(taken) == CATEGORY_EXISTS
+
+    first = _rule(api, name="First", category_id=pets, keywords=["pets"])
+    _rule(api, name="Second", category_id=pets, keywords=["pets"])
+    body = {"name": "Second", "category_id": pets, "keywords": ["pets"]}
+    rule_exists = (409, "rule_exists", "A rule with this name already exists.", None)
+    assert error_of(api.post(f"{V1}/category-rules", json=body)) == rule_exists
+    renamed = api.put(f"{V1}/category-rules/{first['id']}", json={**body, "version": 1})
+    assert error_of(renamed) == rule_exists
+    subtype = {**body, "name": "Third", "account_subtype": "synthetic"}
+    assert error_of(api.post(f"{V1}/category-rules", json=subtype)) == (
+        422,
+        "invalid_subtype",
+        "Unknown account subtype.",
+        "account_subtype",
+    )
+    unknown = {**body, "name": "Third", "category_id": str(uuid.uuid4())}
+    assert error_of(api.post(f"{V1}/category-rules", json=unknown)) == (
+        422,
+        "unknown_category",
+        "The category does not exist.",
+        "category_id",
+    )
+    assert api.patch(f"{V1}/categories/{pets}", json={"active": False}).status_code == 200
+    assert error_of(api.post(f"{V1}/category-rules", json={**body, "name": "Third"})) == (
+        422,
+        "inactive_category",
+        "The category is inactive.",
+        "category_id",
+    )
 
 
 # --------------------------------------------------------------------------- import + approval
@@ -272,7 +320,12 @@ def test_review_list_filters_override_and_rules_never_overwrite_manual(
         f"{V1}/transactions/review/{grocery['event_id']}/category",
         json={"category_id": dining, "expected_entry_id": grocery["entry_id"]},
     )
-    assert stale.status_code == 409 and stale.json()["code"] == "revision_conflict"
+    assert error_of(stale) == (
+        409,
+        "revision_conflict",
+        "The transaction changed since it was loaded; reload it.",
+        "expected_entry_id",
+    )
 
     with transaction(session_factory) as s:
         original = s.get(JournalEntry, uuid.UUID(grocery["entry_id"]))
