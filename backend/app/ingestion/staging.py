@@ -45,7 +45,6 @@ from app.ingestion.enums import (
     SourceType,
     StagedRowStatus,
 )
-from app.ingestion.errors import ImportFileError
 from app.ingestion.examples import ibkr_flex_ref
 from app.ingestion.file_validation import ValidatedFile, validate_upload
 from app.ingestion.fingerprint import row_fingerprint
@@ -64,6 +63,7 @@ from app.ledger.reconciliation import (
     persist_statement_balances,
 )
 from app.ledger.service import CASH_SUBTYPES, audit
+from app.tabular.errors import ImportFileError
 
 PARSE_JOB_TYPE = "import.parse"
 #: Source namespace of bank/card statement IDs (scoped to the account by the UQ constraint).

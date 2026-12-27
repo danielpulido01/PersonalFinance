@@ -20,9 +20,9 @@ from app.ingestion.profiles import (
     IbkrFlexProfileConfig,
     ImportProfileConfig,
     ImportProfileRef,
-    NumberFormat,
     StatementLabels,
 )
+from app.tabular.parsing import NumberFormat
 
 CRC_CHECKING: Final = ImportProfileConfig(
     format="csv",

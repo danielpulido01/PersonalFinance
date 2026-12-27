@@ -28,9 +28,10 @@ from sqlalchemy.orm import Session
 from app.market_data.fx_store import RowOutcome
 from app.market_data.models import SecurityPrice
 from app.market_data.prices import PriceObservation, latest_price_revisions
-from app.market_data.prices_csv import InstrumentKey, PriceImportRow, PriceRowError
+from app.market_data.prices_csv import InstrumentKey, PriceImportRow
 from app.market_data.providers import DateRange
 from app.portfolio.models import Instrument, InstrumentIdentifier
+from app.tabular.reader import RowIssue
 
 #: ``pg_advisory_xact_lock`` key for price imports ("WIPX").
 PRICE_IMPORT_LOCK_KEY: Final = 0x57495058
@@ -125,7 +126,7 @@ def resolve_price_instruments(
 class ValidatedPrices:
     #: Rows to store with their instrument (one per ``(instrument, date, source)``).
     items: list[tuple[PriceImportRow, uuid.UUID]] = field(default_factory=list)
-    errors: list[PriceRowError] = field(default_factory=list)
+    errors: list[RowIssue] = field(default_factory=list)
     #: Identical rows naming the same instrument through different identifiers.
     duplicates_collapsed: int = 0
 
@@ -139,17 +140,17 @@ def validate_price_rows(session: Session, rows: Sequence[PriceImportRow]) -> Val
     for row in rows:
         info = resolved.get(row.instrument)
         if info is None:
-            errors.append(PriceRowError(row.row_number, "instrument", "unknown_instrument"))
+            errors.append(RowIssue(row.row_number, "instrument", "unknown_instrument"))
             continue
         if info.quote_currency != row.currency:
-            errors.append(PriceRowError(row.row_number, "currency", "currency_mismatch"))
+            errors.append(RowIssue(row.row_number, "currency", "currency_mismatch"))
             continue
         key = (info.id, row.price_date, row.source)
         previous = seen.get(key)
         if previous is not None:
             if previous.values != row.values:
                 # Two identifiers of one instrument with different values in the same file.
-                errors.append(PriceRowError(row.row_number, "close", "conflicting_duplicate"))
+                errors.append(RowIssue(row.row_number, "close", "conflicting_duplicate"))
             else:
                 out.duplicates_collapsed += 1
             continue

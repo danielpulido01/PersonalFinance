@@ -19,6 +19,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.money import SUPPORTED_CURRENCIES
+from app.tabular.parsing import NumberFormat
 
 #: Tabular formats (handled by :class:`~app.ingestion.tabular.TabularMapper`).
 ImportFormat = Literal["csv", "xlsx"]
@@ -26,8 +27,6 @@ ImportFormat = Literal["csv", "xlsx"]
 ProfileFormat = Literal["csv", "xlsx", "ibkr_flex_xml"]
 Encoding = Literal["utf-8", "utf-8-sig", "latin-1", "cp1252"]
 Delimiter = Literal[",", ";", "\t", "|"]
-DecimalSeparator = Literal[".", ","]
-ThousandsSeparator = Literal[",", ".", " ", "'", "\u00a0", "\u202f"]
 AmountMode = Literal["single", "debit_credit"]
 SignRule = Literal["positive_is_inflow", "positive_is_outflow"]
 
@@ -39,25 +38,6 @@ MAX_HEADER_SKIP_ROWS = 50
 
 class _Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class NumberFormat(_Frozen):
-    """Locale number format. ``thousands_separator=None`` means no grouping is accepted."""
-
-    decimal_separator: DecimalSeparator
-    thousands_separator: ThousandsSeparator | None = None
-    parentheses_negative: bool = False
-    #: Literal currency symbols/codes allowed directly around the number (e.g. "₡", "$").
-    currency_symbols: tuple[str, ...] = ()
-
-    @model_validator(mode="after")
-    def _separators_differ(self) -> Self:
-        if self.thousands_separator == self.decimal_separator:
-            raise ValueError("decimal and thousands separators must differ")
-        for symbol in self.currency_symbols:
-            if not symbol or any(ch.isdigit() or ch in ".,-+()" for ch in symbol):
-                raise ValueError("currency symbols must be non-empty and contain no digits/signs")
-        return self
 
 
 class ColumnMap(_Frozen):

@@ -13,8 +13,8 @@ from typing import Annotated, BinaryIO, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr
-from app.ingestion.errors import RowErrorCode
 from app.ingestion.profiles import ImportProfileRef
+from app.tabular.errors import RowErrorCode
 
 
 class _Frozen(BaseModel):

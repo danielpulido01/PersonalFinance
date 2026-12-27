@@ -84,3 +84,37 @@ def test_rows_with_errors_reject_the_whole_file_without_storing(api: TestClient)
         (3, "rate", "rate_not_positive"),
         (4, "kind", "invalid_kind"),
     ]
+
+
+@pytest.mark.parametrize("kind", ["fx", "prices"])
+@pytest.mark.parametrize(
+    ("content", "status", "code"),
+    [
+        (b"", 400, "empty_file"),
+        (b"%PDF-1.7 synthetic", 415, "signature_mismatch"),
+        (b"date\x00\n", 415, "binary_content"),
+        (b"\xff\n", 400, "invalid_encoding"),
+        (b'"open\n', 400, "malformed_csv"),
+        (b"# comment\n", 400, "missing_header"),
+        (b"date\n2026-01-02\n", 400, "missing_columns"),
+        (b"date,DATE\n", 400, "duplicate_columns"),
+        (b"," * 256, 400, "too_many_columns"),
+        (b"x" * 10_001, 400, "cell_too_large"),
+        (b"\n" * 100_001, 400, "too_many_rows"),
+    ],
+)
+def test_file_errors_keep_their_code_and_status(
+    api: TestClient, kind: str, content: bytes, status: int, code: str
+) -> None:
+    files = {"file": ("feed.csv", content, "text/csv")}
+    response = api.post(f"{URL}/import", data={"kind": kind}, files=files)
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert response.json()["field"] == "file"
+
+
+@pytest.mark.parametrize("kind", ["fx", "prices"])
+def test_invalid_form_source_is_a_request_error(api: TestClient, kind: str) -> None:
+    files = {"file": ("feed.csv", CSV, "text/csv")}
+    data = {"kind": kind, "source": "bad\x01source"}
+    response = api.post(f"{URL}/import", data=data, files=files)
+    assert (response.status_code, response.json()["code"]) == (422, "invalid_source")

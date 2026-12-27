@@ -26,7 +26,6 @@ from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.storage import StorageError, open_blob_store
-from app.ingestion.errors import ImportFileError
 from app.ingestion.ibkr_flex_client import flex_configured
 from app.ingestion.ibkr_staging import stage_ibkr_xml, validate_ibkr_xml_upload
 from app.ingestion.ibkr_sync import (
@@ -42,6 +41,7 @@ from app.ingestion.staging import file_error
 from app.jobs.models import Job
 from app.jobs.queue import get_job
 from app.jobs.registry import PermanentJobError
+from app.tabular.errors import ImportFileError
 
 sync_router = APIRouter(prefix="/sync", tags=["sync"])
 upload_router = APIRouter(prefix="/imports", tags=["imports"])
