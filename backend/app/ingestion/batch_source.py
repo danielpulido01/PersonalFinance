@@ -76,7 +76,7 @@ class PostOutcome:
     skipped: int
     rejected: int
     entry_ids: tuple[uuid.UUID, ...]
-    #: Posted events, transfers are proposed for them.
+    #: Posted events; transfers are proposed for them.
     event_ids: tuple[uuid.UUID, ...]
     #: Events kept for review instead of being posted (broker reports only).
     needs_review: int | None = None
