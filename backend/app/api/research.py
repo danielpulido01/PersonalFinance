@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
@@ -18,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.core.db import DbSession, get_session_factory
 from app.core.errors import AppError, ErrorResponse
+from app.core.money import DecimalStr
 from app.research.edgar.cache import SqlResponseCache
 from app.research.edgar.cik import InvalidCikError, companyfacts_url, normalize_cik
 from app.research.edgar.client import (
@@ -192,7 +192,7 @@ class SyncResponse(BaseModel):
 
 
 class FactVersionRead(BaseModel):
-    value: Decimal
+    value: DecimalStr
     tag: str
     accession: str
     form: str
@@ -220,7 +220,7 @@ class AnnualValueRead(BaseModel):
     period_end: date
     status: ValueStatus
     tag: str | None
-    value: Decimal | None
+    value: DecimalStr | None
     original: FactVersionRead | None
     latest: FactVersionRead | None
     restated: bool

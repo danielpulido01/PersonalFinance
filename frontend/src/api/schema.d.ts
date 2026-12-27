@@ -2200,7 +2200,10 @@ export interface components {
             form: string;
             /** Tag */
             tag: string;
-            /** Value */
+            /**
+             * Value
+             * @example 1234.56
+             */
             value: string;
         };
         /** FeedbackRead */
