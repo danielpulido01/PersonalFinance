@@ -13,7 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Docs-only changes run just the documentation tests (in `backend`) and `secret-scan`.
+  # A skipped job satisfies a required check, so everything here must fail towards running: if this
+  # job breaks, `docs_only` is empty and the full CI runs. Only list paths that no build or test
+  # reads, apart from backend/tests/unit/test_release_docs.py.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      # HEAD is the PR merge commit or the squash commit on main: its first parent is the base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: classify
+        name: Detect docs-only changes
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          docs_only=true
+          [ -n "$files" ] || docs_only=false
+          while IFS= read -r file; do
+            case "$file" in
+              docs/*|.claude/*|README.md|CHANGELOG.md|CLAUDE.md|demo/README.md) ;;
+              *) docs_only=false ;;
+            esac
+          done <<< "$files"
+          printf '%s\n' "$files"
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   backend:
+    needs: [changes]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -30,20 +60,31 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - name: Install Python and dependencies
         run: uv sync --frozen
+      - name: Documentation tests (docs-only change)
+        if: ${{ needs.changes.outputs.docs_only == 'true' }}
+        run: uv run pytest tests/unit/test_release_docs.py
       - name: Ruff lint
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run ruff check .
       - name: Ruff format
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run ruff format --check .
       - name: Mypy (strict)
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run mypy app
       - name: Unit tests
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run pytest -m "not integration"
       - name: Integration tests (testcontainers PostgreSQL 17)
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run pytest -m integration
       - name: OpenAPI export is up to date
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run python scripts/export_openapi.py --check
 
   frontend:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -69,7 +110,8 @@ jobs:
   # only the hard MVP gates or unexpected regressions fail the job.
   eval:
     runs-on: ubuntu-latest
-    needs: [backend]
+    needs: [changes, backend]
+    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.docs_only != 'true' }}
     defaults:
       run:
         working-directory: backend
@@ -102,7 +144,10 @@ jobs:
   # the synthetic demo through the API; public research data comes from the offline replay.
   e2e:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [changes, backend, frontend]
+    if: >-
+      ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
+      && needs.changes.outputs.docs_only != 'true' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -157,7 +202,10 @@ jobs:
 
   compose-smoke:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [changes, backend, frontend]
+    if: >-
+      ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
+      && needs.changes.outputs.docs_only != 'true' }}
     steps:
       - uses: actions/checkout@v4
       - name: Compose up, health check, down -v
