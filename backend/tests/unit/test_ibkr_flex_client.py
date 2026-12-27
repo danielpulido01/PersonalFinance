@@ -15,6 +15,7 @@ import pytest
 import respx
 from pydantic import SecretStr
 
+from app.core.http import exponential_backoff
 from app.core.logging import configure_logging
 from app.ingestion.ibkr_flex_client import (
     FlexAttemptsExhaustedError,
@@ -25,7 +26,6 @@ from app.ingestion.ibkr_flex_client import (
     FlexResponseError,
     FlexTokenError,
     IbkrFlexClient,
-    backoff_delay,
     build_flex_client,
     load_flex_credentials,
 )
@@ -135,8 +135,8 @@ def test_pending_then_success_backs_off(client: IbkrFlexClient, fake_time: FakeT
     assert statement.period_end == TO
     assert get.call_count == 3
     # Exponential backoff between polls (2 s, 4 s), plus rate-limiter waits (>= 1 s spacing).
-    assert backoff_delay(1, base=2, cap=60) in fake_time.sleeps
-    assert backoff_delay(2, base=2, cap=60) in fake_time.sleeps
+    assert exponential_backoff(1, base=2, cap=60) in fake_time.sleeps
+    assert exponential_backoff(2, base=2, cap=60) in fake_time.sleeps
 
 
 @respx.mock
