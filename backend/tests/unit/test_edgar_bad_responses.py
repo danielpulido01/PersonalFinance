@@ -10,10 +10,10 @@ import httpx
 import pytest
 import respx
 
+from app.core.http import RateLimiter
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.cik import submissions_url
 from app.research.edgar.client import EdgarClient, EdgarHttpError, EdgarUnavailableError
-from app.research.edgar.ratelimit import RateLimiter
 
 UA = "Synthetic Research Test test-owner@example.com"
 URL = submissions_url("0000990001")
