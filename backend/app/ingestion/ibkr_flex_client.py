@@ -14,9 +14,9 @@ Security
     * The token and query id are URL parameters. They come from a secret file/env (never the
       database), are registered with :func:`app.core.redaction.register_secret` so every log
       handler masks them, and a :class:`~app.core.redaction.RedactionFilter` is installed on
-      the ``httpx``/``httpcore`` loggers (which log full URLs). The client's own logs carry the
+      the ``httpx2``/``httpcore2`` loggers (which log full URLs). The client's own logs carry the
       step, host, path, HTTP status and IBKR error code only. Error messages are fixed strings
-      and errors are raised ``from None`` so no httpx exception (whose text holds the URL)
+      and errors are raised ``from None`` so no httpx2 exception (whose text holds the URL)
       leaks through chaining.
 
 Rate limiting and retries
@@ -46,7 +46,7 @@ from xml.etree.ElementTree import Element, ParseError
 
 import defusedxml
 import defusedxml.ElementTree as SafeET
-import httpx
+import httpx2
 from pydantic import SecretStr
 from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
@@ -72,12 +72,13 @@ BACKOFF_BASE_SECONDS: Final = 2.0
 BACKOFF_CAP_SECONDS: Final = 60.0
 #: Loggers of the HTTP stack that may print request URLs (with the token query parameter).
 HTTP_LOGGERS: Final = (
-    "httpx",
-    "httpcore",
-    "httpcore.connection",
-    "httpcore.http11",
-    "httpcore.http2",
-    "httpcore.proxy",
+    "httpx2",
+    "httpcore2",
+    "httpcore2.connection",
+    "httpcore2.http11",
+    "httpcore2.http2",
+    "httpcore2.proxy",
+    "httpcore2.socks",
 )
 
 # IBKR Flex Web Service error codes (v3 documentation).
@@ -340,7 +341,7 @@ def _install_http_log_redaction(secrets: Iterable[str]) -> None:
         lg.addFilter(RedactionFilter(secrets))
 
 
-def _log_request(request: httpx.Request) -> None:
+def _log_request(request: httpx2.Request) -> None:
     # Host and path only: the query string carries the token.
     logger.debug(
         "ibkr_flex_http_request",
@@ -348,7 +349,7 @@ def _log_request(request: httpx.Request) -> None:
     )
 
 
-def _log_response(response: httpx.Response) -> None:
+def _log_response(response: httpx2.Response) -> None:
     logger.debug(
         "ibkr_flex_http_response",
         extra={"host": response.request.url.host, "status": response.status_code},
@@ -371,7 +372,7 @@ class IbkrFlexClient:
         backoff_cap: float = BACKOFF_CAP_SECONDS,
         limiter: FlexRateLimiter | None = None,
         sleep: Callable[[float], None] = time.sleep,
-        transport: httpx.BaseTransport | None = None,
+        transport: httpx2.BaseTransport | None = None,
     ) -> None:
         try:
             check_url(base_url, {h.lower() for h in allowed_hosts})
@@ -398,7 +399,7 @@ class IbkrFlexClient:
         register_secret(token)
         register_secret(query_id)
         _install_http_log_redaction({token, query_id})
-        self._http = httpx.Client(
+        self._http = httpx2.Client(
             timeout=timeout,
             follow_redirects=False,
             transport=transport,
@@ -571,13 +572,13 @@ class IbkrFlexClient:
             raise FlexResponseError(
                 "ibkr_flex_response_too_large", "The Flex response is too large."
             ) from None
-        except httpx.TimeoutException:
+        except httpx2.TimeoutException:
             raise FlexRetryableError("ibkr_flex_timeout", "The Flex service timed out.") from None
-        except httpx.TransportError:
+        except httpx2.TransportError:
             raise FlexRetryableError(
                 "ibkr_flex_network_error", "The Flex service could not be reached."
             ) from None
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             raise FlexPermanentError("ibkr_flex_http_error", "The Flex request failed.") from None
 
 
@@ -587,7 +588,7 @@ def build_flex_client(
     credentials: FlexCredentials | None = None,
     sleep: Callable[[float], None] = time.sleep,
     limiter: FlexRateLimiter | None = None,
-    transport: httpx.BaseTransport | None = None,
+    transport: httpx2.BaseTransport | None = None,
 ) -> IbkrFlexClient:
     """A client configured from settings (credentials from the secret file/env)."""
     return IbkrFlexClient(

@@ -3,7 +3,7 @@
 :func:`ingest_demo` only talks to the public API surface - the same routes the web UI uses
 (first-run setup or login with CSRF, import profiles, accounts, statement uploads, worker
 parsing, approval, IBKR Flex upload, FX/price CSV imports, research watchlist/sync). It works
-with any ``httpx.Client``: a live stack (``scripts/ingest_demo.py --api http://127.0.0.1:8000``)
+with any ``httpx2.Client``: a live stack (``scripts/ingest_demo.py --api http://127.0.0.1:8000``)
 or an in-process ``TestClient`` in the integration tests.
 
 Running it again is a no-op: profiles and accounts are looked up by name/label, re-uploads of
@@ -25,7 +25,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 from app.demo.generator import PERIOD_END, PERIOD_START
 
@@ -64,7 +64,7 @@ class IngestReport:
         return {s["step"]: s["outcome"] for s in self.steps}
 
 
-def _check(response: httpx.Response, step: str, *ok: int) -> Any:
+def _check(response: httpx2.Response, step: str, *ok: int) -> Any:
     if response.status_code not in (ok or (200, 201)):
         code = ""
         try:
@@ -76,7 +76,7 @@ def _check(response: httpx.Response, step: str, *ok: int) -> Any:
 
 
 def ensure_session(
-    client: httpx.Client, *, username: str, password: str, workspace_name: str, home: str = "USD"
+    client: httpx2.Client, *, username: str, password: str, workspace_name: str, home: str = "USD"
 ) -> None:
     """First-run setup (fresh install) or login; then echo the CSRF cookie on unsafe calls."""
     status = _check(client.get(f"{V1}/auth/status"), "auth status")
@@ -99,7 +99,7 @@ def ensure_session(
 class _Ingest:
     def __init__(
         self,
-        client: httpx.Client,
+        client: httpx2.Client,
         data_dir: Path,
         run_jobs: Callable[[], object] | None,
         timeout_seconds: float,
@@ -322,7 +322,7 @@ class _Ingest:
 
 
 def ingest_demo(
-    client: httpx.Client,
+    client: httpx2.Client,
     data_dir: Path,
     *,
     run_jobs: Callable[[], object] | None = None,

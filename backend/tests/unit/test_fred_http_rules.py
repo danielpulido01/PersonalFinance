@@ -10,7 +10,7 @@ import logging
 import traceback
 from collections.abc import Iterator
 
-import httpx
+import httpx2
 import pytest
 import respx
 
@@ -39,8 +39,8 @@ def client(sleeps: list[float]) -> FredClient:
     return FredClient(FAKE_KEY, sleep=sleeps.append)
 
 
-def _ok() -> httpx.Response:
-    return httpx.Response(200, json=series_payload("DGS10"))
+def _ok() -> httpx2.Response:
+    return httpx2.Response(200, json=series_payload("DGS10"))
 
 
 @respx.mock
@@ -78,7 +78,7 @@ def test_backoff_is_capped(sleeps: list[float]) -> None:
 def test_retry_after_replaces_the_backoff(
     client: FredClient, sleeps: list[float], retry_after: str, delay: float
 ) -> None:
-    limited = httpx.Response(429, headers={"Retry-After": retry_after})
+    limited = httpx2.Response(429, headers={"Retry-After": retry_after})
     respx.get(URL).mock(side_effect=[limited, _ok()])
     client.get_series("DGS10")
     assert sleeps == [delay]
@@ -98,10 +98,10 @@ def test_other_statuses_are_not_retried(
 @respx.mock
 @pytest.mark.parametrize(
     "error",
-    [httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadError, httpx.DecodingError],
+    [httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.ReadError, httpx2.DecodingError],
 )
 def test_connection_errors_are_not_retried(
-    client: FredClient, sleeps: list[float], error: type[httpx.RequestError]
+    client: FredClient, sleeps: list[float], error: type[httpx2.RequestError]
 ) -> None:
     """Today's behaviour, not a decision: issue #60 leaves open whether FRED should retry these."""
     route = respx.get(URL).mock(side_effect=error("synthetic"))
@@ -114,15 +114,15 @@ def test_connection_errors_are_not_retried(
 @pytest.mark.parametrize("location", ["https://evil.example/x", f"{FRED}/moved", "/fred/moved"])
 def test_every_redirect_is_refused(sleeps: list[float], location: str) -> None:
     route = respx.get(URL).respond(302, headers={"Location": location})
-    with httpx.Client(follow_redirects=True) as http:  # a caller's setting does not matter
+    with httpx2.Client(follow_redirects=True) as http:  # a caller's setting does not matter
         client = FredClient(FAKE_KEY, http=http, sleep=sleeps.append)
         with pytest.raises(FredRequestError):
             client.get_series("DGS10")
     assert route.call_count == 1 and len(respx.calls) == 1
 
 
-def _leaky(request: httpx.Request) -> httpx.Response:
-    raise httpx.ConnectError(f"synthetic failure for {request.url}", request=request)
+def _leaky(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError(f"synthetic failure for {request.url}", request=request)
 
 
 @respx.mock
@@ -130,11 +130,11 @@ def _leaky(request: httpx.Request) -> httpx.Response:
     "reply",
     [
         _leaky,
-        httpx.Response(429),
-        httpx.Response(503),
-        httpx.Response(400, json={"error_message": f"bad api_key={FAKE_KEY}"}),
-        httpx.Response(200, content=f"not json {FAKE_KEY}".encode()),
-        httpx.Response(302, headers={"Location": f"https://evil.example/?api_key={FAKE_KEY}"}),
+        httpx2.Response(429),
+        httpx2.Response(503),
+        httpx2.Response(400, json={"error_message": f"bad api_key={FAKE_KEY}"}),
+        httpx2.Response(200, content=f"not json {FAKE_KEY}".encode()),
+        httpx2.Response(302, headers={"Location": f"https://evil.example/?api_key={FAKE_KEY}"}),
     ],
     ids=["transport", "429", "503", "400", "not-json", "redirect"],
 )
@@ -171,7 +171,7 @@ def test_oversized_response_is_refused_while_reading(
 ) -> None:
     monkeypatch.setattr("app.research.fred.client.MAX_BODY_BYTES", 2500)
     pulled: list[int] = []
-    route = respx.get(URL).mock(return_value=httpx.Response(200, content=_endless(pulled)))
+    route = respx.get(URL).mock(return_value=httpx2.Response(200, content=_endless(pulled)))
     with pytest.raises(FredResponseError, match="fred_invalid_response") as info:
         client.get_series("DGS10")
     assert info.value.message == "The FRED response is too large."

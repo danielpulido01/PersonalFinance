@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -104,14 +104,14 @@ def manual_api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
 
 
 def _mock_flex(
-    get_side: list[httpx.Response], send_side: list[httpx.Response] | None = None
+    get_side: list[httpx2.Response], send_side: list[httpx2.Response] | None = None
 ) -> None:
     respx.get(SEND_URL).mock(side_effect=send_side or [xml(send_success())])
     respx.get(GET_URL).mock(side_effect=get_side)
 
 
-def xml(body: bytes) -> httpx.Response:
-    return httpx.Response(200, content=body, headers={"Content-Type": "text/xml"})
+def xml(body: bytes) -> httpx2.Response:
+    return httpx2.Response(200, content=body, headers={"Content-Type": "text/xml"})
 
 
 def _start(api: TestClient, period: dict[str, str] = PERIOD) -> dict[str, Any]:
@@ -310,7 +310,7 @@ def test_no_token_in_logs_during_sync(
     drain(session_factory, flex_settings)
     assert _job(session_factory, started["job"]["id"]).state == JobState.FAILED
     assert _job(session_factory, second["job"]["id"]).state == JobState.SUCCEEDED
-    assert any(r.name == "httpx" for r in caplog.records)
+    assert any(r.name == "httpx2" for r in caplog.records)
     for secret in (FAKE_TOKEN, FAKE_QUERY_ID, REFERENCE_CODE):
         assert secret not in caplog.text
         assert all(secret not in str(r.__dict__) for r in caplog.records)
@@ -438,7 +438,7 @@ def test_manual_upload_rejects_non_xml(
 # --------------------------------------------------------------------------- shared staging
 
 
-def _upload_flex(api: TestClient, body: bytes) -> httpx.Response:
+def _upload_flex(api: TestClient, body: bytes) -> httpx2.Response:
     return api.post(
         f"{V1}/imports/ibkr-flex", files={"file": ("statement.xml", body, "application/xml")}
     )
@@ -570,14 +570,14 @@ def test_same_file_with_and_without_a_profile_is_two_imports_but_posts_once(
             s, workspace_id=ws, name="Synthetic IBKR Flex", configuration=IBKR_FLEX
         ).id
 
-    def with_profile() -> httpx.Response:
+    def with_profile() -> httpx2.Response:
         return api.post(
             f"{V1}/imports",
             files={"file": ("statement.xml", body, "application/xml")},
             data={"profile_id": str(profile_id)},
         )
 
-    def without_profile() -> httpx.Response:
+    def without_profile() -> httpx2.Response:
         return _upload_flex(api, body)
 
     uploads = [with_profile, without_profile]
@@ -591,7 +591,7 @@ def test_same_file_with_and_without_a_profile_is_two_imports_but_posts_once(
     assert stored.retention_until == _today() + timedelta(days=flex_settings.raw_retention_days)
     drain(session_factory, flex_settings)
 
-    def approve(import_id: str) -> httpx.Response:
+    def approve(import_id: str) -> httpx2.Response:
         revision = api.get(f"{V1}/imports/{import_id}").json()["revision"]
         return api.post(f"{V1}/imports/{import_id}/approve", json={"revision": revision})
 

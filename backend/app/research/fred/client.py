@@ -29,7 +29,7 @@ from types import TracebackType
 from typing import Any, Final, Self
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from tenacity import RetryCallState, Retrying, retry_if_result, stop_after_attempt
 
@@ -269,14 +269,14 @@ def _retry_delay(state: RetryCallState) -> float:
 
 
 class FredClient:
-    """Synchronous FRED client. Use as a context manager (closes its own ``httpx.Client``)."""
+    """Synchronous FRED client. Use as a context manager (closes its own ``httpx2.Client``)."""
 
     def __init__(
         self,
         api_key: SecretStr | str | None,
         *,
         base_url: str = FRED_BASE_URL,
-        http: httpx.Client | None = None,
+        http: httpx2.Client | None = None,
         timeout: float = 15.0,
         page_limit: int = MAX_PAGE_LIMIT,
         max_retries: int = 2,
@@ -293,7 +293,7 @@ class FredClient:
         self._max_retries = max(0, max_retries)
         self._sleep = sleep
         self._owns_http = http is None
-        self._http = http or httpx.Client(timeout=timeout)
+        self._http = http or httpx2.Client(timeout=timeout)
         self._http.follow_redirects = False
 
     def __enter__(self) -> Self:
@@ -438,7 +438,7 @@ class FredClient:
             if response.status_code == 200:
                 raise FredResponseError("The FRED response is too large.") from None
             body = b""  # an error reply: its status says enough
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             logger.warning(
                 "fred_request_failed", extra={"url": safe_url, "exc_type": type(exc).__name__}
             )

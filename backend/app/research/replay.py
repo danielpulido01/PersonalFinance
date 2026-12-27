@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 MANIFEST = "manifest.json"
 
@@ -72,27 +72,27 @@ def load_entries(directory: Path) -> list[ReplayEntry]:
     return [_entry(root, raw) for raw in data.get("responses", [])]
 
 
-class ReplayTransport(httpx.BaseTransport):
-    """An httpx transport that serves recorded responses and never opens a socket."""
+class ReplayTransport(httpx2.BaseTransport):
+    """An httpx2 transport that serves recorded responses and never opens a socket."""
 
     def __init__(self, directory: Path) -> None:
         self._entries = load_entries(directory)
-        self.requests: list[httpx.Request] = []
+        self.requests: list[httpx2.Request] = []
 
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         url = request.url
         base = f"{url.scheme}://{url.host}{url.path}"
         query = dict(url.params)
         for entry in self._entries:
             if request.method == "GET" and entry.matches(base, query):
-                return httpx.Response(
+                return httpx2.Response(
                     entry.status,
                     content=entry.path.read_bytes(),
                     headers={"Content-Type": entry.content_type},
                     request=request,
                 )
-        return httpx.Response(
+        return httpx2.Response(
             404,
             json={"error_code": 404, "error_message": "Not recorded for offline replay."},
             request=request,

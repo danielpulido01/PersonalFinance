@@ -25,7 +25,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-import httpx
+import httpx2
 
 V1 = "/api/v1"
 STAGING_GOAL_SECONDS = 5.0
@@ -101,7 +101,7 @@ class QueryResult:
 
 
 def measure_staging(
-    client: httpx.Client,
+    client: httpx2.Client,
     *,
     account_id: str,
     profile_id: str,
@@ -130,7 +130,7 @@ def measure_staging(
 
 
 def measure_queries(
-    client: httpx.Client, *, repeats: int = 30, warmup: int = 2
+    client: httpx2.Client, *, repeats: int = 30, warmup: int = 2
 ) -> list[QueryResult]:
     results = []
     for label, path in COMMON_QUERIES:
