@@ -128,7 +128,10 @@ describe("SettingsPage", () => {
     const profileCall = fetchMock.mock.calls.find(
       ([url]) => typeof url === "string" && url.startsWith("/api/v1/import-profiles"),
     );
-    expect((profileCall?.[1]?.headers as Record<string, string>)["X-Workspace-ID"]).toBe("ws-1");
+    expect(profileCall).toBeDefined();
+    // No client-chosen workspace: the server uses the session's.
+    const headers = (profileCall?.[1]?.headers ?? {}) as Record<string, string>;
+    expect(headers["X-Workspace-ID"]).toBeUndefined();
   });
 
   it("starts a backup job and shows its status", async () => {

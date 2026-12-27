@@ -6266,9 +6266,7 @@ export interface operations {
                 name?: string | null;
                 latest_only?: boolean;
             };
-            header: {
-                "X-Workspace-ID": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -6333,9 +6331,7 @@ export interface operations {
     createImportProfileVersion: {
         parameters: {
             query?: never;
-            header: {
-                "X-Workspace-ID": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -6404,9 +6400,7 @@ export interface operations {
     getImportProfile: {
         parameters: {
             query?: never;
-            header: {
-                "X-Workspace-ID": string;
-            };
+            header?: never;
             path: {
                 profile_id: string;
             };

@@ -177,8 +177,7 @@ def _rejected(stack: Stack, response: Any) -> bool:
 def test_upload_attacks_are_rejected_and_blobs_are_encrypted(stack: Stack) -> None:
     client, settings = stack.client, stack.settings
     accounts = {a["label"]: a["id"] for a in client.get(f"{V1}/accounts").json()}
-    workspace = client.get(f"{V1}/workspace").json()["id"]
-    profiles = client.get(f"{V1}/import-profiles", headers={"X-Workspace-ID": workspace}).json()
+    profiles = client.get(f"{V1}/import-profiles").json()
     card_profile = next(p["id"] for p in profiles if p["name"] == "Demo USD credit card (CSV)")
     form = {"account_id": accounts["Demo dollar card"], "profile_id": card_profile}
 

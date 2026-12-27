@@ -124,8 +124,7 @@ class _Ingest:
         self.report.workspace_id = self.workspace_id
 
     def ensure_profiles(self) -> None:
-        headers = {"X-Workspace-ID": self.workspace_id}
-        existing = _check(self.client.get(f"{V1}/import-profiles", headers=headers), "profiles")
+        existing = _check(self.client.get(f"{V1}/import-profiles"), "profiles")
         latest: dict[str, str] = {}
         for p in existing:
             latest[p["name"]] = str(p["id"])  # list is ordered; the last version wins
@@ -136,7 +135,7 @@ class _Ingest:
                 continue
             body = {"name": name, "configuration": config}
             created = _check(
-                self.client.post(f"{V1}/import-profiles", json=body, headers=headers),
+                self.client.post(f"{V1}/import-profiles", json=body),
                 f"profile {name}",
             )
             self.profiles[name] = str(created["id"])

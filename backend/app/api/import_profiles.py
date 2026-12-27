@@ -1,10 +1,8 @@
 """``/api/v1/import-profiles``: create and read immutable, versioned import profiles.
 
 ``POST`` never edits: it stores the next version of the named profile. There is deliberately
-no PUT/PATCH/DELETE.
-
-TODO(WI-03): derive the workspace from the authenticated session instead of the
-``X-Workspace-ID`` header.
+no PUT/PATCH/DELETE. The workspace is always the authenticated session's
+(:data:`~app.auth.deps.CurrentWorkspace`), never a client-sent id.
 """
 
 from __future__ import annotations
@@ -13,9 +11,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, Query, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.ingestion.examples import USD_CARD
@@ -31,7 +30,6 @@ from app.ingestion.profiles import ProfileConfiguration, ProfileFormat
 
 router = APIRouter(prefix="/import-profiles", tags=["import-profiles"])
 
-WorkspaceId = Annotated[uuid.UUID, Header(alias="X-Workspace-ID")]
 ProfileName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
@@ -88,13 +86,13 @@ def _workspace_not_found() -> AppError:
     responses=_NOT_FOUND,
 )
 def create_import_profile_version(
-    body: ImportProfileCreate, workspace_id: WorkspaceId, session: DbSession
+    body: ImportProfileCreate, workspace: CurrentWorkspace, session: DbSession
 ) -> ImportProfileRead:
     """Store a new immutable version (``latest + 1``; 1 for a new name)."""
     try:
         with session.begin():
             profile = create_profile_version(
-                session, workspace_id=workspace_id, name=body.name, configuration=body.configuration
+                session, workspace_id=workspace.id, name=body.name, configuration=body.configuration
             )
             session.refresh(profile)
             return _read(profile)
@@ -104,7 +102,7 @@ def create_import_profile_version(
 
 @router.get("", operation_id="listImportProfiles", responses=_NOT_FOUND)
 def list_import_profiles(
-    workspace_id: WorkspaceId,
+    workspace: CurrentWorkspace,
     session: DbSession,
     name: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     latest_only: bool = False,
@@ -113,7 +111,7 @@ def list_import_profiles(
     try:
         with session.begin():
             rows = list_profiles(
-                session, workspace_id=workspace_id, name=name, latest_only=latest_only
+                session, workspace_id=workspace.id, name=name, latest_only=latest_only
             )
             return [_read(row) for row in rows]
     except WorkspaceNotFoundError:
@@ -122,11 +120,11 @@ def list_import_profiles(
 
 @router.get("/{profile_id}", operation_id="getImportProfile", responses=_NOT_FOUND)
 def get_import_profile(
-    profile_id: uuid.UUID, workspace_id: WorkspaceId, session: DbSession
+    profile_id: uuid.UUID, workspace: CurrentWorkspace, session: DbSession
 ) -> ImportProfileRead:
     try:
         with session.begin():
-            profile = get_profile(session, workspace_id=workspace_id, profile_id=profile_id)
+            profile = get_profile(session, workspace_id=workspace.id, profile_id=profile_id)
             if profile is None:
                 raise AppError("not_found", "The import profile was not found.", status_code=404)
             return _read(profile)

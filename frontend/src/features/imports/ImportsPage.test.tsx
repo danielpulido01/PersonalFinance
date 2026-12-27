@@ -15,7 +15,6 @@ import {
   PROFILE_ID,
   ROWS,
   WORKSPACE,
-  WS_ID,
   detail,
   job,
   summary,
@@ -41,8 +40,8 @@ function baseHandlers(extra: Record<string, Handler> = {}): Record<string, Handl
     "GET /api/v1/workspace": () => json(WORKSPACE),
     "GET /api/v1/accounts": () => json([ACCOUNT]),
     "GET /api/v1/import-profiles": (init) => {
-      // Profiles are requested for the session's workspace.
-      expect((init.headers as Record<string, string>)["X-Workspace-ID"]).toBe(WS_ID);
+      // The server scopes profiles to the session's workspace; no client-sent id.
+      expect((init.headers as Record<string, string>)["X-Workspace-ID"]).toBeUndefined();
       return json([PROFILE]);
     },
     "GET /api/v1/imports": () => json([]),
