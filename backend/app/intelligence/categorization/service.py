@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
 from app.core.models import Workspace
+from app.core.pagination import DateIdCursor, split_page
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.intelligence.categorization.engine import (
     Features,
@@ -761,25 +762,25 @@ def review_items(
     workspace_id: uuid.UUID,
     filters: ReviewFilters,
     *,
-    after: tuple[date, uuid.UUID] | None = None,
+    after: DateIdCursor | None = None,
     limit: int = 50,
     suggester: Suggester | None = None,
-) -> tuple[list[ReviewItem], bool]:
-    """Cash events newest first with category, suggestion (+ reason) and transfer status."""
+) -> tuple[list[ReviewItem], ReviewItem | None]:
+    """Cash events newest first with category, suggestion (+ reason) and transfer status.
+
+    Also returns the page's last item if more follow (see ``split_page``).
+    """
     suggester = suggester or Suggester.load(session, workspace_id)
     stmt = _review_query(workspace_id, filters, suggester)
     if after is not None:
-        a_date, a_id = after
         stmt = stmt.where(
             or_(
-                SourceEvent.booked_date < a_date,
-                and_(SourceEvent.booked_date == a_date, SourceEvent.id < a_id),
+                SourceEvent.booked_date < after.d,
+                and_(SourceEvent.booked_date == after.d, SourceEvent.id < after.id),
             )
         )
     stmt = stmt.order_by(SourceEvent.booked_date.desc(), SourceEvent.id.desc()).limit(limit + 1)
-    rows = list(session.execute(stmt))
-    more = len(rows) > limit
-    rows = rows[:limit]
+    rows, last_row = split_page(session.execute(stmt).all(), limit)
     ids = [r[0].id for r in rows]
     feedback = latest_feedback(session, workspace_id, ids)
     transfers = _transfer_statuses(session, workspace_id, ids)
@@ -822,7 +823,7 @@ def review_items(
                 transfer_status=transfers.get(event.id),
             )
         )
-    return items, more
+    return items, items[-1] if last_row is not None else None
 
 
 # --------------------------------------------------------------------------- categorize

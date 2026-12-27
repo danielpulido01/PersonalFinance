@@ -7,9 +7,6 @@ books it through a correction (posted entries are immutable) and records ``categ
 
 from __future__ import annotations
 
-import base64
-import binascii
-import json
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
@@ -23,6 +20,7 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
+from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor
 from app.intelligence.categorization import service
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 
@@ -107,24 +105,8 @@ class ReviewItemRead(BaseModel):
         )
 
 
-class ReviewPage(BaseModel):
-    items: list[ReviewItemRead]
-    next_cursor: str | None = Field(description="Opaque; pass as `cursor` for the next page.")
-
-
-def _encode_cursor(d: date, event_id: uuid.UUID) -> str:
-    raw = json.dumps({"d": d.isoformat(), "id": str(event_id)}).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> tuple[date, uuid.UUID]:
-    try:
-        data = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
-        return date.fromisoformat(data["d"]), uuid.UUID(data["id"])
-    except (binascii.Error, ValueError, KeyError, TypeError):
-        raise AppError(
-            "invalid_cursor", "The pagination cursor is invalid.", status_code=422, field="cursor"
-        ) from None
+class ReviewPage(Page[ReviewItemRead]):
+    pass
 
 
 def _filters(
@@ -172,15 +154,16 @@ def list_review(
 ) -> ReviewPage:
     """Transactions newest first with category, suggestion + reason and lineage ids."""
     filters = _filters(start_date, end_date, account_id, category_id, uncategorized)
-    after = _decode_cursor(cursor) if cursor else None
+    after = decode_cursor(cursor, DateIdCursor) if cursor else None
     with db.begin():
-        items, more = service.review_items(db, workspace.id, filters, after=after, limit=limit)
+        items, last = service.review_items(db, workspace.id, filters, after=after, limit=limit)
         out = [ReviewItemRead.of(i) for i in items]
-    last = items[-1].event if items else None
-    return ReviewPage(
-        items=out,
-        next_cursor=_encode_cursor(last.booked_date, last.id) if more and last else None,
-    )
+        next_cursor = (
+            encode_cursor(DateIdCursor(d=last.event.booked_date, id=last.event.id))
+            if last
+            else None
+        )
+    return ReviewPage(items=out, next_cursor=next_cursor)
 
 
 class CategorizeIn(BaseModel):

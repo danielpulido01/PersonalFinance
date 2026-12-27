@@ -14,6 +14,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from app.core.pagination import InvalidCursorError
 from app.research.filings.chunking import ChunkConfig, chunk_document
 from app.research.filings.extract import (
     EXTRACTOR_VERSION,
@@ -32,7 +33,6 @@ from app.research.filings.public_store import (
     open_public_store,
 )
 from app.research.filings.search import (
-    InvalidCursorError,
     SearchFilters,
     _excerpt,
     _fingerprint,

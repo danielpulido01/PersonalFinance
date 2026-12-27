@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import uuid
@@ -21,10 +20,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+from pydantic import BaseModel
 from sqlalchemy import REAL, Float, and_, cast, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import REGCONFIG, distinct_on
 from sqlalchemy.orm import Session
 
+from app.core.pagination import InvalidCursorError, split_page
+from app.core.pagination import decode_cursor as decode_payload
+from app.core.pagination import encode_cursor as encode_payload
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
 from app.research.models import SEARCH_CONFIG, Chunk, Filing, FilingRevision, Issuer
 
@@ -36,10 +39,6 @@ _HEADLINE_OPTIONS = (
     f"StartSel={_START_SEL}, StopSel={_STOP_SEL}, MaxWords=45, MinWords=20, ShortWord=2,"
     " MaxFragments=0"
 )
-
-
-class InvalidCursorError(ValueError):
-    code = "invalid_cursor"
 
 
 @dataclass(frozen=True)
@@ -96,23 +95,26 @@ def _fingerprint(q: str, filters: SearchFilters, index_version: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+class _SearchCursor(BaseModel):
+    """``s``: exact ``repr`` of the score; ``f``: fingerprint of the query and its filters."""
+
+    s: str
+    id: uuid.UUID
+    f: str
+
+
 def encode_cursor(score: float, chunk_id: uuid.UUID, fingerprint: str) -> str:
-    payload = json.dumps({"s": repr(score), "id": str(chunk_id), "f": fingerprint})
-    return base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+    return encode_payload(_SearchCursor(s=repr(score), id=chunk_id, f=fingerprint))
 
 
 def decode_cursor(cursor: str, fingerprint: str) -> tuple[float, uuid.UUID]:
-    try:
-        padded = cursor + "=" * (-len(cursor) % 4)
-        data: Any = json.loads(base64.urlsafe_b64decode(padded.encode()))
-        score = float(data["s"])
-        chunk_id = uuid.UUID(str(data["id"]))
-        same_query = data["f"] == fingerprint
-    except (ValueError, KeyError, TypeError):
-        raise InvalidCursorError from None
-    if not same_query:  # a cursor only continues the query (and filters) it came from
+    payload = decode_payload(cursor, _SearchCursor)
+    if payload.f != fingerprint:  # a cursor only continues the query (and filters) it came from
         raise InvalidCursorError
-    return score, chunk_id
+    try:
+        return float(payload.s), payload.id
+    except ValueError:
+        raise InvalidCursorError from None
 
 
 def parse_headline(marked: str) -> tuple[str, tuple[tuple[int, int], ...]]:
@@ -219,7 +221,7 @@ def search_chunks(
     stmt = stmt.order_by(rank.desc(), Chunk.id).limit(limit + 1)
     rows = session.execute(stmt).all()
 
-    page = rows[:limit]
+    page, last = split_page(rows, limit)
     headlines: dict[uuid.UUID, str] = {}
     if page:
         ids = [r[0].id for r in page]
@@ -250,7 +252,6 @@ def search_chunks(
         for chunk, score, filing, issuer_name, revision in page
     ]
     next_cursor = None
-    if len(rows) > limit and page:
-        last_chunk, last_score = page[-1][0], page[-1][1]
-        next_cursor = encode_cursor(float(last_score), last_chunk.id, fingerprint)
+    if last is not None:
+        next_cursor = encode_cursor(float(last[1]), last[0].id, fingerprint)
     return SearchPage(hits=hits, next_cursor=next_cursor, index_version=index_version)

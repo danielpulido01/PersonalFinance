@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.api.research import CikPath, Edgar, _cik, _edgar_error
 from app.core.db import DbSession, get_session_factory
 from app.core.errors import AppError, ErrorResponse
+from app.core.pagination import InvalidCursorError
 from app.research.edgar.cik import is_accession
 from app.research.edgar.client import EdgarError
 from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
@@ -26,7 +27,6 @@ from app.research.filings.public_store import PublicStoreError, open_public_stor
 from app.research.filings.search import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
-    InvalidCursorError,
     SearchFilters,
     SearchHit,
     search_chunks,
