@@ -6348,15 +6348,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Workspace or profile not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
             /** @description Validation error */
             422: {
                 headers: {
@@ -6410,15 +6401,6 @@ export interface operations {
             };
             /** @description Origin or CSRF check failed */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Workspace or profile not found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6484,7 +6466,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Workspace or profile not found */
+            /** @description Import profile not found */
             404: {
                 headers: {
                     [name: string]: unknown;

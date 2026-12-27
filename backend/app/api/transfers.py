@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import ErrorResponse
+from app.core.errors import error_responses
 from app.core.money import MoneyStr, RateStr
 from app.ingestion.models import SourceEvent
 from app.ledger.enums import TransferKind, TransferMatchStatus
@@ -34,10 +34,7 @@ MAX_LIMIT = 500
 HIGH_CONFIDENCE = Decimal("0.9")
 MEDIUM_CONFIDENCE = Decimal("0.7")
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-    409: {"model": ErrorResponse, "description": "Conflict"},
-}
+_ERRORS = error_responses(404, 409)
 
 
 class TransferLegRead(BaseModel):

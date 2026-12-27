@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, date, datetime
-from typing import Annotated, Any
+from typing import Annotated
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends
@@ -22,7 +22,7 @@ from app.api.params import OptionalCurrency, check_report_currency, staleness_po
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.scoped import get_scoped
 from app.finance.cashflow import CashFlowReport, cash_flow_report
 from app.finance.networth import NetWorthReport, net_worth_report
@@ -36,9 +36,7 @@ router = APIRouter(prefix="/finance", tags=["finance"])
 #: Longest cash-flow period accepted in one request.
 MAX_PERIOD_DAYS = 3660
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Account not found"},
-}
+_ERRORS = error_responses((404, "Account not found"))
 
 
 def get_today(workspace: CurrentWorkspace) -> date:

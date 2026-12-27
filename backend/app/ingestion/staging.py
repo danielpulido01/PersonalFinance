@@ -98,11 +98,6 @@ def parser_version_for(config: ProfileConfiguration) -> str:
     return f"{adapter.name}/{adapter.version}"[:32]
 
 
-def file_error(exc: ImportFileError) -> AppError:
-    status = 413 if exc.code.value == "file_too_large" else 422
-    return AppError(exc.code.value, exc.message, status_code=status, field="file")
-
-
 def _source_type(config: ImportProfileConfig, account: Account) -> SourceType:
     card = account.subtype == AccountSubtype.CREDIT_CARD
     if config.format == "xlsx":
@@ -232,12 +227,9 @@ def create_import(
             )
         account = load_import_account(session, workspace_id, account_id)
         source_type = _source_type(config, account)
-    try:
-        validated = validate_upload(
-            stream, filename, max_bytes=max_bytes, expected_format=config.format
-        )
-    except ImportFileError as exc:
-        raise file_error(exc) from None
+    validated = validate_upload(
+        stream, filename, max_bytes=max_bytes, expected_format=config.format
+    )
     return stage_validated(
         session,
         workspace_id,

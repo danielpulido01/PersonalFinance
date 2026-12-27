@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.backup.retention import retention_until_for
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.storage import StorageError, open_blob_store
 from app.ingestion.ibkr_flex_client import (
     FlexError,
@@ -46,17 +47,22 @@ ClientFactory = Callable[[Settings], IbkrFlexClient]
 client_factory: ClientFactory = build_flex_client
 
 
-class SyncPeriodError(ValueError):
-    pass
+class SyncPeriodError(AppError):
+    """A requested period is not allowed (HTTP only: the worker reads stored periods)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code, message, status_code=422, field="to_date")
 
 
 def validate_period(from_date: date, to_date: date, *, today: date) -> None:
     if from_date > to_date:
-        raise SyncPeriodError("from_after_to")
+        raise SyncPeriodError("from_after_to", "from_date must not be after to_date.")
     if to_date > today:
-        raise SyncPeriodError("period_in_future")
+        raise SyncPeriodError("period_in_future", "to_date must not be in the future.")
     if (to_date - from_date).days + 1 > MAX_SYNC_DAYS:
-        raise SyncPeriodError("period_too_long")
+        raise SyncPeriodError(
+            "period_too_long", f"The period may span at most {MAX_SYNC_DAYS} days."
+        )
 
 
 def period_resource(from_date: date, to_date: date) -> str:
