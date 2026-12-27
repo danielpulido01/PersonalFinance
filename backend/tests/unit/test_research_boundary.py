@@ -24,6 +24,8 @@ ALLOWED_PREFIXES = (
     # Pure helpers with no private-schema access (used by the WI-20 FRED module).
     "app.core.money",
     "app.core.redaction",
+    # Cursor encoding and page trimming.
+    "app.core.pagination",
     # The public research API modules share helpers (CIK parsing, SEC client dependency).
     "app.api.research",
 )

@@ -7,8 +7,6 @@ parsing runs in the worker (``GET /jobs/{id}`` for its status). Nothing is poste
 
 from __future__ import annotations
 
-import base64
-import binascii
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -25,6 +23,13 @@ from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
+from app.core.pagination import (
+    InvalidCursorError,
+    Page,
+    decode_raw_cursor,
+    encode_raw_cursor,
+    split_page,
+)
 from app.core.storage import StorageError, open_blob_store
 from app.ingestion.approval import (
     ApprovalResult,
@@ -457,25 +462,22 @@ def _matched_events(
     return {e.id: e for e in events}
 
 
-class StagedRowPage(BaseModel):
-    items: list[StagedRowRead]
-    next_cursor: str | None = Field(description="Opaque; pass as `cursor` for the next page.")
+class StagedRowPage(Page[StagedRowRead]):
+    pass
 
 
 def _encode_cursor(row_number: int) -> str:
-    return base64.urlsafe_b64encode(f"r{row_number}".encode()).decode().rstrip("=")
+    return encode_raw_cursor(f"r{row_number}")
 
 
 def _decode_cursor(cursor: str) -> int:
+    raw = decode_raw_cursor(cursor)
     try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
         if not raw.startswith("r"):
             raise ValueError
         return int(raw[1:])
-    except (binascii.Error, ValueError, UnicodeDecodeError):
-        raise AppError(
-            "invalid_cursor", "The pagination cursor is invalid.", status_code=422, field="cursor"
-        ) from None
+    except ValueError:
+        raise InvalidCursorError from None
 
 
 @router.get("/{import_id}/rows", operation_id="listImportRows", responses=_ERRORS)
@@ -497,12 +499,12 @@ def list_import_rows(
             stmt = stmt.where(StagedRow.status == row_status)
         if cursor:
             stmt = stmt.where(StagedRow.row_number > _decode_cursor(cursor))
-        rows = list(db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)))
-        page, more = rows[:limit], len(rows) > limit
+        rows = db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)).all()
+        page, last = split_page(rows, limit)
         events = _matched_events(db, workspace.id, page)
         return StagedRowPage(
             items=[StagedRowRead.of(r, events) for r in page],
-            next_cursor=_encode_cursor(page[-1].row_number) if more else None,
+            next_cursor=_encode_cursor(last.row_number) if last else None,
         )
 
 
