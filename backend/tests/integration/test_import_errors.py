@@ -125,7 +125,7 @@ def test_profile_routes_never_see_a_missing_workspace(settings_db: Settings) -> 
 @pytest.mark.parametrize("blob_key", [None, SecretStr("not-a-key")])
 @pytest.mark.parametrize(
     ("handler", "resource_id"),
-    [(parse_import_job, str(uuid.uuid4())), (ibkr_sync_job, "2026-04-01:2026-04-30")],
+    [(parse_import_job, str(uuid.UUID(int=1))), (ibkr_sync_job, "2026-04-01:2026-04-30")],
 )
 def test_jobs_retry_while_storage_is_not_configured(
     session_factory: sessionmaker[Session],

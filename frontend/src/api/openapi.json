@@ -12842,16 +12842,6 @@
             },
             "description": "Origin or CSRF check failed"
           },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Workspace or profile not found"
-          },
           "422": {
             "content": {
               "application/json": {
@@ -12921,16 +12911,6 @@
               }
             },
             "description": "Origin or CSRF check failed"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Workspace or profile not found"
           },
           "422": {
             "content": {
@@ -13013,7 +12993,7 @@
                 }
               }
             },
-            "description": "Workspace or profile not found"
+            "description": "Import profile not found"
           },
           "422": {
             "content": {
