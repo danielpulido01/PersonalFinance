@@ -114,7 +114,11 @@ export function SetupPage() {
             <option value="CRC">CRC</option>
           </select>
         </label>
-        {(localError ?? serverError) && <p role="alert" className="error">{localError ?? serverError}</p>}
+        {(localError ?? serverError) && (
+          <p role="alert" className="error">
+            {localError ?? serverError}
+          </p>
+        )}
         <button type="submit" className="btn-primary" disabled={setup.isPending}>
           {setup.isPending ? "Creating…" : "Create owner"}
         </button>

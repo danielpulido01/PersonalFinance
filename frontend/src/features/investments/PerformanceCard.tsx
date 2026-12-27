@@ -19,7 +19,13 @@ import { CoverageLabel, MetricValue, NotAvailable } from "./parts";
 /** Single series, so one hue and no legend; the title names it. */
 const PERFORMANCE_COLOR = SERIES.petrol;
 
-function ValuePoint({ point, currency }: { point: PerformanceReport["start_value"]; currency: string }) {
+function ValuePoint({
+  point,
+  currency,
+}: {
+  point: PerformanceReport["start_value"];
+  currency: string;
+}) {
   if (point.value !== null) return <Amount value={point.value} currency={currency} />;
   return (
     <>
@@ -57,49 +63,64 @@ export function FlowsGainCard({
         <CoverageLabel status={report.status}>
           {f.unknown > 0 ? `${f.unknown} of ${f.count} external flows have no known amount` : ""}
         </CoverageLabel>
-        <div className="table-scroll"><table className="data-table statement" aria-label="Net flows versus gain">
-          <tbody>
-            <tr>
-              <th scope="row">Start value ({report.start})</th>
-              <td className="num">
-                <ValuePoint point={report.start_value} currency={c} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Contributions</th>
-              <td className="num">
-                <Amount value={f.contributions} currency={c} reason={portfolioReason("external_flow_unknown")} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Withdrawals</th>
-              <td className="num">
-                <Amount value={f.withdrawals} currency={c} reason={portfolioReason("external_flow_unknown")} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Net external flows</th>
-              <td className="num">
-                <Amount value={f.net_external_flows} currency={c} reason={portfolioReason("external_flow_unknown")} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">End value ({report.end})</th>
-              <td className="num">
-                <ValuePoint point={report.end_value} currency={c} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Absolute gain</th>
-              <td className="num">
-                <MetricValue metric={report.absolute_gain} kind="money" currency={c} />
-              </td>
-            </tr>
-          </tbody>
-        </table></div>
+        <div className="table-scroll">
+          <table className="data-table statement" aria-label="Net flows versus gain">
+            <tbody>
+              <tr>
+                <th scope="row">Start value ({report.start})</th>
+                <td className="num">
+                  <ValuePoint point={report.start_value} currency={c} />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Contributions</th>
+                <td className="num">
+                  <Amount
+                    value={f.contributions}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Withdrawals</th>
+                <td className="num">
+                  <Amount
+                    value={f.withdrawals}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Net external flows</th>
+                <td className="num">
+                  <Amount
+                    value={f.net_external_flows}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">End value ({report.end})</th>
+                <td className="num">
+                  <ValuePoint point={report.end_value} currency={c} />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Absolute gain</th>
+                <td className="num">
+                  <MetricValue metric={report.absolute_gain} kind="money" currency={c} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p className="muted">
-          Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept in
-          the portfolio, fees and currency effects; dividends and reinvestment are internal, not flows.
+          Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept
+          in the portfolio, fees and currency effects; dividends and reinvestment are internal, not
+          flows.
         </p>
       </>
     );
@@ -112,7 +133,13 @@ export function FlowsGainCard({
   );
 }
 
-function GrowthTooltip({ active, payload }: { active?: boolean; payload?: { payload?: GrowthPoint }[] }) {
+function GrowthTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: { payload?: GrowthPoint }[];
+}) {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
   return (
@@ -200,36 +227,48 @@ export function PerformanceCard({
             </div>
             <details>
               <summary>Table view ({twr.subperiods.length} sub-periods)</summary>
-              <div className="table-scroll"><table className="data-table" aria-label="TWR sub-periods">
-                <thead>
-                  <tr>
-                    <th scope="col">From</th>
-                    <th scope="col">To</th>
-                    <th scope="col" className="num">Start value</th>
-                    <th scope="col" className="num">End value</th>
-                    <th scope="col" className="num">Flow at end</th>
-                    <th scope="col" className="num">Return</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {twr.subperiods.map((s) => (
-                    <tr key={`${s.start}-${s.end}`}>
-                      <td>{s.start}</td>
-                      <td>{s.end}</td>
-                      <td className="num">
-                        <Amount value={s.start_value} currency={report.report_currency} />
-                      </td>
-                      <td className="num">
-                        <Amount value={s.end_value} currency={report.report_currency} />
-                      </td>
-                      <td className="num">
-                        <Amount value={s.flow_at_end} currency={report.report_currency} />
-                      </td>
-                      <td className="num">{s.period_return !== null ? formatPercent(s.period_return) : "—"}</td>
+              <div className="table-scroll">
+                <table className="data-table" aria-label="TWR sub-periods">
+                  <thead>
+                    <tr>
+                      <th scope="col">From</th>
+                      <th scope="col">To</th>
+                      <th scope="col" className="num">
+                        Start value
+                      </th>
+                      <th scope="col" className="num">
+                        End value
+                      </th>
+                      <th scope="col" className="num">
+                        Flow at end
+                      </th>
+                      <th scope="col" className="num">
+                        Return
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table></div>
+                  </thead>
+                  <tbody>
+                    {twr.subperiods.map((s) => (
+                      <tr key={`${s.start}-${s.end}`}>
+                        <td>{s.start}</td>
+                        <td>{s.end}</td>
+                        <td className="num">
+                          <Amount value={s.start_value} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          <Amount value={s.end_value} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          <Amount value={s.flow_at_end} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          {s.period_return !== null ? formatPercent(s.period_return) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </details>
           </figure>
         ) : (

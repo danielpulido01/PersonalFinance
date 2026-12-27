@@ -28,12 +28,7 @@ export function useHoldings(asOf: string, currency: string | null, ready = true)
 }
 
 /** GET /portfolio/performance over (start, end]: flows, gain, TWR / Modified Dietz, allocation, P&L. */
-export function usePerformance(
-  start: string,
-  end: string,
-  currency: string | null,
-  ready = true,
-) {
+export function usePerformance(start: string, end: string, currency: string | null, ready = true) {
   return useQuery({
     queryKey: [KEY, "performance", start, end, currency],
     queryFn: () =>

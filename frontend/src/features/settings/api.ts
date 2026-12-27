@@ -25,8 +25,7 @@ export function useImportProfiles() {
   return useQuery({
     queryKey: [KEY, "import-profiles"],
     // The server scopes import profiles to the session's workspace.
-    queryFn: () =>
-      api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
+    queryFn: () => api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
   });
 }
 

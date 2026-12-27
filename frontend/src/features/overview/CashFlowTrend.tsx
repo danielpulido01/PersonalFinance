@@ -10,13 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  AXIS,
-  CHART_MARGIN,
-  GRID_COLOR,
-  ZERO_LINE_COLOR,
-  formatTick,
-} from "../../lib/chartTheme";
+import { AXIS, CHART_MARGIN, GRID_COLOR, ZERO_LINE_COLOR, formatTick } from "../../lib/chartTheme";
 import { formatMoney, roundForDisplay } from "../../lib/money";
 import type { CashFlowReport, Total } from "./api";
 import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
@@ -105,9 +99,12 @@ export function CashFlowTrend({
   return (
     <section className="card card-main" aria-labelledby="cf-title">
       <h2 id="cf-title">Monthly cash flow</h2>
-      <form className="inline-form range-filter" onSubmit={(e) => {
+      <form
+        className="inline-form range-filter"
+        onSubmit={(e) => {
           e.preventDefault();
-        }}>
+        }}
+      >
         <label>
           From{" "}
           <input
@@ -175,7 +172,10 @@ function TrendBody({ report }: { report: CashFlowReport }) {
               <YAxis {...AXIS} tickFormatter={formatTick} width={52} />
               <ReferenceLine y={0} stroke={ZERO_LINE_COLOR} />
               <Tooltip content={<TrendTooltip rows={rows} currency={currency} />} />
-              <Legend itemSorter={null} formatter={(name: string) => <span className="legend-label">{name}</span>} />
+              <Legend
+                itemSorter={null}
+                formatter={(name: string) => <span className="legend-label">{name}</span>}
+              />
               {TREND_SERIES.map((s) => (
                 <Line
                   key={s.key}
@@ -201,44 +201,46 @@ function TrendBody({ report }: { report: CashFlowReport }) {
       </figure>
       <details>
         <summary>Table view ({rows.length} months)</summary>
-        <div className="table-scroll"><table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Month</th>
-              {TREND_SERIES.map((s) => (
-                <th scope="col" key={s.key} className="num">
-                  {s.label}
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Month</th>
+                {TREND_SERIES.map((s) => (
+                  <th scope="col" key={s.key} className="num">
+                    {s.label}
+                  </th>
+                ))}
+                <th scope="col" className="num">
+                  Savings rate
                 </th>
-              ))}
-              <th scope="col" className="num">
-                Savings rate
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.month}>
-                <th scope="row">{r.month}</th>
-                {r.hasData ? (
-                  <>
-                    {TREND_SERIES.map((s) => (
-                      <td key={s.key} className="num">
-                        <TotalValue total={r.totals[s.key]} currency={currency} />
-                      </td>
-                    ))}
-                    <td className="num">
-                      <RateValue total={r.totals.savings_rate} />
-                    </td>
-                  </>
-                ) : (
-                  <td colSpan={TREND_SERIES.length + 1}>
-                    <MissingValue reason="no_postings" />
-                  </td>
-                )}
               </tr>
-            ))}
-          </tbody>
-        </table></div>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.month}>
+                  <th scope="row">{r.month}</th>
+                  {r.hasData ? (
+                    <>
+                      {TREND_SERIES.map((s) => (
+                        <td key={s.key} className="num">
+                          <TotalValue total={r.totals[s.key]} currency={currency} />
+                        </td>
+                      ))}
+                      <td className="num">
+                        <RateValue total={r.totals.savings_rate} />
+                      </td>
+                    </>
+                  ) : (
+                    <td colSpan={TREND_SERIES.length + 1}>
+                      <MissingValue reason="no_postings" />
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </>
   );

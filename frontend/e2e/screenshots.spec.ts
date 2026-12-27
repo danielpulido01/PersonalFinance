@@ -51,9 +51,12 @@ test("documentation screenshots (synthetic demo)", async ({ page }) => {
   await shot(page, "02-overview-usd");
   await page.goto(`/?currency=CRC&${Q1}`);
   await expect(
-    page.getByRole("region", { name: "Balances by account" }).getByRole("columnheader", {
-      name: "In CRC",
-    }).first(),
+    page
+      .getByRole("region", { name: "Balances by account" })
+      .getByRole("columnheader", {
+        name: "In CRC",
+      })
+      .first(),
   ).toBeVisible();
   await shot(page, "03-overview-crc");
 

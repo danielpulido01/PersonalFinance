@@ -18,7 +18,13 @@ function itemLabel(i: AllocationItem): string {
   return i.kind === "cash" ? `Cash (${i.native_currency})` : (i.symbol ?? "Unknown");
 }
 
-function AllocTooltip({ active, payload }: { active?: boolean; payload?: { payload?: { label: string; text: string } }[] }) {
+function AllocTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: { payload?: { label: string; text: string } }[];
+}) {
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
   return (
@@ -58,7 +64,9 @@ export function AllocationCard({
       </>
     );
   else {
-    const items = [...allocation.items].sort((a, b) => (toChartNumber(b.weight) ?? 0) - (toChartNumber(a.weight) ?? 0));
+    const items = [...allocation.items].sort(
+      (a, b) => (toChartNumber(b.weight) ?? 0) - (toChartNumber(a.weight) ?? 0),
+    );
     const data = items.map((i) => ({
       label: itemLabel(i),
       weight: (toChartNumber(i.weight) ?? 0) * 100,
@@ -81,10 +89,20 @@ export function AllocationCard({
           <figure className="trend-figure" aria-label="Allocation by holding">
             <div className="trend-chart">
               <ResponsiveContainer width="100%" height={Math.max(120, data.length * 32 + 40)}>
-                <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }}>
+                <BarChart
+                  data={data}
+                  layout="vertical"
+                  margin={{ top: 4, right: 24, bottom: 4, left: 8 }}
+                >
                   <CartesianGrid stroke={GRID_COLOR} horizontal={false} />
                   <XAxis type="number" domain={[0, 100]} unit="%" {...AXIS} />
-                  <YAxis type="category" dataKey="label" width={96} {...AXIS} tick={CATEGORY_TICK} />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    width={96}
+                    {...AXIS}
+                    tick={CATEGORY_TICK}
+                  />
                   <Tooltip content={<AllocTooltip />} cursor={{ fill: HOVER_FILL }} />
                   <Bar
                     dataKey="weight"
@@ -101,32 +119,46 @@ export function AllocationCard({
         )}
         <details>
           <summary>Table view ({items.length} lines)</summary>
-          <div className="table-scroll"><table className="data-table" aria-label="Allocation">
-            <thead>
-              <tr>
-                <th scope="col">Holding</th>
-                <th scope="col" className="num">Market value</th>
-                <th scope="col" className="num">Weight</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <tr key={`${i.kind}-${i.account_id}-${i.instrument_id ?? i.native_currency}`}>
-                  <th scope="row">{itemLabel(i)}</th>
-                  <td className="num">
-                    <Amount value={i.market_value} currency={currency ?? null} />
-                  </td>
-                  <td className="num">{formatPercent(i.weight)}</td>
+          <div className="table-scroll">
+            <table className="data-table" aria-label="Allocation">
+              <thead>
+                <tr>
+                  <th scope="col">Holding</th>
+                  <th scope="col" className="num">
+                    Market value
+                  </th>
+                  <th scope="col" className="num">
+                    Weight
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table></div>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={`${i.kind}-${i.account_id}-${i.instrument_id ?? i.native_currency}`}>
+                    <th scope="row">{itemLabel(i)}</th>
+                    <td className="num">
+                      <Amount value={i.market_value} currency={currency ?? null} />
+                    </td>
+                    <td className="num">{formatPercent(i.weight)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
         <dl className="counters counters-row">
           <dt>Securities</dt>
-          <dd>{allocation.securities_weight !== null ? formatPercent(roundForDisplay(allocation.securities_weight, 4)) : "—"}</dd>
+          <dd>
+            {allocation.securities_weight !== null
+              ? formatPercent(roundForDisplay(allocation.securities_weight, 4))
+              : "—"}
+          </dd>
           <dt>Cash</dt>
-          <dd>{allocation.cash_weight !== null ? formatPercent(roundForDisplay(allocation.cash_weight, 4)) : "—"}</dd>
+          <dd>
+            {allocation.cash_weight !== null
+              ? formatPercent(roundForDisplay(allocation.cash_weight, 4))
+              : "—"}
+          </dd>
         </dl>
         <Excluded allocation={allocation} />
       </>

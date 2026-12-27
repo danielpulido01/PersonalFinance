@@ -27,9 +27,12 @@ export function MetricValue({
   if (metric.status !== "available" || metric.value === null) {
     return <NotAvailable reason={metric.reason} />;
   }
-  if (kind === "ratio") return <span className="amount" title={`Exact: ${formatPercent(metric.value)}`}>
+  if (kind === "ratio")
+    return (
+      <span className="amount" title={`Exact: ${formatPercent(metric.value)}`}>
         {formatPercent(roundForDisplay(metric.value, 4))}
-      </span>;
+      </span>
+    );
   return <Amount value={metric.value} currency={currency ?? null} />;
 }
 

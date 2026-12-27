@@ -141,7 +141,9 @@ function ClaimItem({
       <p>{claim.text}</p>
       <p className="muted">
         Sources: {claim.source_ids.join(", ")}
-        {claim.calculation_ids?.length ? ` · Calculations: ${claim.calculation_ids.join(", ")}` : ""}
+        {claim.calculation_ids?.length
+          ? ` · Calculations: ${claim.calculation_ids.join(", ")}`
+          : ""}
       </p>
       <ul className="citations" aria-label={`Citations for ${claim.claim_id}`}>
         {claim.source_ids.map((id) => {
@@ -171,7 +173,8 @@ export function AnswerView({ answer }: { answer: ResearchAnswer }) {
       </p>
       {answer.status === "abstained" && (
         <p role="status" className="abstention">
-          <strong>No answer.</strong> {answer.abstention_reason ?? "The question cannot be answered from public evidence."}
+          <strong>No answer.</strong>{" "}
+          {answer.abstention_reason ?? "The question cannot be answered from public evidence."}
         </p>
       )}
       {answer.claims.length > 0 && (
@@ -277,7 +280,11 @@ export function AskResearch({ issuers }: { issuers: WatchlistItem[] }) {
         </button>
       </form>
       {ask.isPending && <p>Retrieving evidence…</p>}
-      {ask.isError && <p role="alert" className="error">{errorText(ask.error)}</p>}
+      {ask.isError && (
+        <p role="alert" className="error">
+          {errorText(ask.error)}
+        </p>
+      )}
       {ask.data && <AnswerView answer={ask.data.answer} />}
     </section>
   );

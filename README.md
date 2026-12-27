@@ -229,7 +229,7 @@ python -m uv run pytest                     # unit + integration (Docker require
 python -m uv run pytest -m "not integration" # unit only
 
 # frontend/
-pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test --run && pnpm build
+pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test --run && pnpm build
 ```
 
 Integration tests (`@pytest.mark.integration`) start one session-scoped `postgres:17-alpine`

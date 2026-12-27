@@ -38,12 +38,22 @@ function IssuerRow({ item }: { item: WatchlistItem }) {
         >
           {index.isPending ? "Indexing…" : "Index latest 10-K/10-Q"}
         </button>
-        {sync.isError && <p role="alert" className="error">{errorText(sync.error)}</p>}
-        {index.isError && <p role="alert" className="error">{errorText(index.error)}</p>}
+        {sync.isError && (
+          <p role="alert" className="error">
+            {errorText(sync.error)}
+          </p>
+        )}
+        {index.isError && (
+          <p role="alert" className="error">
+            {errorText(index.error)}
+          </p>
+        )}
         {index.data && (
           <p className="muted">
             {index.data.results
-              .map((r) => `${r.form} ${r.filed_date}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`)
+              .map(
+                (r) => `${r.form} ${r.filed_date}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`,
+              )
               .join("; ")}
           </p>
         )}
@@ -87,27 +97,37 @@ export function Watchlist() {
           Add issuer
         </button>
       </form>
-      {add.isError && <p role="alert" className="error">{errorText(add.error)}</p>}
+      {add.isError && (
+        <p role="alert" className="error">
+          {errorText(add.error)}
+        </p>
+      )}
       {watchlist.isPending && <p>Loading watchlist…</p>}
-      {watchlist.isError && <p role="alert" className="error">{errorText(watchlist.error)}</p>}
+      {watchlist.isError && (
+        <p role="alert" className="error">
+          {errorText(watchlist.error)}
+        </p>
+      )}
       {watchlist.data?.length === 0 && <p>No issuers yet. Add one by CIK or ticker.</p>}
       {watchlist.data && watchlist.data.length > 0 && (
-        <div className="table-scroll"><table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Issuer</th>
-              <th scope="col">Ticker</th>
-              <th scope="col">CIK</th>
-              <th scope="col">Last synced</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {watchlist.data.map((item) => (
-              <IssuerRow key={item.cik} item={item} />
-            ))}
-          </tbody>
-        </table></div>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Issuer</th>
+                <th scope="col">Ticker</th>
+                <th scope="col">CIK</th>
+                <th scope="col">Last synced</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {watchlist.data.map((item) => (
+                <IssuerRow key={item.cik} item={item} />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

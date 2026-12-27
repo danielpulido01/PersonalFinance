@@ -38,10 +38,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShell
-      title="Sign in"
-      intro="Your records stay on this computer."
-    >
+    <AuthShell title="Sign in" intro="Your records stay on this computer.">
       <form onSubmit={onSubmit} className="auth-form">
         <label>
           Username
@@ -68,7 +65,11 @@ export function LoginPage() {
             required
           />
         </label>
-        {login.isError && <p role="alert" className="error">{errorText(login.error)}</p>}
+        {login.isError && (
+          <p role="alert" className="error">
+            {errorText(login.error)}
+          </p>
+        )}
         <button type="submit" className="btn-primary" disabled={login.isPending}>
           {login.isPending ? "Signing in…" : "Sign in"}
         </button>

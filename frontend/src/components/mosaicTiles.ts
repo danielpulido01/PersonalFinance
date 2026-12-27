@@ -17,7 +17,17 @@ export function tileSummary(tiles: readonly CoverageTile[], noun: string): strin
 
 /** Tiles not laid yet on the decorative floor, as `col,row`. */
 const BARE: ReadonlySet<string> = new Set([
-  "7,3", "8,3", "8,4", "3,6", "6,7", "7,7", "2,9", "8,9", "5,10", "6,10", "4,11",
+  "7,3",
+  "8,3",
+  "8,4",
+  "3,6",
+  "6,7",
+  "7,7",
+  "2,9",
+  "8,9",
+  "5,10",
+  "6,10",
+  "4,11",
 ]);
 
 export function mosaicTiles(cols: number, rows: number) {

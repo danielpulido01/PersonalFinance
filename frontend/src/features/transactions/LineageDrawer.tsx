@@ -41,7 +41,11 @@ export function LineageDrawer({ eventId, categories, onClose }: Props) {
         </button>
       </header>
       {lineage.isPending && <p>Loading lineage…</p>}
-      {lineage.isError && <p role="alert" className="error">{errorText(lineage.error)}</p>}
+      {lineage.isError && (
+        <p role="alert" className="error">
+          {errorText(lineage.error)}
+        </p>
+      )}
       {lineage.data && (
         <>
           <dl className="lineage-list">

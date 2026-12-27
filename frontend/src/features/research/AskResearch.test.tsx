@@ -23,7 +23,9 @@ const ISSUERS: WatchlistItem[] = [
   },
 ];
 
-function evidence(partial: Partial<ResearchEvidence> & Pick<ResearchEvidence, "source_id" | "kind" | "title">): ResearchEvidence {
+function evidence(
+  partial: Partial<ResearchEvidence> & Pick<ResearchEvidence, "source_id" | "kind" | "title">,
+): ResearchEvidence {
   return {
     source_url: null,
     retrieved_at: null,
@@ -195,21 +197,29 @@ describe("Ask research", () => {
     );
     await ask("How did SYNW net income change?");
     const claims = await screen.findByRole("list", { name: "Claims" });
-    expect(within(claims).getByText("Net income changed by 30,000,000 USD (25.00%).")).toBeInTheDocument();
+    expect(
+      within(claims).getByText("Net income changed by 30,000,000 USD (25.00%)."),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Deterministic answer from structured facts/)).toBeInTheDocument();
-    expect(screen.getByText(/\[K1\] Change in net income: S2 - S1 = 30,000,000 USD/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/\[K1\] Change in net income: S2 - S1 = 30,000,000 USD/),
+    ).toBeInTheDocument();
     const citations = screen.getByRole("list", { name: "Citations for claim-1" });
     const first = within(citations).getByRole("button", { name: /\[S1\]/ });
     expect(first).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(first);
     expect(first).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/accession 0000990001-23-000010 · filed 2023-02-15/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/accession 0000990001-23-000010 · filed 2023-02-15/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/120,000,000/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Source" })[0]).toHaveAttribute(
       "href",
       FACT_2022.source_url,
     );
-    expect(within(screen.getByRole("region", { name: "Limitations" })).getByText(/never zero/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Limitations" })).getByText(/never zero/),
+    ).toBeInTheDocument();
   });
 
   it("renders macro citations with series, date, vintage and units", async () => {
@@ -228,7 +238,14 @@ describe("Ask research", () => {
       json(
         run(
           answer({
-            claims: [{ claim_id: "claim-1", text: "SYNCPI was 210.", source_ids: ["S1"], calculation_ids: [] }],
+            claims: [
+              {
+                claim_id: "claim-1",
+                text: "SYNCPI was 210.",
+                source_ids: ["S1"],
+                calculation_ids: [],
+              },
+            ],
             evidence: [obs],
           }),
         ),
@@ -250,7 +267,8 @@ describe("Ask research", () => {
             status: "abstained",
             mode: "abstention",
             question: "[private question not stored]",
-            abstention_reason: "Questions about your private finances are not answered by public research.",
+            abstention_reason:
+              "Questions about your private finances are not answered by public research.",
           }),
         ),
         201,
@@ -311,7 +329,15 @@ describe("Ask research", () => {
 
   it("shows API errors", async () => {
     renderAsk(() =>
-      json({ code: "validation_error", message: "The question is too short.", field: "question", request_id: null }, 422),
+      json(
+        {
+          code: "validation_error",
+          message: "The question is too short.",
+          field: "question",
+          request_id: null,
+        },
+        422,
+      ),
     );
     await ask("abc");
     expect(await screen.findByRole("alert")).toHaveTextContent("The question is too short.");

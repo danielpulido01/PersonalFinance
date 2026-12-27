@@ -72,45 +72,47 @@ function Counters({ detail }: { detail: ImportDetail }) {
 /** Side-by-side: the row in this file vs the event that was already imported. */
 function DuplicateComparison({ row, matched }: { row: StagedRow; matched: MatchedEvent | null }) {
   return (
-    <div className="table-scroll"><table className="data-table comparison" aria-label={`Row ${row.row_number} comparison`}>
-      <thead>
-        <tr>
-          <th scope="col">Field</th>
-          <th scope="col">This file (row {row.row_number})</th>
-          <th scope="col">Already imported</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Booked</th>
-          <td>{row.booked_date ?? "—"}</td>
-          <td>{matched?.booked_date ?? "—"}</td>
-        </tr>
-        <tr>
-          <th scope="row">Amount</th>
-          <td>
-            <Amount value={row.amount} currency={row.currency} />
-          </td>
-          <td>{matched ? <Amount value={matched.amount} currency={matched.currency} /> : "—"}</td>
-        </tr>
-        <tr>
-          <th scope="row">Description</th>
-          <td>{row.description ?? "—"}</td>
-          <td>{matched?.description ?? "—"}</td>
-        </tr>
-        <tr>
-          <th scope="row">Reference / ID</th>
-          <td>{row.reference ?? row.external_id ?? "—"}</td>
-          <td>{matched ? (matched.reference ?? matched.external_id ?? "—") : "—"}</td>
-        </tr>
-      </tbody>
-      <caption className="muted">
-        {matched
-          ? `Reason: ${row.duplicate?.reason ?? "match"}; existing occurrence ${matched.occurrence}.`
-          : "The matched event is no longer available."}{" "}
-        Accept keeps both as separate occurrences; Skip keeps only the existing event.
-      </caption>
-    </table></div>
+    <div className="table-scroll">
+      <table className="data-table comparison" aria-label={`Row ${row.row_number} comparison`}>
+        <thead>
+          <tr>
+            <th scope="col">Field</th>
+            <th scope="col">This file (row {row.row_number})</th>
+            <th scope="col">Already imported</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Booked</th>
+            <td>{row.booked_date ?? "—"}</td>
+            <td>{matched?.booked_date ?? "—"}</td>
+          </tr>
+          <tr>
+            <th scope="row">Amount</th>
+            <td>
+              <Amount value={row.amount} currency={row.currency} />
+            </td>
+            <td>{matched ? <Amount value={matched.amount} currency={matched.currency} /> : "—"}</td>
+          </tr>
+          <tr>
+            <th scope="row">Description</th>
+            <td>{row.description ?? "—"}</td>
+            <td>{matched?.description ?? "—"}</td>
+          </tr>
+          <tr>
+            <th scope="row">Reference / ID</th>
+            <td>{row.reference ?? row.external_id ?? "—"}</td>
+            <td>{matched ? (matched.reference ?? matched.external_id ?? "—") : "—"}</td>
+          </tr>
+        </tbody>
+        <caption className="muted">
+          {matched
+            ? `Reason: ${row.duplicate?.reason ?? "match"}; existing occurrence ${matched.occurrence}.`
+            : "The matched event is no longer available."}{" "}
+          Accept keeps both as separate occurrences; Skip keeps only the existing event.
+        </caption>
+      </table>
+    </div>
   );
 }
 
@@ -124,81 +126,92 @@ interface RowsTableProps {
 function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
   if (rows.length === 0) return <p className="muted">No rows match this filter.</p>;
   return (
-    <div className="table-scroll"><table className="data-table rows-table">
-      <caption>Staged rows</caption>
-      <thead>
-        <tr>
-          <th scope="col">Row</th>
-          <th scope="col">Status</th>
-          <th scope="col">Booked</th>
-          <th scope="col">Description</th>
-          <th scope="col" className="num">Amount</th>
-          <th scope="col">Errors</th>
-          <th scope="col">Decision</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const allowed = ALLOWED_ACTIONS[row.status] ?? [];
-          const action = effectiveAction(row, choices);
-          const showCompare = row.status === "duplicate_candidate" || row.status === "duplicate";
-          return (
-            <Fragment key={row.id}>
-              <tr data-testid={`row-${row.row_number}`} className={`row-${row.status}`}>
-                <td>{row.row_number}</td>
-                <td>
-                  <span className={`badge badge-row-${row.status}`}>{STATUS_LABEL[row.status]}</span>
-                </td>
-                <td>{row.booked_date ?? "—"}</td>
-                <td>{row.description ?? "—"}</td>
-                <td className="num">
-                  <Amount value={row.amount} currency={row.currency} />
-                </td>
-                <td>
-                  {row.errors.length === 0 ? (
-                    ""
-                  ) : (
-                    <ul className="row-errors">
-                      {row.errors.map((e, i) => (
-                        <li key={i}>
-                          {e.code}
-                          {e.column ? ` (${e.column})` : ""}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </td>
-                <td>
-                  {editable && allowed.length > 0 ? (
-                    <select
-                      aria-label={`Decision for row ${row.row_number}`}
-                      value={action ?? ""}
-                      onChange={(e) => { onChoose(row.row_number, e.target.value as DecisionAction); }}
-                    >
-                      {action === null && <option value="">Decide…</option>}
-                      {allowed.map((a) => (
-                        <option key={a} value={a}>
-                          {ACTION_LABEL[a]}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <span className="muted">{action ? ACTION_LABEL[action] : "—"}</span>
-                  )}
-                </td>
-              </tr>
-              {showCompare && row.duplicate && (
-                <tr className="comparison-row">
-                  <td colSpan={7}>
-                    <DuplicateComparison row={row} matched={row.duplicate.matched_event ?? null} />
+    <div className="table-scroll">
+      <table className="data-table rows-table">
+        <caption>Staged rows</caption>
+        <thead>
+          <tr>
+            <th scope="col">Row</th>
+            <th scope="col">Status</th>
+            <th scope="col">Booked</th>
+            <th scope="col">Description</th>
+            <th scope="col" className="num">
+              Amount
+            </th>
+            <th scope="col">Errors</th>
+            <th scope="col">Decision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const allowed = ALLOWED_ACTIONS[row.status] ?? [];
+            const action = effectiveAction(row, choices);
+            const showCompare = row.status === "duplicate_candidate" || row.status === "duplicate";
+            return (
+              <Fragment key={row.id}>
+                <tr data-testid={`row-${row.row_number}`} className={`row-${row.status}`}>
+                  <td>{row.row_number}</td>
+                  <td>
+                    <span className={`badge badge-row-${row.status}`}>
+                      {STATUS_LABEL[row.status]}
+                    </span>
+                  </td>
+                  <td>{row.booked_date ?? "—"}</td>
+                  <td>{row.description ?? "—"}</td>
+                  <td className="num">
+                    <Amount value={row.amount} currency={row.currency} />
+                  </td>
+                  <td>
+                    {row.errors.length === 0 ? (
+                      ""
+                    ) : (
+                      <ul className="row-errors">
+                        {row.errors.map((e, i) => (
+                          <li key={i}>
+                            {e.code}
+                            {e.column ? ` (${e.column})` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
+                  <td>
+                    {editable && allowed.length > 0 ? (
+                      <select
+                        aria-label={`Decision for row ${row.row_number}`}
+                        value={action ?? ""}
+                        onChange={(e) => {
+                          onChoose(row.row_number, e.target.value as DecisionAction);
+                        }}
+                      >
+                        {action === null && <option value="">Decide…</option>}
+                        {allowed.map((a) => (
+                          <option key={a} value={a}>
+                            {ACTION_LABEL[a]}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="muted">{action ? ACTION_LABEL[action] : "—"}</span>
+                    )}
                   </td>
                 </tr>
-              )}
-            </Fragment>
-          );
-        })}
-      </tbody>
-    </table></div>
+                {showCompare && row.duplicate && (
+                  <tr className="comparison-row">
+                    <td colSpan={7}>
+                      <DuplicateComparison
+                        row={row}
+                        matched={row.duplicate.matched_event ?? null}
+                      />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -255,7 +268,14 @@ function Review({ detail }: { detail: ImportDetail }) {
       <div className="segmented" role="group" aria-label="Row filter">
         {(["all", "errors", "duplicates"] as const).map((f) => (
           <label key={f}>
-            <input type="radio" name="row-filter" checked={filter === f} onChange={() => { setFilter(f); }} />
+            <input
+              type="radio"
+              name="row-filter"
+              checked={filter === f}
+              onChange={() => {
+                setFilter(f);
+              }}
+            />
             {f === "all" ? "All rows" : f === "errors" ? "Errors" : "Duplicates"}
           </label>
         ))}
@@ -264,8 +284,9 @@ function Review({ detail }: { detail: ImportDetail }) {
         rows={filterRows(rows, filter)}
         choices={choices}
         editable={editable && !approve.isSuccess}
-        onChoose={(n, a) => { setPicked({ revision: detail.revision, map: { ...choices, [n]: a } }); }
-        }
+        onChoose={(n, a) => {
+          setPicked({ revision: detail.revision, map: { ...choices, [n]: a } });
+        }}
       />
       {editable && !approve.isSuccess && (
         <section className="approve-panel" aria-label="Approval">
@@ -280,7 +301,8 @@ function Review({ detail }: { detail: ImportDetail }) {
             <ul aria-label="Net amount to post">
               {totals.acceptedByCurrency.map((t) => (
                 <li key={t.currency}>
-                  Net to post ({t.rows} rows): {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
+                  Net to post ({t.rows} rows):{" "}
+                  {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
                 </li>
               ))}
             </ul>
@@ -288,7 +310,12 @@ function Review({ detail }: { detail: ImportDetail }) {
           {needsFx && (
             <label>
               Recorded FX rate ID (required for accounts outside the book currency)
-              <input value={fxRateId} onChange={(e) => { setFxRateId(e.target.value); }} />
+              <input
+                value={fxRateId}
+                onChange={(e) => {
+                  setFxRateId(e.target.value);
+                }}
+              />
             </label>
           )}
           {totals.undecided > 0 && (

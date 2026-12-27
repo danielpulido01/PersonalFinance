@@ -60,7 +60,9 @@ export function OverviewPage() {
   const alerts = buildAlerts(cashFlow.data, netWorth.data, recon.results);
   const invalidRange = range.start > range.end;
   const cfPending = !invalidRange && (!ready || cashFlow.isPending);
-  const cfError = invalidRange ? new Error("Choose a start date on or before the end date.") : cashFlow.error;
+  const cfError = invalidRange
+    ? new Error("Choose a start date on or before the end date.")
+    : cashFlow.error;
   let apiStatus: string;
   if (health.isPending) apiStatus = "Checking API...";
   else if (health.isError) apiStatus = "API unavailable";

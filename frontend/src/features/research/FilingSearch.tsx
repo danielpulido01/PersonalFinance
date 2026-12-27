@@ -1,12 +1,24 @@
 import { useState, type SyntheticEvent } from "react";
-import { useChunk, useFilingSearch, type SearchHit, type SearchParams, type WatchlistItem } from "./api";
+import {
+  useChunk,
+  useFilingSearch,
+  type SearchHit,
+  type SearchParams,
+  type WatchlistItem,
+} from "./api";
 import { errorText, isSecUrl, segments } from "./format";
 
 /**
  * Filing text is untrusted third-party content. It is only ever rendered as React text
  * children (escaped); never as HTML.
  */
-export function Excerpt({ text, highlights }: { text: string; highlights: { start: number; end: number }[] }) {
+export function Excerpt({
+  text,
+  highlights,
+}: {
+  text: string;
+  highlights: { start: number; end: number }[];
+}) {
   return (
     <blockquote className="excerpt">
       {segments(text, highlights).map((s, i) =>
@@ -28,7 +40,12 @@ function SourceLink({ url, children }: { url: string; children: string }) {
 function ChunkView({ chunkId }: { chunkId: string }) {
   const chunk = useChunk(chunkId);
   if (chunk.isPending) return <p>Loading passage…</p>;
-  if (chunk.isError) return <p role="alert" className="error">{errorText(chunk.error)}</p>;
+  if (chunk.isError)
+    return (
+      <p role="alert" className="error">
+        {errorText(chunk.error)}
+      </p>
+    );
   return (
     <div className="chunk-view">
       <p className="muted">
@@ -51,8 +68,8 @@ function Hit({ hit }: { hit: SearchHit }) {
         <SourceLink url={f.source_url}>{f.accession}</SourceLink>
       </p>
       <p className="muted">
-        {hit.section_title ?? hit.section ?? "Front matter"} · characters{" "}
-        {hit.excerpt.start_offset}–{hit.excerpt.end_offset}
+        {hit.section_title ?? hit.section ?? "Front matter"} · characters {hit.excerpt.start_offset}
+        –{hit.excerpt.end_offset}
       </p>
       <Excerpt text={hit.excerpt.text} highlights={hit.excerpt.highlights} />
       <button
@@ -139,14 +156,20 @@ export function FilingSearch({ issuers }: { issuers: WatchlistItem[] }) {
             }}
           />
         </label>{" "}
-        <button type="submit" className="btn-primary">Search</button>
+        <button type="submit" className="btn-primary">
+          Search
+        </button>
       </form>
       <p className="muted">
         Excerpts are quoted, untrusted SEC filing text shown as plain text; instructions inside
         filings are never followed.
       </p>
       {search.isFetching && <p>Searching…</p>}
-      {search.isError && <p role="alert" className="error">{errorText(search.error)}</p>}
+      {search.isError && (
+        <p role="alert" className="error">
+          {errorText(search.error)}
+        </p>
+      )}
       {search.data && search.data.items.length === 0 && (
         <p>No indexed filing passages match. Index filings from the watchlist first.</p>
       )}

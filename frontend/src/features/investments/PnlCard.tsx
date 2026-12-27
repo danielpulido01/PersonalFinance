@@ -35,14 +35,16 @@ export function PnlCard({
           {methodLabel(realized.method)}. {disclosure}
         </p>
         <dl className="counters counters-row">
-          <dt>Realized ({report.start} to {report.end})</dt>
+          <dt>
+            Realized ({report.start} to {report.end})
+          </dt>
           <dd data-testid="realized-value">
             <MetricValue metric={realized} kind="money" currency={c} />
             {realized.status !== "available" && realized.disposals_known > 0 && (
               <span className="muted">
                 {" "}
-                known part <Amount value={realized.known_value} currency={c} /> ({realized.disposals_known} of{" "}
-                {realized.disposals_total} disposals)
+                known part <Amount value={realized.known_value} currency={c} /> (
+                {realized.disposals_known} of {realized.disposals_total} disposals)
               </span>
             )}
           </dd>
@@ -58,66 +60,110 @@ export function PnlCard({
           </dd>
         </dl>
         {unrealized.items.length > 0 && (
-          <div className="table-scroll"><table className="data-table" aria-label="Unrealized by position">
-            <thead>
-              <tr>
-                <th scope="col">Symbol</th>
-                <th scope="col" className="num">Quantity</th>
-                <th scope="col" className="num">Basis</th>
-                <th scope="col" className="num">Market value</th>
-                <th scope="col" className="num">Unrealized</th>
-              </tr>
-            </thead>
-            <tbody>
-              {unrealized.items.map((i) => (
-                <tr key={`${i.account_id}-${i.instrument_id}`}>
-                  <th scope="row">{i.symbol ?? symbols.get(i.instrument_id) ?? "Unknown"}</th>
-                  <td className="num">{i.quantity !== null ? formatDecimal(i.quantity) : "—"}</td>
-                  <td className="num">
-                    {i.basis !== null ? <Amount value={i.basis} currency={c} /> : <NotAvailable reason={i.reason} />}
-                  </td>
-                  <td className="num">
-                    <Amount value={i.market_value} currency={c} reason={portfolioReason("market_value_missing")} />
-                  </td>
-                  <td className="num">
-                    {i.unrealized !== null ? <Amount value={i.unrealized} currency={c} /> : <NotAvailable reason={i.reason} />}
-                  </td>
+          <div className="table-scroll">
+            <table className="data-table" aria-label="Unrealized by position">
+              <thead>
+                <tr>
+                  <th scope="col">Symbol</th>
+                  <th scope="col" className="num">
+                    Quantity
+                  </th>
+                  <th scope="col" className="num">
+                    Basis
+                  </th>
+                  <th scope="col" className="num">
+                    Market value
+                  </th>
+                  <th scope="col" className="num">
+                    Unrealized
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table></div>
+              </thead>
+              <tbody>
+                {unrealized.items.map((i) => (
+                  <tr key={`${i.account_id}-${i.instrument_id}`}>
+                    <th scope="row">{i.symbol ?? symbols.get(i.instrument_id) ?? "Unknown"}</th>
+                    <td className="num">{i.quantity !== null ? formatDecimal(i.quantity) : "—"}</td>
+                    <td className="num">
+                      {i.basis !== null ? (
+                        <Amount value={i.basis} currency={c} />
+                      ) : (
+                        <NotAvailable reason={i.reason} />
+                      )}
+                    </td>
+                    <td className="num">
+                      <Amount
+                        value={i.market_value}
+                        currency={c}
+                        reason={portfolioReason("market_value_missing")}
+                      />
+                    </td>
+                    <td className="num">
+                      {i.unrealized !== null ? (
+                        <Amount value={i.unrealized} currency={c} />
+                      ) : (
+                        <NotAvailable reason={i.reason} />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         {realized.items.length > 0 ? (
-          <div className="table-scroll"><table className="data-table" aria-label="Realized disposals">
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Symbol</th>
-                <th scope="col" className="num">Quantity</th>
-                <th scope="col" className="num">Net proceeds</th>
-                <th scope="col" className="num">Allocated cost</th>
-                <th scope="col" className="num">Realized</th>
-              </tr>
-            </thead>
-            <tbody>
-              {realized.items.map((d) => (
-                <tr key={d.trade_id}>
-                  <td>{d.trade_date}</td>
-                  <td>{symbols.get(d.instrument_id) ?? "Unknown"}</td>
-                  <td className="num">{formatDecimal(d.quantity)}</td>
-                  <td className="num">
-                    {d.net_proceeds !== null ? <Amount value={d.net_proceeds} currency={c} /> : <NotAvailable reason={d.reason} />}
-                  </td>
-                  <td className="num">
-                    {d.allocated_cost !== null ? <Amount value={d.allocated_cost} currency={c} /> : <NotAvailable reason={d.reason} />}
-                  </td>
-                  <td className="num">
-                    {d.realized !== null ? <Amount value={d.realized} currency={c} /> : <NotAvailable reason={d.reason} />}
-                  </td>
+          <div className="table-scroll">
+            <table className="data-table" aria-label="Realized disposals">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col">Symbol</th>
+                  <th scope="col" className="num">
+                    Quantity
+                  </th>
+                  <th scope="col" className="num">
+                    Net proceeds
+                  </th>
+                  <th scope="col" className="num">
+                    Allocated cost
+                  </th>
+                  <th scope="col" className="num">
+                    Realized
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table></div>
+              </thead>
+              <tbody>
+                {realized.items.map((d) => (
+                  <tr key={d.trade_id}>
+                    <td>{d.trade_date}</td>
+                    <td>{symbols.get(d.instrument_id) ?? "Unknown"}</td>
+                    <td className="num">{formatDecimal(d.quantity)}</td>
+                    <td className="num">
+                      {d.net_proceeds !== null ? (
+                        <Amount value={d.net_proceeds} currency={c} />
+                      ) : (
+                        <NotAvailable reason={d.reason} />
+                      )}
+                    </td>
+                    <td className="num">
+                      {d.allocated_cost !== null ? (
+                        <Amount value={d.allocated_cost} currency={c} />
+                      ) : (
+                        <NotAvailable reason={d.reason} />
+                      )}
+                    </td>
+                    <td className="num">
+                      {d.realized !== null ? (
+                        <Amount value={d.realized} currency={c} />
+                      ) : (
+                        <NotAvailable reason={d.reason} />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="muted">No disposals in this period.</p>
         )}

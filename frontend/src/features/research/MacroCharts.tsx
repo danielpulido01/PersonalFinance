@@ -62,22 +62,24 @@ function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: Ma
       )}
       <details>
         <summary>Table view ({points.length} observations)</summary>
-        <div className="table-scroll"><table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Value ({units})</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.date}>
-                <td>{p.date}</td>
-                <td>{p.raw ?? <span className="badge badge-missing">Missing</span>}</td>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Value ({units})</th>
               </tr>
-            ))}
-          </tbody>
-        </table></div>
+            </thead>
+            <tbody>
+              {points.map((p) => (
+                <tr key={p.date}>
+                  <td>{p.date}</td>
+                  <td>{p.raw ?? <span className="badge badge-missing">Missing</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );

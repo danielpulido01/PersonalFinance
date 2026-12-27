@@ -47,9 +47,7 @@ function ReviewRow({
         <div className="payee">{item.description ?? "—"}</div>
         <div className="muted">{item.account_label}</div>
       </td>
-      <td className="num">
-        {formatMoney(item.amount, item.currency)}
-      </td>
+      <td className="num">{formatMoney(item.amount, item.currency)}</td>
       <td>
         {item.category_path ?? <span className="muted">Uncategorized</span>}{" "}
         <span className={`badge badge-${item.review_status}`}>
@@ -74,58 +72,62 @@ function ReviewRow({
       </td>
       <td>
         <div className="row-actions">
-        {item.suggestion && item.review_status === "suggested" && (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={categorize.isPending}
-            onClick={() => {
-              if (item.suggestion) submit(item.suggestion.category_id);
-            }}
-          >
-            Accept
-          </button>
-        )}
-        {booked && (
-          <span className="inline-form">
-            <label>
-              <span className="visually-hidden">Override category for {item.description}</span>
-              <select
-                value={override}
-                onChange={(e) => {
-                  setOverride(e.target.value);
-                }}
-              >
-                <option value="">Override…</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.path}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {item.suggestion && item.review_status === "suggested" && (
             <button
               type="button"
-              disabled={!override || categorize.isPending}
+              className="btn-primary"
+              disabled={categorize.isPending}
               onClick={() => {
-                submit(override);
+                if (item.suggestion) submit(item.suggestion.category_id);
               }}
             >
-              Set
+              Accept
             </button>
-          </span>
-        )}
-        <button
-          type="button"
-          className="btn-quiet"
-          onClick={() => {
-            onLineage(item.event_id);
-          }}
-        >
-          Lineage
-        </button>
+          )}
+          {booked && (
+            <span className="inline-form">
+              <label>
+                <span className="visually-hidden">Override category for {item.description}</span>
+                <select
+                  value={override}
+                  onChange={(e) => {
+                    setOverride(e.target.value);
+                  }}
+                >
+                  <option value="">Override…</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.path}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={!override || categorize.isPending}
+                onClick={() => {
+                  submit(override);
+                }}
+              >
+                Set
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn-quiet"
+            onClick={() => {
+              onLineage(item.event_id);
+            }}
+          >
+            Lineage
+          </button>
         </div>
-        {categorize.isError && <div role="alert" className="error">{errorText(categorize.error)}</div>}
+        {categorize.isError && (
+          <div role="alert" className="error">
+            {errorText(categorize.error)}
+          </div>
+        )}
       </td>
     </tr>
   );
@@ -230,7 +232,9 @@ export function TransactionsPage() {
           />{" "}
           Uncategorized only
         </label>
-        <button type="submit" className="btn-primary">Apply filters</button>
+        <button type="submit" className="btn-primary">
+          Apply filters
+        </button>
         <button
           type="button"
           disabled={apply.isPending}
@@ -246,37 +250,49 @@ export function TransactionsPage() {
           Accepted {apply.data.applied.length} suggestion(s); skipped {apply.data.skipped}.
         </p>
       )}
-      {apply.isError && <p role="alert" className="error">{errorText(apply.error)}</p>}
+      {apply.isError && (
+        <p role="alert" className="error">
+          {errorText(apply.error)}
+        </p>
+      )}
 
       {review.isPending && <p>Loading transactions…</p>}
-      {review.isError && <p role="alert" className="error">{errorText(review.error)}</p>}
+      {review.isError && (
+        <p role="alert" className="error">
+          {errorText(review.error)}
+        </p>
+      )}
       {review.isSuccess && items.length === 0 && (
         <p>No transactions match these filters. Approve an import to see transactions here.</p>
       )}
       {items.length > 0 && (
-        <div className="table-scroll"><table className="data-table review-table">
-          <caption>Transactions for review</caption>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Description and account</th>
-              <th scope="col" className="num">Amount</th>
-              <th scope="col">Category</th>
-              <th scope="col">Suggestion and reason</th>
-              <th scope="col">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <ReviewRow
-                key={item.event_id}
-                item={item}
-                categories={categoryList}
-                onLineage={setLineageId}
-              />
-            ))}
-          </tbody>
-        </table></div>
+        <div className="table-scroll">
+          <table className="data-table review-table">
+            <caption>Transactions for review</caption>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Description and account</th>
+                <th scope="col" className="num">
+                  Amount
+                </th>
+                <th scope="col">Category</th>
+                <th scope="col">Suggestion and reason</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <ReviewRow
+                  key={item.event_id}
+                  item={item}
+                  categories={categoryList}
+                  onLineage={setLineageId}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {review.hasNextPage && (
         <button

@@ -41,7 +41,9 @@ describe("sumDecimals", () => {
     expect(sumDecimals(["0.1", "0.2"])).toBe("0.3");
     expect(sumDecimals(["-1234.10", "-0.20"])).toBe("-1234.30");
     expect(sumDecimals(["10", "-10.00"])).toBe("0.00");
-    expect(sumDecimals(["9999999999999999.99999999", "0.00000001"])).toBe("10000000000000000.00000000");
+    expect(sumDecimals(["9999999999999999.99999999", "0.00000001"])).toBe(
+      "10000000000000000.00000000",
+    );
     expect(sumDecimals([])).toBe("0");
   });
 

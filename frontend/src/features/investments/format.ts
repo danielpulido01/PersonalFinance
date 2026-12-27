@@ -65,7 +65,9 @@ export function holdingBadges(h: Holding): string[] {
   else if (h.status === "stale") out.push("Stale");
   if (h.price_source === "broker_snapshot") out.push("Snapshot price");
   if (h.quantity_source === "snapshot" || h.quantity_source === "snapshot_rollforward") {
-    out.push(h.quantity_source === "snapshot" ? "Snapshot quantity" : "Snapshot quantity (rolled forward)");
+    out.push(
+      h.quantity_source === "snapshot" ? "Snapshot quantity" : "Snapshot quantity (rolled forward)",
+    );
   }
   for (const flag of h.quality) out.push(portfolioReason(flag));
   return [...new Set(out)];
@@ -97,13 +99,15 @@ export function cashByCurrency(items: readonly Holding[]): CashRow[] {
     .map(([currency, lines]) => {
       const natives = lines.map((l) => l.native_value);
       const values = lines.map((l) => l.market_value);
-      const known = <T,>(xs: (T | null)[]): xs is T[] => xs.every((x) => x !== null);
+      const known = <T>(xs: (T | null)[]): xs is T[] => xs.every((x) => x !== null);
       return {
         currency,
         accounts: lines.map((l) => l.account_label ?? "Unnamed account"),
         native: known(natives) ? sumDecimals(natives) : null,
         value: known(values) ? sumDecimals(values) : null,
-        fxDates: [...new Set(lines.map((l) => l.fx_rate_date).filter((d): d is string => !!d))].sort(),
+        fxDates: [
+          ...new Set(lines.map((l) => l.fx_rate_date).filter((d): d is string => !!d)),
+        ].sort(),
         missing: values.filter((v) => v === null).length,
         stale: lines.some((l) => l.status === "stale"),
       };
