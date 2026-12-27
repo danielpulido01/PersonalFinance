@@ -1,0 +1,32 @@
+name: Auto-merge
+
+# Turns on squash auto-merge for every ready PR, so it merges as soon as the required checks pass.
+# Skipped: drafts, forks (outside code never merges itself) and Dependabot (a dependency bump should
+# be looked at first). Never check out or run PR code here: this job holds a write token.
+#
+# The built-in token cannot merge changes to .github/workflows; for those PRs the author runs
+# `gh pr merge <n> --squash --auto` (see CLAUDE.md).
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  enable-auto-merge:
+    if: >-
+      !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable squash auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR" --squash --auto
