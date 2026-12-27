@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,44 @@ def test_unprefixed_env_is_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     monkeypatch.delenv("WI_LOG_LEVEL", raising=False)
     assert Settings(_env_file=None).log_level == "INFO"  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("source", ["environment", "env_file"])
+def test_blank_variables_count_as_unset(
+    source: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``WI_X=`` must not become an empty key, the current directory or an invalid number."""
+    names = [f"WI_{name.upper()}" for name in Settings.model_fields]
+    env_file = tmp_path / ".env"
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    defaults = Settings(_env_file=None)  # type: ignore[call-arg]
+    if source == "environment":
+        for name in names:
+            monkeypatch.setenv(name, "")
+    else:
+        env_file.write_text("".join(f"{name}=\n" for name in names), encoding="utf-8")
+    settings = Settings(_env_file=env_file)  # type: ignore[call-arg]
+    assert settings == defaults
+    assert settings.blob_key is None
+    assert settings.public_replay_dir is None
+    assert settings.ibkr_flex_token_file is None
+
+
+def test_env_example_with_its_blank_entries_enabled_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in Settings.model_fields:
+        monkeypatch.delenv(f"WI_{name.upper()}", raising=False)
+    example = Path(__file__).resolve().parents[3] / ".env.example"
+    text = example.read_text(encoding="utf-8")
+    enabled = re.sub(r"(?m)^# (WI_[A-Z_]+=)$", r"\1", text)
+    assert "\nWI_BLOB_KEY=\n" in enabled and "\nWI_FRED_API_KEY=\n" in enabled
+    env_file = tmp_path / ".env"
+    env_file.write_text(enabled, encoding="utf-8")
+    settings = Settings(_env_file=env_file)  # type: ignore[call-arg]
+    assert settings.blob_key is None and settings.fred_api_key is None
+    assert settings == Settings(_env_file=example)  # type: ignore[call-arg]
 
 
 def test_repo_root_env_file_is_resolved_independently_of_cwd() -> None:

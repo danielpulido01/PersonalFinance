@@ -9371,6 +9371,22 @@
             "type": "string",
             "writeOnly": true
           },
+          "timezone": {
+            "anyOf": [
+              {
+                "examples": [
+                  "America/Costa_Rica"
+                ],
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone that decides \"today\"; UTC when omitted.",
+            "title": "Timezone"
+          },
           "username": {
             "maxLength": 64,
             "minLength": 1,
@@ -11221,6 +11237,25 @@
           "timezone"
         ],
         "title": "WorkspaceResponse",
+        "type": "object"
+      },
+      "WorkspaceUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "description": "IANA time zone that decides \"today\".",
+            "examples": [
+              "America/Costa_Rica"
+            ],
+            "maxLength": 64,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timezone"
+        ],
+        "title": "WorkspaceUpdate",
         "type": "object"
       }
     }
@@ -17518,6 +17553,76 @@
           }
         },
         "summary": "Get Current Workspace Route",
+        "tags": [
+          "workspace"
+        ]
+      },
+      "patch": {
+        "description": "Change the workspace time zone. Stored dates and times stay as they are.",
+        "operationId": "updateCurrentWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Authentication required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Origin or CSRF check failed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unexpected error"
+          }
+        },
+        "summary": "Patch Current Workspace",
         "tags": [
           "workspace"
         ]
