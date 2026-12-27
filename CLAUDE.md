@@ -27,4 +27,7 @@ The product spec is [docs/blueprint.md](docs/blueprint.md). Issue IDs (WI-01 …
 - PR title: `WI-XX: <issue title>`. Body: summary, acceptance-criteria checklist from the blueprint with how each is met, test evidence, known limitations. End PR bodies with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - All PRs are opened by the same GitHub account, so `gh pr review --approve/--request-changes` is not possible: reviewers leave findings with `gh pr comment`.
 - Merge with `gh pr merge <n> --squash --delete-branch` only after a review approves and checks pass.
+- `main` is protected by a GitHub ruleset with no bypass: PR only, squash only, no force-push, review threads resolved, and `backend`, `frontend`, `eval`, `e2e`, `secret-scan`, `compose-smoke` all green on an up-to-date branch. Never edit, disable or work around rulesets or repo settings; if one blocks you, report it to the user.
+- If `main` moved, run `gh pr update-branch <n>` and wait for CI again. `gh pr merge <n> --squash --auto` is allowed only once the review has approved: GitHub does not wait for a review, and auto-merge does not update an outdated branch.
+- Renaming, adding or removing a CI job in `.github/workflows/ci.yml` can require a ruleset change by the user; say so in the PR. `v*` tags cannot be moved or deleted once pushed.
 - Don't modify files outside your task's scope except for wiring (router registration, nav links, deps). Keep shared files (`app/main.py`, `pyproject.toml`, `package.json`, `compose.yaml`) edits minimal to reduce conflicts.
