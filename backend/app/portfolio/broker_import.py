@@ -54,11 +54,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.db import advisory_xact_lock
 from app.core.errors import AppError
 from app.core.models import Workspace
 from app.ingestion.broker_staging import (
@@ -988,10 +989,7 @@ def final_stage(reconciliation_status: ReconciliationStatus) -> ImportStage:
 
 def lock_broker_aliases(session: Session, workspace_id: uuid.UUID, aliases: Sequence[str]) -> None:
     for alias in sorted(set(aliases)):
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-            {"k": f"import_broker:{workspace_id}:{alias}"},
-        )
+        advisory_xact_lock(session, f"import_broker:{workspace_id}:{alias}")
 
 
 def batch_aliases(batch: ImportBatch, rows: Sequence[StagedRow]) -> list[str]:

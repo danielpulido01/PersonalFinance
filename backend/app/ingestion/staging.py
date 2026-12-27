@@ -24,12 +24,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, BinaryIO
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.backup.retention import RAW_EXPIRED_REF
+from app.core.db import advisory_xact_lock
 from app.core.errors import AppError
 from app.core.storage import BlobStore, StorageError, open_blob_store
 from app.ingestion import broker_staging
@@ -51,7 +52,7 @@ from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
 from app.intelligence.categorization.service import annotate_staged_rows
 from app.jobs.models import Job
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue, job_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import AccountStatus, AccountSubtype
 from app.ledger.models import Account
@@ -233,10 +234,7 @@ def create_import(
         raise file_error(exc) from None
     parser_version = parser_version_for(config)
     # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"import_upload:{workspace_id}:{validated.sha256}"},
-    )
+    advisory_xact_lock(session, f"import_upload:{workspace_id}:{validated.sha256}")
     source_file = store_source_file(
         session,
         workspace_id,
@@ -283,9 +281,7 @@ def create_import(
 
 
 def parse_job_for(session: Session, batch: ImportBatch) -> Job | None:
-    return session.scalars(
-        select(Job).where(Job.idempotency_key == f"{PARSE_JOB_TYPE}:{batch.id}")
-    ).first()
+    return job_by_key(session, f"{PARSE_JOB_TYPE}:{batch.id}")
 
 
 # --------------------------------------------------------------------------- parse
@@ -488,10 +484,7 @@ def lock_batch(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -
 
 def lock_account_imports(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> None:
     """Serialize duplicate classification + event creation per account (transaction-scoped)."""
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"import_account:{workspace_id}:{account_id}"},
-    )
+    advisory_xact_lock(session, f"import_account:{workspace_id}:{account_id}")
 
 
 def parse_batch(
@@ -592,10 +585,7 @@ def _parse_broker(
     }
     lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
     for alias in lanes:
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-            {"k": f"import_broker:{batch.workspace_id}:{alias}"},
-        )
+        advisory_xact_lock(session, f"import_broker:{batch.workspace_id}:{alias}")
     broker_staging.apply_broker_classification(
         rows, broker_staging.classify_broker_staged(session, batch, rows)
     )

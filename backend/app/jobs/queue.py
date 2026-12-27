@@ -2,6 +2,8 @@
 
 * **Enqueue** is idempotent: ``idempotency_key`` is UNIQUE, so enqueueing the same logical work
   twice returns the existing job (``INSERT ... ON CONFLICT DO NOTHING``).
+* **Exclusive enqueue** (:func:`enqueue_exclusive`) keeps at most one active job of a type per
+  workspace: it takes an advisory lock before it looks for an active job.
 * **Claim** uses ``SELECT ... FOR UPDATE SKIP LOCKED``: concurrent workers never claim the same
   row. A claim sets ``state=running``, increments ``attempts`` and grants a lease
   (``lease_until``). A ``running`` job whose lease expired (crashed/stalled worker) is
@@ -30,7 +32,8 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.jobs.enums import JobState
+from app.core.db import advisory_xact_lock
+from app.jobs.enums import ACTIVE_JOB_STATES, JobState
 from app.jobs.models import Job
 
 DEFAULT_MAX_ATTEMPTS = 5
@@ -106,8 +109,37 @@ def enqueue(
         job = session.get(Job, new_id)
         assert job is not None  # noqa: S101 - just inserted
         return job, True
-    existing = session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).one()
+    existing = job_by_key(session, idempotency_key)
+    assert existing is not None  # noqa: S101 - the key conflicted
     return existing, False
+
+
+def enqueue_exclusive(
+    session: Session,
+    *,
+    job_type: str,
+    workspace_id: uuid.UUID,
+    resource_id: str | None = None,
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+) -> tuple[Job, bool]:
+    """Queue a job unless the workspace has an active one of this type. Returns ``(job, reused)``.
+
+    The lock is held until the caller's transaction ends, so a simultaneous request waits for
+    the commit and then sees the job. This only covers jobs queued through this function.
+    """
+    advisory_xact_lock(session, f"enqueue_exclusive:{job_type}:{workspace_id}")
+    active = active_job(session, workspace_id, job_type)
+    if active is not None:
+        return active, True
+    job, _ = enqueue(
+        session,
+        job_type=job_type,
+        idempotency_key=f"{job_type}:{workspace_id}:{uuid.uuid4()}",
+        resource_id=resource_id,
+        workspace_id=workspace_id,
+        max_attempts=max_attempts,
+    )
+    return job, False
 
 
 def claim(
@@ -235,7 +267,42 @@ def record_failure(
     return job.state
 
 
-def get_job(session: Session, job_id: uuid.UUID, *, workspace_id: uuid.UUID) -> Job | None:
+def get_job(
+    session: Session, job_id: uuid.UUID, *, workspace_id: uuid.UUID, job_type: str | None = None
+) -> Job | None:
+    stmt = select(Job).where(Job.id == job_id, Job.workspace_id == workspace_id)
+    if job_type is not None:
+        stmt = stmt.where(Job.job_type == job_type)
+    return session.scalars(stmt).first()
+
+
+def job_by_key(session: Session, idempotency_key: str) -> Job | None:
+    return session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).first()
+
+
+def active_job(session: Session, workspace_id: uuid.UUID, job_type: str) -> Job | None:
+    """The workspace's newest queued or running job of this type."""
     return session.scalars(
-        select(Job).where(Job.id == job_id, Job.workspace_id == workspace_id)
+        select(Job)
+        .where(
+            Job.workspace_id == workspace_id,
+            Job.job_type == job_type,
+            Job.state.in_(ACTIVE_JOB_STATES),
+        )
+        .order_by(Job.created_at.desc(), Job.id.desc())
+        .limit(1)
     ).first()
+
+
+def latest_job(
+    session: Session, workspace_id: uuid.UUID, job_type: str, *, succeeded: bool = False
+) -> Job | None:
+    """The workspace's last created job of this type, or the last one to finish successfully."""
+    stmt = select(Job).where(Job.workspace_id == workspace_id, Job.job_type == job_type)
+    if succeeded:
+        stmt = stmt.where(Job.state == JobState.SUCCEEDED).order_by(
+            Job.finished_at.desc().nulls_last()
+        )
+    else:
+        stmt = stmt.order_by(Job.created_at.desc(), Job.id.desc())
+    return session.scalars(stmt.limit(1)).first()

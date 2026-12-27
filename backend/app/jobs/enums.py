@@ -22,6 +22,7 @@ class JobState(StrEnum):
     DEAD_LETTER = "dead_letter"
 
 
+ACTIVE_JOB_STATES: frozenset[JobState] = frozenset({JobState.QUEUED, JobState.RUNNING})
 TERMINAL_JOB_STATES: frozenset[JobState] = frozenset(
     {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED, JobState.DEAD_LETTER}
 )

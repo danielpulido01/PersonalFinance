@@ -39,6 +39,7 @@ from app.ingestion.ibkr_sync import (
 from app.ingestion.models import ImportBatch
 from app.ingestion.staging import file_error
 from app.jobs.models import Job
+from app.jobs.queue import get_job
 from app.jobs.registry import PermanentJobError
 
 sync_router = APIRouter(prefix="/sync", tags=["sync"])
@@ -139,11 +140,9 @@ def start_ibkr_sync(
             status_code=409,
         )
     with db.begin():
-        job, created = request_sync(
-            db, workspace.id, from_date=body.from_date, to_date=body.to_date
-        )
-        out = _sync_read(db, job, reused=not created)
-    if not created:
+        job, reused = request_sync(db, workspace.id, from_date=body.from_date, to_date=body.to_date)
+        out = _sync_read(db, job, reused=reused)
+    if reused:
         response.status_code = status.HTTP_200_OK
     return out
 
@@ -155,13 +154,7 @@ def start_ibkr_sync(
 )
 def get_ibkr_sync(job_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> IbkrSyncRead:
     with db.begin():
-        job = db.scalars(
-            select(Job).where(
-                Job.id == job_id,
-                Job.workspace_id == workspace.id,
-                Job.job_type == SYNC_JOB_TYPE,
-            )
-        ).first()
+        job = get_job(db, job_id, workspace_id=workspace.id, job_type=SYNC_JOB_TYPE)
         if job is None:
             raise AppError("not_found", "The sync was not found.", status_code=404)
         return _sync_read(db, job)
