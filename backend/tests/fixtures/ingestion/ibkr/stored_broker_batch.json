@@ -1,0 +1,531 @@
+{
+ "note": "SYNTHETIC. Written by the code before issue #53; do not regenerate.",
+ "counters": {
+  "sections_reported": [
+   "AccountInformation",
+   "CashReport",
+   "CashTransactions",
+   "OpenPositions",
+   "Trades"
+  ],
+  "accounts": [
+   {
+    "alias": "ibkr-7fab35510cbe26b8",
+    "base_currency": "USD",
+    "account_type": "Individual"
+   }
+  ],
+  "instruments": [
+   {
+    "key": "IBKR_CONID:900001",
+    "symbol": "SYNA",
+    "listing_exchange": "NASDAQ",
+    "description": "SYNTHETIC SYNA INC",
+    "asset_category": "STK",
+    "currency": "USD",
+    "identifiers": [
+     {
+      "namespace": "IBKR_CONID",
+      "identifier": "900001"
+     },
+     {
+      "namespace": "ISIN",
+      "identifier": "US00SYNA0001"
+     },
+     {
+      "namespace": "ticker_exchange",
+      "identifier": "SYNA:NASDAQ"
+     }
+    ]
+   },
+   {
+    "key": "IBKR_CONID:900002",
+    "symbol": "SYNB",
+    "listing_exchange": "NASDAQ",
+    "description": "SYNTHETIC SYNB INC",
+    "asset_category": "STK",
+    "currency": "USD",
+    "identifiers": [
+     {
+      "namespace": "IBKR_CONID",
+      "identifier": "900002"
+     },
+     {
+      "namespace": "ISIN",
+      "identifier": "US00SYNB0002"
+     },
+     {
+      "namespace": "ticker_exchange",
+      "identifier": "SYNB:NASDAQ"
+     }
+    ]
+   }
+  ],
+  "positions": [
+   {
+    "row_number": 16,
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "instrument_key": "IBKR_CONID:900001",
+    "as_of": "2026-04-30",
+    "quantity": "6",
+    "currency": "USD",
+    "reported_price": "112.5",
+    "reported_market_value": "675",
+    "reported_cost_basis": "601.5"
+   },
+   {
+    "row_number": 17,
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "instrument_key": "IBKR_CONID:900002",
+    "as_of": "2026-04-30",
+    "quantity": "5",
+    "currency": "USD",
+    "reported_price": "51",
+    "reported_market_value": "255",
+    "reported_cost_basis": null
+   }
+  ],
+  "balances": [
+   {
+    "kind": "opening",
+    "as_of": "2026-04-01",
+    "amount": "0",
+    "currency": "USD",
+    "row_number": 19,
+    "account_alias": "ibkr-7fab35510cbe26b8"
+   },
+   {
+    "kind": "closing",
+    "as_of": "2026-04-30",
+    "amount": "3979.16272",
+    "currency": "USD",
+    "row_number": 19,
+    "account_alias": "ibkr-7fab35510cbe26b8"
+   }
+  ],
+  "issues": [
+   {
+    "code": "cross_section_overlap",
+    "section": "CashReport",
+    "row_numbers": [
+     19,
+     7,
+     8,
+     14
+    ],
+    "message": "CashTransactions depositWithdrawals for USD sum to more than the CashReport total: a movement is probably reported twice."
+   },
+   {
+    "code": "section_total_mismatch",
+    "section": "CashReport",
+    "row_numbers": [
+     19,
+     13,
+     15
+    ],
+    "message": "CashTransactions otherFees for USD do not match the CashReport total."
+   },
+   {
+    "code": "unsupported_corporate_action",
+    "section": "CorporateActions",
+    "row_numbers": [
+     20
+    ],
+    "message": "Corporate actions are not supported yet: the action is not posted and derived metrics of the affected instrument are blocked."
+   }
+  ],
+  "period_start": "2026-04-01",
+  "period_end": "2026-04-30"
+ },
+ "rows": [
+  {
+   "row_number": 3,
+   "external_id": "5000001",
+   "fingerprint": "b306dfb5f1235b6b110cc836a9a17c75ffcb7eb70677c43d890caac552dbaf57",
+   "normalized": {
+    "event_type": "broker_trade",
+    "booked_date": "2026-04-06",
+    "value_date": null,
+    "amount": "-1002.5",
+    "currency": "USD",
+    "description": "BUY 10 IBKR_CONID:900001",
+    "original_description": "BUY 10 IBKR_CONID:900001",
+    "reference": null,
+    "external_id": "5000001",
+    "namespace": "ibkr_trade",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_trade",
+     "row_number": 3,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "external_id": "5000001",
+     "execution_id": "0000e5000001.01",
+     "instrument_key": "IBKR_CONID:900001",
+     "side": "buy",
+     "trade_date": "2026-04-06",
+     "settle_date": "2026-04-08",
+     "quantity": "10",
+     "price": "100.25",
+     "currency": "USD",
+     "proceeds": "-1002.5",
+     "commission": "-1",
+     "commission_currency": "USD",
+     "asset_category": "STK"
+    }
+   }
+  },
+  {
+   "row_number": 5,
+   "external_id": "5000002",
+   "fingerprint": "63e53692e0de05be42358bccd8f792b2ab2e3d331cf67fe2b6a1b8b9412efafe",
+   "normalized": {
+    "event_type": "broker_trade",
+    "booked_date": "2026-04-13",
+    "value_date": null,
+    "amount": "440",
+    "currency": "USD",
+    "description": "SELL -4 IBKR_CONID:900001",
+    "original_description": "SELL -4 IBKR_CONID:900001",
+    "reference": null,
+    "external_id": "5000002",
+    "namespace": "ibkr_trade",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_trade",
+     "row_number": 5,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "external_id": "5000002",
+     "execution_id": "0000e5000002.01",
+     "instrument_key": "IBKR_CONID:900001",
+     "side": "sell",
+     "trade_date": "2026-04-13",
+     "settle_date": "2026-04-15",
+     "quantity": "-4",
+     "price": "110",
+     "currency": "USD",
+     "proceeds": "440",
+     "commission": "-1",
+     "commission_currency": "USD",
+     "asset_category": "STK"
+    }
+   }
+  },
+  {
+   "row_number": 6,
+   "external_id": "5000003",
+   "fingerprint": "b4cf7a07a29a1d5e28604efa7ec01a716934f274031e08f347b9043893d00dad",
+   "normalized": {
+    "event_type": "broker_trade",
+    "booked_date": "2026-04-20",
+    "value_date": null,
+    "amount": "-250.61728",
+    "currency": "USD",
+    "description": "BUY 5 IBKR_CONID:900002",
+    "original_description": "BUY 5 IBKR_CONID:900002",
+    "reference": null,
+    "external_id": "5000003",
+    "namespace": "ibkr_trade",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_trade",
+     "row_number": 6,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "external_id": "5000003",
+     "execution_id": "0000e5000003.01",
+     "instrument_key": "IBKR_CONID:900002",
+     "side": "buy",
+     "trade_date": "2026-04-20",
+     "settle_date": "2026-04-22",
+     "quantity": "5",
+     "price": "50.123456",
+     "currency": "USD",
+     "proceeds": "-250.61728",
+     "commission": "-0.35",
+     "commission_currency": "USD",
+     "asset_category": "STK"
+    }
+   }
+  },
+  {
+   "row_number": 7,
+   "external_id": "7000001",
+   "fingerprint": "f2f723b4134ced56ed27125ba38076708b9cd0188142f070faa47e582f9815c2",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-01",
+    "value_date": null,
+    "amount": "5000",
+    "currency": "USD",
+    "description": "SYNTHETIC ELECTRONIC FUND TRANSFER",
+    "original_description": "SYNTHETIC ELECTRONIC FUND TRANSFER",
+    "reference": null,
+    "external_id": "7000001",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 7,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "deposit",
+     "booked_date": "2026-04-01",
+     "settle_date": "2026-04-01",
+     "amount": "5000",
+     "currency": "USD",
+     "description": "SYNTHETIC ELECTRONIC FUND TRANSFER",
+     "external_id": "7000001",
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 8,
+   "external_id": "7000002",
+   "fingerprint": "cd431a048be58a15befb53a87ecc7b1aebe4a526fa96c6f62b83d0f1446468d9",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-24",
+    "value_date": null,
+    "amount": "-200",
+    "currency": "USD",
+    "description": "SYNTHETIC DISBURSEMENT",
+    "original_description": "SYNTHETIC DISBURSEMENT",
+    "reference": null,
+    "external_id": "7000002",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 8,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "withdrawal",
+     "booked_date": "2026-04-24",
+     "settle_date": "2026-04-24",
+     "amount": "-200",
+     "currency": "USD",
+     "description": "SYNTHETIC DISBURSEMENT",
+     "external_id": "7000002",
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 9,
+   "external_id": "7000003",
+   "fingerprint": "d99525ecb19137fee41635e178255081557c995adb0686ce39ec2477dfedb366",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-15",
+    "value_date": null,
+    "amount": "4.00",
+    "currency": "USD",
+    "description": "SYNA CASH DIVIDEND USD 0.40",
+    "original_description": "SYNA CASH DIVIDEND USD 0.40",
+    "reference": null,
+    "external_id": "7000003",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 9,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "dividend",
+     "booked_date": "2026-04-15",
+     "settle_date": "2026-04-15",
+     "amount": "4.00",
+     "currency": "USD",
+     "description": "SYNA CASH DIVIDEND USD 0.40",
+     "external_id": "7000003",
+     "instrument_key": "IBKR_CONID:900001"
+    }
+   }
+  },
+  {
+   "row_number": 11,
+   "external_id": "7000004",
+   "fingerprint": "9d7ac3e175fd44ecb8d4843e62f03fbceb840ea7435e22c5cb02bbd44d0e30c5",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-15",
+    "value_date": null,
+    "amount": "-0.60",
+    "currency": "USD",
+    "description": "SYNA US TAX",
+    "original_description": "SYNA US TAX",
+    "reference": null,
+    "external_id": "7000004",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 11,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "withholding_tax",
+     "booked_date": "2026-04-15",
+     "settle_date": "2026-04-15",
+     "amount": "-0.60",
+     "currency": "USD",
+     "description": "SYNA US TAX",
+     "external_id": "7000004",
+     "instrument_key": "IBKR_CONID:900001"
+    }
+   }
+  },
+  {
+   "row_number": 12,
+   "external_id": "7000005",
+   "fingerprint": "4ae8091d8680abcbef06c9032fe73871a8642933cd62a42901be293e355cf4d3",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-03",
+    "value_date": null,
+    "amount": "1.23",
+    "currency": "USD",
+    "description": "USD CREDIT INT MAR-2026",
+    "original_description": "USD CREDIT INT MAR-2026",
+    "reference": null,
+    "external_id": "7000005",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 12,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "interest_received",
+     "booked_date": "2026-04-03",
+     "settle_date": "2026-04-03",
+     "amount": "1.23",
+     "currency": "USD",
+     "description": "USD CREDIT INT MAR-2026",
+     "external_id": "7000005",
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 13,
+   "external_id": "7000006",
+   "fingerprint": "99978ed4ab950cf704aac25132d0bc0f1a8dec259698b323e19775ce809aeb79",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-02",
+    "value_date": null,
+    "amount": "-10",
+    "currency": "USD",
+    "description": "ibkr-7fab35510cbe26b8 SYNTHETIC MONTHLY FEE",
+    "original_description": "ibkr-7fab35510cbe26b8 SYNTHETIC MONTHLY FEE",
+    "reference": null,
+    "external_id": "7000006",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 13,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "fee",
+     "booked_date": "2026-04-02",
+     "settle_date": "2026-04-02",
+     "amount": "-10",
+     "currency": "USD",
+     "description": "ibkr-7fab35510cbe26b8 SYNTHETIC MONTHLY FEE",
+     "external_id": "7000006",
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 14,
+   "external_id": "7000099",
+   "fingerprint": "f2f723b4134ced56ed27125ba38076708b9cd0188142f070faa47e582f9815c2",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-01",
+    "value_date": null,
+    "amount": "5000",
+    "currency": "USD",
+    "description": "SYNTHETIC FUND TRANSFER",
+    "original_description": "SYNTHETIC FUND TRANSFER",
+    "reference": null,
+    "external_id": "7000099",
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 14,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "deposit",
+     "booked_date": "2026-04-01",
+     "settle_date": "2026-04-01",
+     "amount": "5000",
+     "currency": "USD",
+     "description": "SYNTHETIC FUND TRANSFER",
+     "external_id": "7000099",
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 15,
+   "external_id": null,
+   "fingerprint": "f64ba9792862339a0f38fbfb185f2fe0b464b927362ecbf48c1bb55eb2254ca5",
+   "normalized": {
+    "event_type": "broker_cash",
+    "booked_date": "2026-04-03",
+    "value_date": null,
+    "amount": "-2.50",
+    "currency": "USD",
+    "description": "SYNTHETIC FEE WITHOUT ID",
+    "original_description": "SYNTHETIC FEE WITHOUT ID",
+    "reference": null,
+    "external_id": null,
+    "namespace": "ibkr_cash",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "broker_cash",
+     "row_number": 15,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "kind": "fee",
+     "booked_date": "2026-04-03",
+     "settle_date": "2026-04-03",
+     "amount": "-2.50",
+     "currency": "USD",
+     "description": "SYNTHETIC FEE WITHOUT ID",
+     "external_id": null,
+     "instrument_key": null
+    }
+   }
+  },
+  {
+   "row_number": 20,
+   "external_id": "8000002",
+   "fingerprint": "6391d66904551069a78edb566144c611a3c430a0f83aa1df21566939fec15e04",
+   "normalized": {
+    "event_type": "corporate_action",
+    "booked_date": "2026-04-13",
+    "value_date": null,
+    "amount": "12.340",
+    "currency": "USD",
+    "description": "SYNA(US00SYNA0001) SPIN-OFF (SYNTHETIC)",
+    "original_description": "SYNA(US00SYNA0001) SPIN-OFF (SYNTHETIC)",
+    "reference": null,
+    "external_id": "8000002",
+    "namespace": "ibkr_corporate_action",
+    "account_alias": "ibkr-7fab35510cbe26b8",
+    "broker": {
+     "event_type": "corporate_action",
+     "row_number": 20,
+     "account_alias": "ibkr-7fab35510cbe26b8",
+     "action_type": "SO",
+     "report_date": "2026-04-13",
+     "instrument_key": "IBKR_CONID:900001",
+     "quantity": "1.50",
+     "amount": "12.340",
+     "currency": "USD",
+     "description": "SYNA(US00SYNA0001) SPIN-OFF (SYNTHETIC)",
+     "external_id": "8000002",
+     "supported": false,
+     "blocks_derived_metrics": true
+    }
+   }
+  }
+ ]
+}

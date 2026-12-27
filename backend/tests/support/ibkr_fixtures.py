@@ -9,9 +9,11 @@ Oversized documents are built in memory by the tests.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from xml.sax.saxutils import quoteattr
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "ingestion" / "ibkr"
@@ -320,6 +322,44 @@ def corporate_action() -> bytes:
         },
     )
     return render([(_stmt(), sections(corporate_actions=[action]))])
+
+
+def stored_report() -> bytes:
+    """The report behind ``stored_broker_batch.json``: every kind of broker event.
+
+    The deposit is reported twice, one fee has no ID, and the corporate action has the same date
+    as the SYNA sell but comes after it in the file.
+    """
+    extra = [
+        cash("7000099", "Deposits/Withdrawals", "5000", "20260401", "SYNTHETIC FUND TRANSFER"),
+        cash(None, "Other Fees", "-2.50", "20260403", "SYNTHETIC FEE WITHOUT ID"),
+    ]
+    action = (
+        "CorporateAction",
+        {
+            "accountId": ACCOUNT_ID,
+            **_instrument("SYNA"),
+            "reportDate": "20260413",
+            "actionDescription": "SYNA(US00SYNA0001) SPIN-OFF (SYNTHETIC)",
+            "type": "SO",
+            "quantity": "1.50",
+            "amount": "12.340",
+            "actionID": "8000002",
+            "levelOfDetail": "DETAIL",
+        },
+    )
+    return render([(_stmt(), sections(cash_rows=[*CASH, *extra], corporate_actions=[action]))])
+
+
+def stored_batch() -> dict[str, Any]:
+    """What the code before issue #53 stored for :func:`stored_report`.
+
+    ``counters`` is ``import_batch.counters["broker"]``, ``rows`` the staged rows. Rows like these
+    exist in databases, so the file must not be regenerated to make a test pass.
+    """
+    text = (FIXTURE_DIR / "stored_broker_batch.json").read_text(encoding="utf-8")
+    stored: dict[str, Any] = json.loads(text)
+    return stored
 
 
 #: WI-15 golden scenario: contribution, fee, buy, dividend, partial sell with known basis and a
