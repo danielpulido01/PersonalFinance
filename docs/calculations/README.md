@@ -19,7 +19,7 @@ module docstrings are the authoritative detail.
 | Presentation | 2 dp `ROUND_HALF_EVEN`, only at the output edge. The API sends decimal strings; the UI formats strings and never converts money to `number` |
 | Unknown | `null` plus a reason, never zero. A total over partly unknown items sums the known values and is labeled `partial` |
 | Sign (ledger) | debit-positive, credit-negative. Assets held > 0, liabilities owed < 0, income < 0, expense > 0 |
-| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v1`, `portfolio-analytics-v1`, `fifo-2026.1`) |
+| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v1`, `portfolio-analytics-v2`, `fifo-2026.1`) |
 
 ### Report envelope
 
@@ -141,6 +141,11 @@ are only income/expense (dividends, fees, withholding, realized P&L) or other po
 outside the portfolio (bank, transfer clearing, opening equity) is an **external flow**: amount =
 net of its broker cash legs, at the reference rate of the flow date. A security leg in an
 external entry (in-kind transfer) has unknown value: the flow is unsupported and `null`.
+
+A correction does not change contributions, withdrawals or the flow count: an entry and its
+reversal on the same date cancel and are not flows. A reversal dated later, or of an entry before
+the period, stays a dated flow (returns need it) but counts in the direction of the entry it
+reverses, so undoing a deposit lowers contributions instead of adding a withdrawal.
 
 ### Gain and returns (`app/portfolio/analytics/returns.py`)
 
