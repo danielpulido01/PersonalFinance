@@ -45,6 +45,7 @@ from app.ingestion.dedup import (
 from app.ingestion.enums import StagedRowStatus
 from app.ingestion.fingerprint import canonical_amount
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ingestion.review import EventRow, RowClassification, build_staged_rows, iso
 from app.ledger.models import Account
 
 BROKER_FINGERPRINT_VERSION: Final = "brk1"
@@ -262,7 +263,7 @@ def overlap_rows_of(batch: ImportBatch) -> frozenset[int]:
 
 def classify_broker_staged(
     session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
-) -> dict[int, tuple[StagedRowStatus, dict[str, Any] | None]]:
+) -> dict[int, RowClassification]:
     """Fresh classification of the batch's non-invalid broker rows."""
     targets = [_identity(r) for r in rows if r.status != StagedRowStatus.INVALID and r.fingerprint]
     by_id, by_fp = _existing(session, batch.workspace_id, targets)
@@ -272,7 +273,7 @@ def classify_broker_staged(
         existing_fingerprints=by_fp,
         overlap_rows=overlap_rows_of(batch),
     )
-    return {c.row_number: (c.status, c.as_json()) for c in result}
+    return {c.row_number: RowClassification(c.status, c.as_json()) for c in result}
 
 
 # --------------------------------------------------------------------------- staged rows
@@ -328,79 +329,16 @@ def broker_snapshot(result: ImportResult, required_sections: Sequence[str]) -> d
         "positions": [p.model_dump(mode="json") for p in result.position_snapshots],
         "balances": [b.model_dump(mode="json") for b in result.balance_snapshots],
         "issues": [i.model_dump(mode="json") for i in result.issues],
-        "period_start": _iso(result.manifest.reported_period_start),
-        "period_end": _iso(result.manifest.reported_period_end),
+        "period_start": iso(result.manifest.reported_period_start),
+        "period_end": iso(result.manifest.reported_period_end),
     }
 
 
-def _iso(value: Any) -> str | None:
-    return value.isoformat() if value is not None else None
+def _event_row(event: TypedEvent) -> EventRow | None:
+    if not isinstance(event, BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent):
+        return None
+    return EventRow(_fields(event), broker_fingerprint(event), event.external_id)
 
 
 def staged_broker_rows(batch: ImportBatch, result: ImportResult, blob_ref: str) -> list[StagedRow]:
-    rows: dict[int, StagedRow] = {}
-    for err in result.row_errors:
-        detail = {"code": err.code.value, "column": err.column, "section": err.section}
-        row = rows.get(err.row_number)
-        if row is None:
-            rows[err.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=err.row_number,
-                raw_payload_ref=f"{blob_ref}#row={err.row_number}",
-                normalized={"errors": [detail]},
-                status=StagedRowStatus.INVALID,
-                error_code=err.code.value,
-            )
-        else:
-            row.normalized = {"errors": [*row.normalized.get("errors", []), detail]}
-    for event in result.typed_events:
-        if event.row_number in rows:
-            continue
-        if not isinstance(event, BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent):
-            rows[event.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=event.row_number,
-                raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-                normalized={"errors": [{"code": "unsupported_event_type", "column": None}]},
-                status=StagedRowStatus.INVALID,
-                error_code="unsupported_event_type",
-            )
-            continue
-        rows[event.row_number] = StagedRow(
-            workspace_id=batch.workspace_id,
-            batch_id=batch.id,
-            row_number=event.row_number,
-            raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-            normalized=_fields(event),
-            fingerprint=broker_fingerprint(event),
-            external_id=event.external_id,
-            status=StagedRowStatus.PENDING,
-        )
-    return [rows[n] for n in sorted(rows)]
-
-
-def apply_broker_classification(
-    rows: Sequence[StagedRow],
-    fresh: dict[int, tuple[StagedRowStatus, dict[str, Any] | None]],
-) -> bool:
-    """Write classification into pending/classifiable rows; True if a reviewed row changed."""
-    classifiable = {
-        StagedRowStatus.PENDING,
-        StagedRowStatus.VALID,
-        StagedRowStatus.DUPLICATE,
-        StagedRowStatus.DUPLICATE_CANDIDATE,
-    }
-    changed = False
-    for row in rows:
-        if row.row_number not in fresh or row.status not in classifiable:
-            continue
-        status, dup = fresh[row.row_number]
-        normalized = dict(row.normalized)
-        if row.status != status or normalized.get("duplicate") != dup:
-            changed = changed or row.status != StagedRowStatus.PENDING
-            row.status = status
-            normalized["duplicate"] = dup
-            row.normalized = normalized
-    return changed
+    return build_staged_rows(batch, result, blob_ref, _event_row)

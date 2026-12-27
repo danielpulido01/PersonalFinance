@@ -1352,7 +1352,7 @@ export interface components {
         ApproveIn: {
             /**
              * Accept Suggestions
-             * @description Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).
+             * @description Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense). No effect on broker reports.
              * @default false
              */
             accept_suggestions: boolean;
@@ -1943,7 +1943,7 @@ export interface components {
             action: "accept" | "skip" | "reject";
             /**
              * Category Id
-             * @description Confirmed category for an accepted row (books its income/expense leg).
+             * @description Confirmed category for an accepted row (books its income/expense leg). No effect on broker reports, whose events have no category.
              */
             category_id?: string | null;
             /** Row Number */
@@ -2991,8 +2991,10 @@ export interface components {
          * @description Import batch lifecycle.
          *
          *     ``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.
-         *     ``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal
-         *     state for files that cannot be parsed/validated at all. A re-run is a new batch revision.
+         *     A file with errors, duplicates or report issues goes straight from ``uploaded`` to
+         *     ``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``
+         *     is the terminal state for files that cannot be parsed/validated at all. A re-run is a new
+         *     batch revision.
          * @enum {string}
          */
         ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";

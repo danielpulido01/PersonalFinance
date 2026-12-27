@@ -6,8 +6,9 @@ caller's transaction; any error rolls everything back.
 
 Steps:
 
-1. Serialize per broker account alias, re-classify duplicates (stable IDs) and stop with
-   ``review_changed`` if another import changed the picture; resolve row decisions.
+1. (Before this module, in the shared procedure.) Serialize per broker account alias, re-classify
+   duplicates (stable IDs) and stop with ``review_changed`` if another import changed the
+   picture; resolve row decisions.
 2. Resolve instruments in the shared registry (:mod:`app.portfolio.instruments`). Broker
    accounts are created on demand per alias: one ``broker_cash`` and one ``broker_security``
    account **per currency** (labels never contain the raw account number).
@@ -64,9 +65,7 @@ from app.core.errors import AppError
 from app.core.models import Workspace
 from app.ingestion.broker_staging import (
     BrokerEvent,
-    apply_broker_classification,
     broker_fingerprint,
-    classify_broker_staged,
     event_from_row,
     namespace_for,
 )
@@ -985,19 +984,11 @@ def batch_aliases(batch: ImportBatch, rows: Sequence[StagedRow]) -> list[str]:
     )
 
 
-def reclassify(
-    session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
-) -> dict[int, tuple[StagedRowStatus, dict[str, Any] | None]]:
-    return classify_broker_staged(session, batch, rows)
-
-
 __all__ = [
     "BrokerApprovalOutcome",
-    "apply_broker_classification",
     "approve_broker_batch",
     "batch_aliases",
     "final_stage",
     "is_broker_batch",
     "lock_broker_aliases",
-    "reclassify",
 ]

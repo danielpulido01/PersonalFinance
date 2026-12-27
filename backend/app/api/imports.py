@@ -36,10 +36,10 @@ from app.core.storage import StorageError, open_blob_store
 from app.ingestion.approval import (
     ApprovalResult,
     ReviewChangedError,
-    RowDecision,
     approve_import,
     refresh_review,
 )
+from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
@@ -528,7 +528,8 @@ class DecisionIn(BaseModel):
     action: Literal["accept", "skip", "reject"]
     category_id: uuid.UUID | None = Field(
         default=None,
-        description="Confirmed category for an accepted row (books its income/expense leg).",
+        description="Confirmed category for an accepted row (books its income/expense leg)."
+        " No effect on broker reports, whose events have no category.",
     )
 
 
@@ -551,7 +552,8 @@ class ApproveIn(BaseModel):
     accept_suggestions: bool = Field(
         default=False,
         description="Confirm the stored rule/keyword suggestion of accepted rows without an"
-        " explicit category (otherwise they stay in review/suspense).",
+        " explicit category (otherwise they stay in review/suspense). No effect on broker"
+        " reports.",
     )
 
 
