@@ -25,33 +25,24 @@ from app.auth.deps import CurrentWorkspace
 from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import AppError, ErrorResponse
-from app.core.storage import StorageError, open_blob_store
+from app.core.errors import AppError, error_responses
+from app.core.storage import open_blob_store
 from app.ingestion.ibkr_flex_client import flex_configured
 from app.ingestion.ibkr_staging import stage_ibkr_xml, validate_ibkr_xml_upload
 from app.ingestion.ibkr_sync import (
     MAX_SYNC_DAYS,
     SYNC_JOB_TYPE,
-    SyncPeriodError,
     parse_period,
     request_sync,
     validate_period,
 )
 from app.ingestion.models import ImportBatch
-from app.ingestion.staging import file_error
 from app.jobs.models import Job
 from app.jobs.queue import get_job
 from app.jobs.registry import PermanentJobError
-from app.tabular.errors import ImportFileError
 
 sync_router = APIRouter(prefix="/sync", tags=["sync"])
 upload_router = APIRouter(prefix="/imports", tags=["imports"])
-
-_PERIOD_MESSAGES = {
-    "from_after_to": "from_date must not be after to_date.",
-    "period_in_future": "to_date must not be in the future.",
-    "period_too_long": f"The period may span at most {MAX_SYNC_DAYS} days.",
-}
 
 
 class IbkrSyncIn(BaseModel):
@@ -118,7 +109,7 @@ def _sync_read(db: DbSession, job: Job, *, reused: bool = False) -> IbkrSyncRead
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         200: {"model": IbkrSyncRead, "description": "A sync is already queued or running"},
-        409: {"model": ErrorResponse, "description": "Flex Web Service not configured"},
+        **error_responses((409, "Flex Web Service not configured")),
     },
 )
 def start_ibkr_sync(
@@ -130,11 +121,7 @@ def start_ibkr_sync(
 ) -> IbkrSyncRead:
     """Enqueue a read-only Flex statement fetch for a bounded period (manual upload remains
     available when the Flex Web Service is not configured)."""
-    try:
-        validate_period(body.from_date, body.to_date, today=datetime.now(UTC).date())
-    except SyncPeriodError as exc:
-        code = str(exc)
-        raise AppError(code, _PERIOD_MESSAGES[code], status_code=422, field="to_date") from None
+    validate_period(body.from_date, body.to_date, today=datetime.now(UTC).date())
     if not flex_configured(settings):
         raise AppError(
             "ibkr_not_configured",
@@ -152,7 +139,7 @@ def start_ibkr_sync(
 @sync_router.get(
     "/ibkr/{job_id}",
     operation_id="getIbkrSync",
-    responses={404: {"model": ErrorResponse, "description": "Not found"}},
+    responses=error_responses(404),
 )
 def get_ibkr_sync(job_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> IbkrSyncRead:
     with db.begin():
@@ -168,8 +155,7 @@ def get_ibkr_sync(job_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession)
     status_code=status.HTTP_201_CREATED,
     responses={
         200: {"model": ImportCreated, "description": "Exact re-upload: existing import"},
-        413: {"model": ErrorResponse, "description": "File too large"},
-        503: {"model": ErrorResponse, "description": "Encrypted storage unavailable"},
+        **error_responses((413, "File too large"), (503, "Encrypted storage unavailable")),
     },
 )
 def upload_ibkr_flex_xml(
@@ -180,18 +166,10 @@ def upload_ibkr_flex_xml(
     response: Response,
 ) -> ImportCreated:
     """Manual fallback: stage a Flex XML file exactly like a Flex Web Service sync."""
-    try:
-        store = open_blob_store(settings)
-    except StorageError:
-        raise AppError(
-            "storage_unavailable", "Encrypted storage is not configured.", status_code=503
-        ) from None
-    try:
-        data = validate_ibkr_xml_upload(
-            file.file, file.filename or "", max_bytes=settings.import_max_file_bytes
-        )
-    except ImportFileError as exc:
-        raise file_error(exc) from None
+    store = open_blob_store(settings)
+    data = validate_ibkr_xml_upload(
+        file.file, file.filename or "", max_bytes=settings.import_max_file_bytes
+    )
     with db.begin():
         created = stage_ibkr_xml(
             db,

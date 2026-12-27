@@ -29,7 +29,7 @@ from app.api.params import (
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import ErrorResponse
+from app.core.errors import error_responses
 from app.core.money import DecimalStr, MoneyStr
 from app.core.scoped import get_scoped
 from app.portfolio.models import ValuationItem, ValuationRun
@@ -234,7 +234,7 @@ def create_valuation(
 @router.get(
     "/valuations/{run_id}",
     operation_id="getValuation",
-    responses={404: {"model": ErrorResponse, "description": "Unknown valuation run"}},
+    responses=error_responses((404, "Unknown valuation run")),
 )
 def get_valuation(
     run_id: uuid.UUID, db: DbSession, workspace: CurrentWorkspace

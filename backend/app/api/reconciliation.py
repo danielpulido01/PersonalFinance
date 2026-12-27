@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.money import MoneyStr
 from app.core.scoped import get_scoped
 from app.ingestion.enums import ImportStage, ReconciliationStatus
@@ -29,9 +28,7 @@ from app.ledger.reconciliation import (
 
 router = APIRouter(prefix="/accounts", tags=["reconciliation"])
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-}
+_ERRORS = error_responses(404)
 
 
 class UnmatchedRowRead(BaseModel):

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.money import RateStr
 from app.ingestion.file_validation import format_from_filename, read_bounded
 from app.market_data.fx import (
@@ -75,6 +75,8 @@ class MarketDataImportResult(BaseModel):
     errors: list[ImportRowError]
 
 
+#: Statuses of a rejected file here (400 otherwise). Statement uploads answer 422 for the same
+#: files, except 413: see ``app/api/errors.py``. The codes and messages are the same.
 _FILE_STATUS = {
     FileErrorCode.FILE_TOO_LARGE: 413,
     FileErrorCode.UNSUPPORTED_EXTENSION: 415,
@@ -195,11 +197,11 @@ _IMPORTERS: dict[MarketDataKind, _Importer] = {
 @router.post(
     "/import",
     operation_id="importMarketData",
-    responses={
-        400: {"model": ErrorResponse, "description": "The file cannot be read"},
-        413: {"model": ErrorResponse, "description": "The file is too large"},
-        415: {"model": ErrorResponse, "description": "Unsupported file type"},
-    },
+    responses=error_responses(
+        (400, "The file cannot be read"),
+        (413, "The file is too large"),
+        (415, "Unsupported file type"),
+    ),
 )
 def import_market_data(
     session: DbSession,

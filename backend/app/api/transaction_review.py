@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.money import MoneyStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor
 from app.intelligence.categorization import service
@@ -28,10 +28,7 @@ router = APIRouter(prefix="/transactions/review", tags=["transactions"])
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-    409: {"model": ErrorResponse, "description": "Conflict"},
-}
+_ERRORS = error_responses(404, 409)
 
 
 class ReviewLineage(BaseModel):
