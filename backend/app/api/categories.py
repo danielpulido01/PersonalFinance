@@ -10,14 +10,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import ErrorResponse
+from app.core.errors import error_responses
 from app.intelligence.categorization import service
 from app.intelligence.models import CategoryRule
 from app.ledger.enums import FlowGroup
@@ -26,10 +26,7 @@ from app.ledger.models import Category
 categories_router = APIRouter(prefix="/categories", tags=["categories"])
 rules_router = APIRouter(prefix="/category-rules", tags=["categories"])
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-    409: {"model": ErrorResponse, "description": "Conflict"},
-}
+_ERRORS = error_responses(404, 409)
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]

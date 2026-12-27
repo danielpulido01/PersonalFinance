@@ -18,15 +18,18 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Final
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.core.errors import error_response
+from app.core.storage import BlobKeyInvalidError, BlobKeyLocationError, BlobKeyMissingError
 from app.research.edgar.client import EdgarConfigError, EdgarError, EdgarUnavailableError
 from app.research.edgar.parse import SecPayloadError
 from app.research.filings.public_store import PublicStoreLocationError
+from app.tabular.errors import FileErrorCode, ImportFileError
 
 _SEC_UNEXPECTED = "SEC returned an unexpected response."
 
@@ -34,10 +37,16 @@ _SEC_UNEXPECTED = "SEC returned an unexpected response."
 @dataclass(frozen=True)
 class ErrorRule:
     status: int
-    message: str
+    #: ``None``: the exception's own ``message`` (fixed text chosen by the server).
+    message: str | None = None
     #: ``None``: the exception's own ``code``.
     code: str | None = None
+    field: str | None = None
+    #: Codes answered with another status than ``status``.
+    status_by_code: Mapping[str, int] = MappingProxyType({})
 
+
+_NO_STORAGE = ErrorRule(503, "Encrypted storage is not configured.", code="storage_unavailable")
 
 #: The most specific class wins, whatever the order here.
 ERROR_RESPONSES: Final[Mapping[type[Exception], ErrorRule]] = {
@@ -49,13 +58,25 @@ ERROR_RESPONSES: Final[Mapping[type[Exception], ErrorRule]] = {
     SecPayloadError: ErrorRule(502, _SEC_UNEXPECTED, code="sec_bad_payload"),
     # The other public store errors mean a missing or corrupt document, not a bad setup.
     PublicStoreLocationError: ErrorRule(503, "The public document store is misconfigured."),
+    # Likewise only the setup errors: a missing or undecryptable blob is not listed.
+    BlobKeyMissingError: _NO_STORAGE,
+    BlobKeyInvalidError: _NO_STORAGE,
+    BlobKeyLocationError: _NO_STORAGE,
+    # A rejected statement upload. ``POST /market-data/import`` answers 400 or 415 for the same
+    # files (see ``_FILE_STATUS`` in ``app/api/market_data.py``). The difference is historical;
+    # whether to unify it is an open question in issue #42.
+    ImportFileError: ErrorRule(
+        422, field="file", status_by_code={FileErrorCode.FILE_TOO_LARGE.value: 413}
+    ),
 }
 
 
 def _handler(rule: ErrorRule) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
     async def handle(request: Request, exc: Exception) -> JSONResponse:
-        code = rule.code or exc.code  # type: ignore[attr-defined]
-        return error_response(request, rule.status, code, rule.message)
+        code = str(rule.code or getattr(exc, "code"))  # noqa: B009 - not on Exception
+        message = rule.message or str(getattr(exc, "message"))  # noqa: B009
+        status = rule.status_by_code.get(code, rule.status)
+        return error_response(request, status, code, message, rule.field)
 
     return handle
 

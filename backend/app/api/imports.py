@@ -22,7 +22,7 @@ from app.auth.deps import CurrentWorkspace
 from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import error_responses
 from app.core.money import MoneyStr
 from app.core.pagination import (
     InvalidCursorError,
@@ -32,7 +32,7 @@ from app.core.pagination import (
     split_page,
 )
 from app.core.scoped import get_scoped
-from app.core.storage import StorageError, open_blob_store
+from app.core.storage import open_blob_store
 from app.ingestion.approval import (
     ApprovalResult,
     ReviewChangedError,
@@ -57,10 +57,7 @@ MAX_LISTED_DUPLICATES = 500
 DEFAULT_HISTORY_SIZE = 50
 MAX_HISTORY_SIZE = 200
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-    409: {"model": ErrorResponse, "description": "Conflict"},
-}
+_ERRORS = error_responses(404, 409)
 
 
 class ImportCounters(BaseModel):
@@ -258,8 +255,7 @@ def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> I
     responses={
         **_ERRORS,
         200: {"model": ImportCreated, "description": "Exact re-upload: existing import"},
-        413: {"model": ErrorResponse, "description": "File too large"},
-        503: {"model": ErrorResponse, "description": "Encrypted storage unavailable"},
+        **error_responses((413, "File too large"), (503, "Encrypted storage unavailable")),
     },
 )
 def create_import_route(
@@ -279,12 +275,7 @@ def create_import_route(
     response: Response,
 ) -> ImportCreated:
     """Validate and store the file encrypted, create the batch and enqueue its parse job."""
-    try:
-        store = open_blob_store(settings)
-    except StorageError:
-        raise AppError(
-            "storage_unavailable", "Encrypted storage is not configured.", status_code=503
-        ) from None
+    store = open_blob_store(settings)
     with db.begin():
         created = create_import(
             db,

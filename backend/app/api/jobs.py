@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.jobs.queue import get_job
@@ -47,7 +47,7 @@ class JobRead(BaseModel):
 @router.get(
     "/{job_id}",
     operation_id="getJob",
-    responses={404: {"model": ErrorResponse, "description": "Not found"}},
+    responses=error_responses(404),
 )
 def get_job_route(job_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> JobRead:
     with db.begin():

@@ -11,7 +11,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from tests.support.api import client_for, login_as
+from app.tabular.errors import FileErrorCode, file_error_message
+from tests.support.api import client_for, error_of, login_as
 
 URL = "/api/v1/market-data"
 ORIGIN = {"Origin": "http://testserver"}
@@ -108,7 +109,11 @@ def test_file_errors_keep_their_code_and_status(
 ) -> None:
     files = {"file": ("feed.csv", content, "text/csv")}
     response = api.post(f"{URL}/import", data={"kind": kind}, files=files)
-    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert error_of(response)[:2] == (status, code)
+    # The missing or repeated column names follow the general message when they are known.
+    assert response.json()["message"].startswith(
+        file_error_message(FileErrorCode(code)).removesuffix(".")
+    )
     assert response.json()["field"] == "file"
 
 
