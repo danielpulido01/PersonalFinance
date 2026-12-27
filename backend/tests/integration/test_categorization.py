@@ -21,7 +21,7 @@ from app.core.workspaces import create_workspace
 from app.ingestion.examples import USD_CARD
 from app.intelligence.models import CategoryFeedback
 from app.ledger.models import Account, JournalEntry, Posting
-from tests.support.api import api_client
+from tests.support.api import api_client, error_of
 from tests.support.imports import (
     card_csv,
     card_rows,
@@ -113,7 +113,12 @@ def test_default_tree_and_rule_crud_with_versions(api: TestClient) -> None:
         f"{V1}/category-rules",
         json={"name": "Card", "category_id": groceries, "keywords": ["4242 4242"]},
     )
-    assert bad.status_code == 422 and bad.json()["code"] == "keyword_contains_digits"
+    assert error_of(bad) == (
+        422,
+        "keyword_contains_digits",
+        "Rules match words, never IDs, references or card numbers.",
+        "keywords.0",
+    )
 
     rule = _rule(api, name="Fresh market", category_id=groceries, keywords=["fresh market"])
     assert rule["version"] == 1 and rule["keywords"] == ["FRESH MARKET"]

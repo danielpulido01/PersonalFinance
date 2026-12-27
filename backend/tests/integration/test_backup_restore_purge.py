@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -45,7 +46,7 @@ from app.ledger.models import JournalEntry
 from app.ledger.service import create_account, post_entry, reverse_entry
 from app.main import create_app
 from app.research.models import Issuer, MacroSeries
-from tests.support.api import make_settings
+from tests.support.api import error_of, make_settings
 from tests.support.db import create_database, upgrade_head
 from tests.support.imports import BLOB_KEY, card_csv, card_rows, drain, make_profile
 from tests.support.ledger_db import DAY, build_chart
@@ -349,8 +350,12 @@ def test_backup_api_requires_a_backup_key(env: Env, tmp_path: Path, pg_exec: lis
         client.cookies.update(env.client.cookies)
         client.headers["X-CSRF-Token"] = env.client.headers["X-CSRF-Token"]
         response = client.post(f"{V1}/settings/backup")
-    assert response.status_code == 409
-    assert response.json()["code"] == "backup_key_missing"
+    assert error_of(response) == (
+        409,
+        "backup_key_missing",
+        "Backups are not configured; see the backup guidance.",
+        None,
+    )
 
 
 # ---------------------------------------------------------------------------------- purge
@@ -383,12 +388,35 @@ def test_purge_requires_phrase_and_password_and_removes_private_data_only(env: E
     wrong_phrase = env.client.post(
         f"{V1}/settings/purge", json={"confirmation": "delete", "password": PASSWORD}
     )
-    assert wrong_phrase.status_code == 400
-    assert wrong_phrase.json()["code"] == "confirmation_mismatch"
+    assert error_of(wrong_phrase) == (
+        400,
+        "confirmation_mismatch",
+        "Type the confirmation phrase exactly to purge.",
+        "confirmation",
+    )
     wrong_password = env.client.post(
         f"{V1}/settings/purge", json={"confirmation": PHRASE, "password": "not-the-password"}
     )
-    assert wrong_password.status_code == 401
+    assert error_of(wrong_password) == (
+        401,
+        "invalid_credentials",
+        "The password is incorrect.",
+        "password",
+    )
+    app: Any = env.client.app
+    app.state.settings = env.settings.model_copy(
+        update={"public_blob_dir": env.settings.blob_dir / "public"}
+    )
+    overlap = env.client.post(
+        f"{V1}/settings/purge", json={"confirmation": PHRASE, "password": PASSWORD}
+    )
+    assert error_of(overlap) == (
+        409,
+        "purge_location_unsafe",
+        "Purge refused: a private directory overlaps other data.",
+        None,
+    )
+    app.state.settings = env.settings
     assert _fingerprints(env.engine) == before  # nothing happened
 
     response = env.client.post(

@@ -10,12 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import service
 from app.auth.models import AuthSession, OwnerAccount
 from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.workspaces import create_workspace
 from app.main import create_app
-from tests.support.api import make_settings
+from tests.support.api import error_of, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -28,6 +29,9 @@ SETUP = {
     "workspace_name": "Synthetic household",
     "home_currency": "CRC",
 }
+
+
+OWNER_EXISTS = (409, "owner_exists", "The owner account is already set up.", None)
 
 
 def _settings(postgres_url: str, **kw: object) -> Settings:
@@ -93,8 +97,14 @@ def test_first_run_setup_logs_in_and_sets_hardened_cookies(pg_client: TestClient
 def test_setup_only_once(pg_client: TestClient) -> None:
     _setup(pg_client)
     again = pg_client.post(f"{V1}/auth/setup", json={**SETUP, "username": "intruder"})
-    assert again.status_code == 409
-    assert again.json()["code"] == "owner_exists"
+    assert error_of(again) == OWNER_EXISTS
+
+
+def test_two_first_setups_at_once(pg_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The second one passes the check but breaks the singleton constraint."""
+    _setup(pg_client)
+    monkeypatch.setattr(service, "owner_exists", lambda _session: False)
+    assert error_of(pg_client.post(f"{V1}/auth/setup", json=SETUP)) == OWNER_EXISTS
 
 
 def test_setup_validates_password_length(pg_client: TestClient) -> None:
@@ -166,7 +176,12 @@ def test_login_success_and_wrong_password(pg_client: TestClient) -> None:
     pg_client.cookies.clear()
 
     bad = pg_client.post(f"{V1}/auth/login", json={"username": "owner", "password": "nope-nope"})
-    assert bad.status_code == 401 and bad.json()["code"] == "invalid_credentials"
+    assert error_of(bad) == (
+        401,
+        "invalid_credentials",
+        "The username or password is incorrect.",
+        None,
+    )
     unknown = pg_client.post(f"{V1}/auth/login", json={"username": "ghost", "password": PASSWORD})
     assert unknown.status_code == 401
     assert unknown.json()["message"] == bad.json()["message"]  # no username oracle
@@ -183,8 +198,7 @@ def test_login_rate_limited(pg_client: TestClient) -> None:
         r = pg_client.post(f"{V1}/auth/login", json={"username": "owner", "password": "wrong-pw"})
         assert r.status_code == 401
     throttled = pg_client.post(f"{V1}/auth/login", json={"username": "owner", "password": PASSWORD})
-    assert throttled.status_code == 429
-    assert throttled.json()["code"] == "rate_limited"
+    assert error_of(throttled) == (429, "rate_limited", "Too many requests.", None)
     assert int(throttled.headers["Retry-After"]) > 0
 
 
