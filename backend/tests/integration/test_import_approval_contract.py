@@ -306,6 +306,76 @@ def test_changed_review_stops_the_approval_and_is_saved_once(
     assert result["skipped"] == refreshed["counters"]["duplicates"]
 
 
+def test_a_broker_batch_stored_by_older_code_can_be_approved(
+    api: TestClient, session_factory: sessionmaker[Session], broker: Import
+) -> None:
+    """Rows and counters as written before issue #53 are approved with the same result."""
+    batch = broker(fx.stored_report())
+    stored = fx.stored_batch()
+    with session_factory() as s, s.begin():
+        row = _batch(s, batch)
+        row.counters = {**row.counters, "broker": stored["counters"]}
+        staged = _staged(s, batch)
+        assert sorted(staged) == [r["row_number"] for r in stored["rows"]]
+        for old in stored["rows"]:
+            current = staged[old["row_number"]]
+            assert (current.external_id, current.fingerprint) == (
+                old["external_id"],
+                old["fingerprint"],
+            )
+            current.normalized = {
+                **old["normalized"],
+                "duplicate": current.normalized["duplicate"],
+            }
+    overlap = next(r["row_number"] for r in stored["rows"] if r["external_id"] == "7000099")
+    code, result = _approve(api, batch, decisions=[{"row_number": overlap, "action": "skip"}])
+    assert code == 201, result
+    with session_factory() as s:
+        rows = _staged(s, batch)
+        kept = {
+            r.external_id: r.normalized["review_reason"]
+            for r in rows.values()
+            if r.status == "needs_review"
+        }
+        # The action is the last row of the file, and still blocks the sale of the same day.
+        assert kept == {
+            "8000002": "unsupported_corporate_action",
+            "5000002": "corporate_action_blocked",
+        }
+        assert rows[overlap].status == "skipped"
+        assert all(
+            r.status == "posted"
+            for n, r in rows.items()
+            if n != overlap and r.external_id not in kept
+        )
+        event = s.get_one(
+            SourceEvent,
+            uuid.UUID(
+                next(r for r in rows.values() if r.external_id == "8000002").normalized[
+                    "source_event_id"
+                ]
+            ),
+        )
+        assert (event.source_namespace, event.booked_date) == (
+            "ibkr_corporate_action",
+            date(2026, 4, 13),
+        )
+    items = api.get(f"{V1}/imports/{batch['id']}").json()["reconciliation"]["items"]
+    checks = ("kind", "status", "reported", "computed", "pending", "reasons")
+    assert [tuple(i[c] for c in checks) for i in items] == [
+        ("position", "blocked", "6", "6.000000000000", None, ["unsupported_corporate_action"]),
+        ("position", "matched", "5", "5.000000000000", None, []),
+        (
+            "cash",
+            "discrepancy",
+            "3979.16272",
+            "3537.66272000",
+            "439",
+            ["balance_differs", "events_pending_review"],
+        ),
+    ]
+
+
 # --------------------------------------------------------------------------- what a parse stores
 
 
