@@ -14,7 +14,6 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import DBAPIError
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
@@ -195,33 +194,22 @@ class CategorizeRead(BaseModel):
         )
 
 
-def _ledger_violation() -> AppError:
-    return AppError(
-        "ledger_invariant_violation",
-        "The database rejected the entry because it breaks a ledger rule.",
-        status_code=422,
-    )
-
-
 @router.post("/{event_id}/category", operation_id="categorizeTransaction", responses=_ERRORS)
 def categorize(
     event_id: uuid.UUID, body: CategorizeIn, workspace: CurrentWorkspace, db: DbSession
 ) -> CategorizeRead:
     """Accept the suggestion or override it. Choosing a category other than the suggestion is
     recorded as a manual label that rules never overwrite."""
-    try:
-        with db.begin():
-            result = service.categorize_event(
-                db,
-                workspace.id,
-                event_id,
-                body.category_id,
-                expected_entry_id=body.expected_entry_id,
-            )
-            assert result is not None  # noqa: S101 - only bulk mode returns None
-            out = CategorizeRead.of(result)
-    except DBAPIError:
-        raise _ledger_violation() from None
+    with db.begin():
+        result = service.categorize_event(
+            db,
+            workspace.id,
+            event_id,
+            body.category_id,
+            expected_entry_id=body.expected_entry_id,
+        )
+        assert result is not None  # noqa: S101 - only bulk mode returns None
+        out = CategorizeRead.of(result)
     return out
 
 
@@ -256,14 +244,11 @@ def apply_suggestions(
             uncategorized=True,
             event_ids=tuple(body.event_ids),
         )
-    try:
-        with db.begin():
-            result = service.apply_suggestions(db, workspace.id, filters)
-            out = ApplySuggestionsRead(
-                applied=[CategorizeRead.of(r) for r in result.applied], skipped=result.skipped
-            )
-    except DBAPIError:
-        raise _ledger_violation() from None
+    with db.begin():
+        result = service.apply_suggestions(db, workspace.id, filters)
+        out = ApplySuggestionsRead(
+            applied=[CategorizeRead.of(r) for r in result.applied], skipped=result.skipped
+        )
     return out
 
 
