@@ -32,6 +32,7 @@ from app.core.workspaces import create_workspace
 from app.demo.ingest import CSRF_HEADER, ensure_session, ingest_demo
 from app.research.assistant.provider import ProviderResponse
 from app.research.replay import ReplayTransport
+from tests.support.api import api_client
 from tests.support.demo import (
     DEMO_DATA,
     DEMO_PUBLIC,
@@ -43,7 +44,7 @@ from tests.support.demo import (
     wipe_owner,
     wipe_research,
 )
-from tests.support.imports import BLOB_KEY, api_client, drain
+from tests.support.imports import BLOB_KEY, drain
 
 pytestmark = pytest.mark.integration
 

@@ -22,7 +22,6 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -31,6 +30,7 @@ from app.core.db import make_session_factory
 from app.core.models import Workspace
 from app.core.workspaces import create_workspace
 from app.main import create_app
+from tests.support.api import make_settings
 from tests.support.db import upgrade_head
 
 POSTGRES_IMAGE = "postgres:17-alpine"
@@ -40,13 +40,7 @@ _RUNNING: dict[str, Any] = {}
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        log_json=True,
-        database_url=SecretStr("postgresql+psycopg://wi:wi@127.0.0.1:1/unused"),
-    )
+    return make_settings()
 
 
 @pytest.fixture

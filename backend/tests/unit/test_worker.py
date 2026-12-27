@@ -4,10 +4,11 @@ import pytest
 
 from app.core.config import Settings
 from app.jobs import worker
+from tests.support.api import make_settings
 
 
 def _settings() -> Settings:
-    return Settings(_env_file=None, worker_poll_interval_seconds=0.01)  # type: ignore[call-arg]
+    return make_settings(worker_poll_interval_seconds=0.01)
 
 
 def test_worker_once_returns_cleanly() -> None:

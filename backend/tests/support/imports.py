@@ -13,8 +13,6 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.db import transaction
 from app.core.storage import generate_key
@@ -25,7 +23,8 @@ from app.jobs import runner
 from app.jobs.registry import default_registry
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.service import create_account
-from app.main import create_app
+from tests.support.api import api_client as api_client  # re-exported for existing importers
+from tests.support.api import make_settings
 from tests.support.ingestion_fixtures import USD_CARD_HEADER, USD_CARD_ROWS
 
 #: One synthetic key for the whole test session, so any worker run can read any test's blobs.
@@ -41,29 +40,12 @@ USD_NO_ID: ImportProfileConfig = ImportProfileConfig.model_validate(
 
 
 def import_settings(postgres_url: str, blob_dir: Path) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
+    return make_settings(
+        database_url=postgres_url,
         blob_dir=blob_dir,
         blob_key=SecretStr(BLOB_KEY),
         worker_lease_seconds=60,
     )
-
-
-def api_client(settings: Settings, workspace_id: uuid.UUID) -> TestClient:
-    app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=workspace_id,
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
 
 
 def card_csv(rows: Sequence[tuple[str, str, str, str, str, str]]) -> bytes:

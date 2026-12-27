@@ -26,13 +26,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.finance import get_today
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Workspace
@@ -51,36 +48,23 @@ from app.ledger.service import (
 )
 from app.main import create_app
 from app.market_data.models import FxRate, PriceKind
+from tests.support.api import client_for, login_as
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
 D = Decimal
 
 
-def _client(postgres_url: str, workspace_id: uuid.UUID) -> TestClient:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
-    )
+def _client(settings: Settings, workspace_id: uuid.UUID) -> TestClient:
     app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=workspace_id,
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
+    login_as(app, workspace_id)
     app.dependency_overrides[get_today] = lambda: date(2033, 2, 28)
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
+    return client_for(app)
 
 
 @pytest.fixture
-def api(postgres_url: str, new_workspace: Workspace) -> Iterator[TestClient]:
-    with _client(postgres_url, new_workspace.id) as client:
+def api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
+    with _client(settings_db, ws) as client:
         yield client
 
 
@@ -328,11 +312,11 @@ def test_validation_errors(api: TestClient, ledger: Ledger) -> None:
 
 
 def test_other_workspace_sees_nothing(
-    postgres_url: str, session_factory: sessionmaker[Session], ledger: Ledger
+    settings_db: Settings, session_factory: sessionmaker[Session], ledger: Ledger
 ) -> None:
     with transaction(session_factory) as s:
         other = create_workspace(s, name="Synthetic other workspace").id
-    with _client(postgres_url, other) as client:
+    with _client(settings_db, other) as client:
         body = client.get(f"{V1}/finance/net-worth").json()
     assert body["items"] == []
     assert _total(body, "net_worth") == D("0")

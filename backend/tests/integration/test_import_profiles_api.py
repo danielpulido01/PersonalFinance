@@ -9,55 +9,33 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
 from app.ingestion.models import ImportProfile
 from app.ingestion.profile_service import create_profile_version, to_ref
 from app.main import create_app
+from tests.support.api import client_for, login_as
 
 pytestmark = pytest.mark.integration
 
 
-def _session_for(workspace_id: uuid.UUID) -> AuthContext:
-    now = utcnow()
-    return AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=workspace_id,
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-
-
 @pytest.fixture
-def app(postgres_url: str, new_workspace: Workspace) -> FastAPI:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
-    )
-    app = create_app(settings)
+def app(settings_db: Settings, ws: uuid.UUID) -> FastAPI:
+    app = create_app(settings_db)
     # Login itself is covered by test_auth_flow.py. Here only the authenticated session is
     # stubbed; the workspace is still resolved server-side from that session.
-    app.dependency_overrides[require_auth] = lambda: _session_for(new_workspace.id)
+    login_as(app, ws)
     return app
 
 
 @pytest.fixture
 def api(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(
-        app, raise_server_exceptions=False, headers={"Origin": "http://testserver"}
-    ) as client:
+    with client_for(app) as client:
         yield client
 
 
@@ -115,7 +93,7 @@ def test_workspace_isolation_and_client_header_ignored(
     listing = api.get("/api/v1/import-profiles", headers=spoofed).json()
     assert [p["id"] for p in listing] == [profile_id]
 
-    app.dependency_overrides[require_auth] = lambda: _session_for(other.id)
+    login_as(app, other.id)
     response = api.get(f"/api/v1/import-profiles/{profile_id}")
     assert response.status_code == 404
     assert response.json()["code"] == "not_found"

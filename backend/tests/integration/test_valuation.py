@@ -19,7 +19,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Workspace
 from app.ingestion.models import SourceFile
@@ -39,7 +38,6 @@ from app.portfolio.models import (
 )
 from app.portfolio.net_worth import compute_net_worth
 from app.portfolio.valuation_service import create_valuation_run
-from tests.support.imports import api_client, import_settings
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -73,15 +71,6 @@ def fx_source(session_factory: sessionmaker[Session]) -> Iterator[str]:
         ids = select(FxRate.id).where(FxRate.source == name)
         s.execute(delete(ValuationItem).where(ValuationItem.rate_id.in_(ids)))
         s.execute(delete(FxRate).where(FxRate.source == name))
-
-
-@pytest.fixture
-def api(
-    postgres_url: str, tmp_path_factory: pytest.TempPathFactory, new_workspace: Workspace
-) -> Iterator[TestClient]:
-    settings: Settings = import_settings(postgres_url, tmp_path_factory.mktemp("blobs"))
-    with api_client(settings, new_workspace.id) as client:
-        yield client
 
 
 def _instrument(s: Session, currency: str = "USD") -> tuple[uuid.UUID, str, str]:

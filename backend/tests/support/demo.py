@@ -27,6 +27,7 @@ from app.research.models import (
     SourceCache,
     Watchlist,
 )
+from tests.support.api import make_settings
 from tests.support.imports import BLOB_KEY
 
 REPO = Path(__file__).resolve().parents[3]
@@ -42,8 +43,6 @@ FAKE_FRED_KEY = "synthetic0demo0fred0key000000000"
 
 def demo_settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
     values: dict[str, Any] = dict(
-        env="test",
-        log_level="WARNING",
         database_url=SecretStr(postgres_url),
         blob_dir=tmp_path / "private-blobs",
         public_blob_dir=tmp_path / "public",
@@ -56,7 +55,7 @@ def demo_settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
         fred_api_key=SecretStr(FAKE_FRED_KEY),
     )
     values.update(kw)
-    return Settings(_env_file=None, **values)  # type: ignore[call-arg]
+    return make_settings(**values)
 
 
 @contextmanager

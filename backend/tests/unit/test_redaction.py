@@ -8,7 +8,6 @@ import logging
 import pytest
 from pydantic import SecretStr
 
-from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.core.redaction import (
     REDACTED,
@@ -18,6 +17,7 @@ from app.core.redaction import (
     redact_url,
     settings_secrets,
 )
+from tests.support.api import make_settings
 
 FAKE_TOKEN = "synthetic-flex-token-123456"
 
@@ -64,8 +64,7 @@ def test_redact_headers() -> None:
 
 
 def test_settings_secrets_collects_secret_fields_and_db_password() -> None:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
+    settings = make_settings(
         database_url=SecretStr("postgresql+psycopg://wi:db-pass-synthetic@db:5432/x"),
         blob_key=SecretStr("blob-key-synthetic-value"),
     )
