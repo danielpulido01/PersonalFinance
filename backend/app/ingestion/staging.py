@@ -6,7 +6,9 @@ Flow (blueprint section 4, steps 1-4):
    macro/zip-bomb checks, streamed SHA-256), stores the bytes encrypted in the private blob
    store under an opaque id, records ``private.source_file`` (UQ(workspace, sha256)) and an
    ``import_batch``, and enqueues an idempotent ``import.parse`` job. Uploading the exact same
-   bytes again with the same profile is a no-op that returns the existing batch.
+   bytes again with the same profile is a no-op that returns the existing batch. Everything
+   after validation is :func:`stage_validated`, shared with profile-less IBKR files
+   (:mod:`app.ingestion.ibkr_staging`).
 2. :func:`parse_import_job` (worker) runs the adapter and writes one ``staged_row`` per data
    row: normalized fields, fingerprint, external id, row error code, duplicate classification
    (:mod:`app.ingestion.dedup`) and a *reference* to the raw row inside the encrypted source
@@ -45,7 +47,7 @@ from app.ingestion.enums import (
 )
 from app.ingestion.errors import ImportFileError
 from app.ingestion.examples import ibkr_flex_ref
-from app.ingestion.file_validation import validate_upload
+from app.ingestion.file_validation import ValidatedFile, validate_upload
 from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
@@ -135,7 +137,7 @@ def store_source_file(
     source_type: SourceType,
     parser_version: str,
     store: BlobStore,
-    retention_until: date | None = None,
+    retention_until: date | None,
 ) -> SourceFile:
     """Get or create the ``source_file`` for these bytes (stored encrypted once).
 
@@ -232,14 +234,48 @@ def create_import(
         )
     except ImportFileError as exc:
         raise file_error(exc) from None
-    parser_version = parser_version_for(config)
+    return stage_validated(
+        session,
+        workspace_id,
+        file=validated,
+        source_type=source_type,
+        parser_version=parser_version_for(config),
+        profile_id=profile.id,
+        account_id=account.id if account is not None else None,
+        store=store,
+        retention_until=retention_until,
+        actor=actor,
+    )
+
+
+def stage_validated(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    file: ValidatedFile,
+    source_type: SourceType,
+    parser_version: str,
+    profile_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
+    store: BlobStore,
+    retention_until: date | None,
+    counters: dict[str, Any] | None = None,
+    actor: str,
+) -> CreatedImport:
+    """Store a validated file once and get or create its batch and parse job (flushes only).
+
+    A batch is one file read with one profile (or none) and one parser version, so the same
+    bytes staged with another profile are a separate batch of the same source file; duplicate
+    classification keeps their events from being posted twice. ``counters`` seeds a new batch
+    and is merged into the counters of an existing one.
+    """
     # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
-    advisory_xact_lock(session, f"import_upload:{workspace_id}:{validated.sha256}")
+    advisory_xact_lock(session, f"import_upload:{workspace_id}:{file.sha256}")
     source_file = store_source_file(
         session,
         workspace_id,
-        data=validated.data,
-        sha256=validated.sha256,
+        data=file.data,
+        sha256=file.sha256,
         source_type=source_type,
         parser_version=parser_version,
         store=store,
@@ -249,20 +285,23 @@ def create_import(
         select(ImportBatch).where(
             ImportBatch.workspace_id == workspace_id,
             ImportBatch.file_id == source_file.id,
-            ImportBatch.profile_id == profile.id,
+            ImportBatch.profile_id.is_not_distinct_from(profile_id),
             ImportBatch.parser_version == parser_version,
         )
     ).first()
     if existing is not None:
+        if counters:
+            existing.counters = {**existing.counters, **counters}
+            session.flush()
         return CreatedImport(existing, parse_job_for(session, existing), created=False)
     batch = ImportBatch(
         workspace_id=workspace_id,
         file_id=source_file.id,
-        account_id=account.id if account is not None else None,
-        profile_id=profile.id,
+        account_id=account_id,
+        profile_id=profile_id,
         parser_version=parser_version,
         status=ImportStage.UPLOADED,
-        counters={},
+        counters=counters or {},
         reconciliation_status=ReconciliationStatus.PENDING,
         revision=1,
     )

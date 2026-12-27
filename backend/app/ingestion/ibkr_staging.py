@@ -1,12 +1,15 @@
 """Staging of IBKR Activity Flex XML statements (manual upload *and* Flex Web Service sync).
 
-Both entry points go through :func:`stage_ibkr_xml`: the exact bytes are stored encrypted once
-(``source_file``, UQ(workspace, sha256)), an ``import_batch`` is created and the regular
-``import.parse`` job is enqueued. :func:`app.ingestion.staging.parse_batch` parses these
-profile-less batches with the built-in ``flex-v1`` profile and the WI-15 broker staging
-(:mod:`app.ingestion.broker_staging`), exactly like profile-based IBKR uploads. A synced
-statement and a manually uploaded file with the same bytes are the same source file and the
-same batch.
+Both entry points go through :func:`stage_ibkr_xml`, which checks the bytes and hands them to
+the staging shared with every other upload (:func:`app.ingestion.staging.stage_validated`): they
+are stored encrypted once (``source_file``, UQ(workspace, sha256)), an ``import_batch`` is
+created and the regular ``import.parse`` job is enqueued.
+:func:`app.ingestion.staging.parse_batch` parses these profile-less batches with the built-in
+``flex-v1`` profile and the WI-15 broker staging (:mod:`app.ingestion.broker_staging`), exactly
+like profile-based IBKR uploads. A synced statement and a manually uploaded file with the same
+bytes are the same source file and the same batch. The same bytes uploaded through
+``POST /imports`` with a stored Flex profile are the same source file but a separate batch, like
+any file read with two profiles.
 
 Broker batches have no single ledger account (a Flex statement may cover several aliased
 accounts), so ``import_batch.account_id`` and ``profile_id`` are NULL and the built-in
@@ -18,27 +21,18 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from datetime import date
 from pathlib import PurePath
 from typing import Any, BinaryIO
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.db import advisory_xact_lock
 from app.core.storage import BlobStore
 from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION
-from app.ingestion.enums import ImportStage, ReconciliationStatus, SourceType
+from app.ingestion.enums import SourceType
 from app.ingestion.errors import FileErrorCode, ImportFileError
-from app.ingestion.file_validation import read_bounded
-from app.ingestion.models import ImportBatch
-from app.ingestion.staging import (
-    PARSE_JOB_TYPE,
-    CreatedImport,
-    parse_job_for,
-    store_source_file,
-)
-from app.jobs.queue import enqueue
-from app.ledger.service import audit
+from app.ingestion.file_validation import ValidatedFile, read_bounded
+from app.ingestion.staging import CreatedImport, stage_validated
 
 IBKR_PARSER_VERSION = f"{ADAPTER_NAME}/{ADAPTER_VERSION}"[:32]
 #: Counter keys that survive (re)parsing: sync coverage is recorded when the source is fetched.
@@ -73,6 +67,7 @@ def stage_ibkr_xml(
     data: bytes,
     store: BlobStore,
     max_bytes: int,
+    retention_until: date | None,
     actor: str = "owner",
     sync: dict[str, Any] | None = None,
 ) -> CreatedImport:
@@ -84,50 +79,18 @@ def stage_ibkr_xml(
     if len(data) > max_bytes:
         raise ImportFileError(FileErrorCode.FILE_TOO_LARGE)
     check_xml_bytes(data)
-    sha256 = hashlib.sha256(data).hexdigest()
-    advisory_xact_lock(session, f"import_upload:{workspace_id}:{sha256}")
-    source_file = store_source_file(
+    return stage_validated(
         session,
         workspace_id,
-        data=data,
-        sha256=sha256,
+        file=ValidatedFile(
+            data=data, sha256=hashlib.sha256(data).hexdigest(), format="ibkr_flex_xml"
+        ),
         source_type=SourceType.IBKR_FLEX_XML,
         parser_version=IBKR_PARSER_VERSION,
-        store=store,
-    )
-    existing = session.scalars(
-        select(ImportBatch).where(
-            ImportBatch.workspace_id == workspace_id,
-            ImportBatch.file_id == source_file.id,
-            ImportBatch.profile_id.is_(None),
-            ImportBatch.parser_version == IBKR_PARSER_VERSION,
-        )
-    ).first()
-    if existing is not None:
-        if sync is not None:
-            existing.counters = {**existing.counters, "sync": sync}
-            session.flush()
-        return CreatedImport(existing, parse_job_for(session, existing), created=False)
-    batch = ImportBatch(
-        workspace_id=workspace_id,
-        file_id=source_file.id,
-        account_id=None,
         profile_id=None,
-        parser_version=IBKR_PARSER_VERSION,
-        status=ImportStage.UPLOADED,
-        counters={"sync": sync} if sync is not None else {},
-        reconciliation_status=ReconciliationStatus.PENDING,
-        revision=1,
+        account_id=None,
+        store=store,
+        retention_until=retention_until,
+        counters={"sync": sync} if sync is not None else None,
+        actor=actor,
     )
-    session.add(batch)
-    session.flush()
-    job, _ = enqueue(
-        session,
-        job_type=PARSE_JOB_TYPE,
-        idempotency_key=f"{PARSE_JOB_TYPE}:{batch.id}",
-        resource_id=str(batch.id),
-        workspace_id=workspace_id,
-    )
-    audit(session, workspace_id, "import_batch.created", "import_batch", batch.id, actor=actor)
-    session.flush()
-    return CreatedImport(batch, job, created=True)
