@@ -24,6 +24,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from typing import Any, BinaryIO
 
 from sqlalchemy import or_, select
@@ -37,7 +38,7 @@ from app.core.errors import AppError
 from app.core.storage import BlobStore, StorageError, open_blob_store
 from app.ingestion import broker_staging
 from app.ingestion.adapters import adapter_for
-from app.ingestion.contracts import CashTransactionEvent, ImportResult
+from app.ingestion.contracts import CashTransactionEvent, ImportResult, TypedEvent
 from app.ingestion.dedup import ExistingEvent, RowIdentity, classify_rows
 from app.ingestion.enums import (
     ImportStage,
@@ -51,6 +52,15 @@ from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
+from app.ingestion.review import (
+    EventRow,
+    RowClassification,
+    advance_stage,
+    apply_classification,
+    audit_batch,
+    build_staged_rows,
+    finish_parse,
+)
 from app.intelligence.categorization.service import annotate_staged_rows
 from app.jobs.models import Job
 from app.jobs.queue import enqueue, job_by_key
@@ -69,11 +79,6 @@ PARSE_JOB_TYPE = "import.parse"
 #: Source namespace of bank/card statement IDs (scoped to the account by the UQ constraint).
 STATEMENT_NAMESPACE = "statement"
 CASH_EVENT_TYPE = "cash_transaction"
-
-#: Row statuses whose duplicate classification is (re)computed against the database.
-CLASSIFIABLE = frozenset(
-    {StagedRowStatus.VALID, StagedRowStatus.DUPLICATE, StagedRowStatus.DUPLICATE_CANDIDATE}
-)
 
 
 def _not_found(what: str) -> AppError:
@@ -400,69 +405,29 @@ def _event_fields(event: CashTransactionEvent) -> dict[str, Any]:
     }
 
 
-def _staged_rows(
-    batch: ImportBatch, account: Account, result: ImportResult, blob_ref: str
-) -> list[StagedRow]:
-    rows: dict[int, StagedRow] = {}
-    for err in result.row_errors:
-        row = rows.get(err.row_number)
-        detail = {"code": err.code.value, "column": err.column}
-        if row is None:
-            rows[err.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=err.row_number,
-                raw_payload_ref=f"{blob_ref}#row={err.row_number}",
-                normalized={"errors": [detail]},
-                status=StagedRowStatus.INVALID,
-                error_code=err.code.value,
-            )
-        else:
-            row.normalized = {"errors": [*row.normalized.get("errors", []), detail]}
-    for event in result.typed_events:
-        if event.row_number in rows:
-            continue  # an invalid row never also becomes an event
-        if not isinstance(event, CashTransactionEvent):
-            rows[event.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=event.row_number,
-                raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-                normalized={"errors": [{"code": "unsupported_event_type", "column": None}]},
-                status=StagedRowStatus.INVALID,
-                error_code="unsupported_event_type",
-            )
-            continue
-        fields = _event_fields(event)
-        status, code = StagedRowStatus.PENDING, None
-        if event.currency != account.currency:
-            status, code = StagedRowStatus.INVALID, "account_currency_mismatch"
-            fields["errors"] = [{"code": code, "column": "currency"}]
-        rows[event.row_number] = StagedRow(
-            workspace_id=batch.workspace_id,
-            batch_id=batch.id,
-            row_number=event.row_number,
-            raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-            normalized=fields,
-            fingerprint=row_fingerprint(
-                account_id=account.id,
-                booked_date=event.booked_date,
-                amount=event.amount,
-                currency=event.currency,
-                description=event.description,
-                reference=event.reference,
-            ),
-            external_id=event.external_id,
-            status=status,
-            error_code=code,
-        )
-    return [rows[n] for n in sorted(rows)]
+def _event_row(account: Account, event: TypedEvent) -> EventRow | None:
+    if not isinstance(event, CashTransactionEvent):
+        return None
+    fields = _event_fields(event)
+    code = None
+    if event.currency != account.currency:
+        code = "account_currency_mismatch"
+        fields["errors"] = [{"code": code, "column": "currency"}]
+    fingerprint = row_fingerprint(
+        account_id=account.id,
+        booked_date=event.booked_date,
+        amount=event.amount,
+        currency=event.currency,
+        description=event.description,
+        reference=event.reference,
+    )
+    return EventRow(fields, fingerprint, event.external_id, error_code=code)
 
 
 def classify_staged(
     session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
-) -> dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]]:
-    """Fresh classification of the classifiable rows: ``row_number -> (status, dup, k)``."""
+) -> dict[int, RowClassification]:
+    """Fresh classification of the classifiable rows, by row number."""
     assert batch.account_id is not None  # noqa: S101 - statement batches always have one
     targets = [r for r in rows if r.fingerprint is not None and r.status != StagedRowStatus.INVALID]
     existing = load_existing_events(
@@ -476,49 +441,9 @@ def classify_staged(
         [RowIdentity(r.row_number, r.fingerprint or "", r.external_id) for r in targets],
         existing,
     )
-    return {c.row_number: (c.status, c.as_json(), c.occurrence_in_file) for c in result}
-
-
-def apply_classification(
-    rows: Sequence[StagedRow],
-    fresh: dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]],
-) -> bool:
-    """Write classification into pending/classifiable rows; returns True if anything changed."""
-    changed = False
-    for row in rows:
-        if row.row_number not in fresh:
-            continue
-        if row.status not in CLASSIFIABLE and row.status != StagedRowStatus.PENDING:
-            continue
-        status, dup, k = fresh[row.row_number]
-        normalized = dict(row.normalized)
-        if row.status != status or normalized.get("duplicate") != dup:
-            changed = changed or row.status != StagedRowStatus.PENDING
-            row.status = status
-            normalized["duplicate"] = dup
-            normalized["occurrence_in_file"] = k
-            row.normalized = normalized
-    return changed
-
-
-def counters_for(rows: Sequence[StagedRow]) -> dict[str, int]:
-    def count(*statuses: StagedRowStatus) -> int:
-        return sum(1 for r in rows if r.status in statuses)
-
     return {
-        "rows": len(rows),
-        "valid": count(StagedRowStatus.VALID),
-        "invalid": count(StagedRowStatus.INVALID),
-        "duplicates": count(StagedRowStatus.DUPLICATE),
-        "duplicate_candidates": count(StagedRowStatus.DUPLICATE_CANDIDATE),
+        c.row_number: RowClassification(c.status, c.as_json(), c.occurrence_in_file) for c in result
     }
-
-
-def review_stage(counts: dict[str, int]) -> ImportStage:
-    """``review_required`` when anything needs a look (errors, duplicates), else ``validated``."""
-    if counts["invalid"] or counts["duplicates"] or counts["duplicate_candidates"]:
-        return ImportStage.REVIEW_REQUIRED
-    return ImportStage.VALIDATED
 
 
 def _lock_batch(
@@ -574,22 +499,14 @@ def parse_batch(
         adapter = adapter_for(ref.configuration.format, max_bytes=len(data))
         result = adapter.parse(io.BytesIO(data), ref)
     except ImportFileError as exc:
-        batch.status = ImportStage.FAILED
+        advance_stage(batch, ImportStage.FAILED)
         batch.counters = {
             **preserved,
             "file_error": exc.code.value,
             "file_error_detail": exc.detail,
         }
         batch.revision += 1
-        audit(
-            session,
-            workspace_id,
-            "import_batch.failed",
-            "import_batch",
-            batch.id,
-            actor="worker",
-            reason_code=exc.code.value,
-        )
+        audit_batch(session, batch, "failed", actor="worker", reason=exc.code.value)
         session.flush()
         return batch
     if isinstance(ref.configuration, IbkrFlexProfileConfig):
@@ -603,30 +520,21 @@ def parse_batch(
         )
     if account is None:
         raise PermanentJobError("import_batch_incomplete")
-    rows = _staged_rows(batch, account, result, source_file.encrypted_blob_ref)
+    rows = build_staged_rows(
+        batch, result, source_file.encrypted_blob_ref, partial(_event_row, account)
+    )
     apply_classification(rows, classify_staged(session, batch, rows))
     annotate_staged_rows(session, workspace_id, account, rows)  # WI-09 category suggestions
     session.add_all(rows)
-    counts = counters_for(rows)
     balances = persist_statement_balances(session, batch, account, result)
-    batch.counters = {
-        **counts,
-        "balances_reported": len(result.balance_snapshots),
-        "period_start": _iso(result.manifest.reported_period_start),
-        "period_end": _iso(result.manifest.reported_period_end),
-        STATEMENT_BALANCES_KEY: balances,
-    }
-    # Reconciled after approval (app.ledger.reconciliation); without both statement balances
-    # the batch can only ever be "unverified", never "reconciled".
-    batch.reconciliation_status = (
-        ReconciliationStatus.PENDING
-        if has_statement_balances(balances)
-        else ReconciliationStatus.UNVERIFIED
+    finish_parse(
+        session,
+        batch,
+        result,
+        rows,
+        counters={STATEMENT_BALANCES_KEY: balances},
+        verifiable=has_statement_balances(balances),
     )
-    batch.status = review_stage(counts)  # uploaded -> validated (-> review_required)
-    batch.revision += 1
-    audit(session, workspace_id, "import_batch.parsed", "import_batch", batch.id, actor="worker")
-    session.flush()
     return batch
 
 
@@ -637,54 +545,32 @@ def _parse_broker(
     blob_ref: str,
     required_sections: Sequence[str],
     *,
-    preserved: dict[str, Any] | None = None,
+    preserved: dict[str, Any],
 ) -> ImportBatch:
     """Stage an IBKR report: one row per broker event; report facts kept for approval."""
     rows = broker_staging.staged_broker_rows(batch, result, blob_ref)
     batch.counters = {
-        **(preserved or {}),
+        **preserved,
         "broker": broker_staging.broker_snapshot(result, required_sections),
     }
     lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
     for alias in lanes:
         advisory_xact_lock(session, f"import_broker:{batch.workspace_id}:{alias}")
-    broker_staging.apply_broker_classification(
-        rows, broker_staging.classify_broker_staged(session, batch, rows)
-    )
+    apply_classification(rows, broker_staging.classify_broker_staged(session, batch, rows))
     session.add_all(rows)
-    counts = counters_for(rows)
-    issues = len(result.issues)
-    batch.counters = {
-        **batch.counters,
-        **counts,
-        "issues": issues,
-        "balances_reported": len(result.balance_snapshots),
-        "positions_reported": len(result.position_snapshots),
-        "period_start": _iso(result.manifest.reported_period_start),
-        "period_end": _iso(result.manifest.reported_period_end),
-    }
-    batch.reconciliation_status = (
-        ReconciliationStatus.PENDING
-        if result.balance_snapshots or result.position_snapshots
-        else ReconciliationStatus.UNVERIFIED
-    )
-    stage = review_stage(counts)
-    batch.status = ImportStage.REVIEW_REQUIRED if issues else stage
-    batch.revision += 1
-    audit(
+    finish_parse(
         session,
-        batch.workspace_id,
-        "import_batch.parsed",
-        "import_batch",
-        batch.id,
-        actor="worker",
+        batch,
+        result,
+        rows,
+        counters={
+            **batch.counters,
+            "issues": len(result.issues),
+            "positions_reported": len(result.position_snapshots),
+        },
+        verifiable=bool(result.balance_snapshots or result.position_snapshots),
     )
-    session.flush()
     return batch
-
-
-def _iso(value: Any) -> str | None:
-    return value.isoformat() if value is not None else None
 
 
 def parse_import_job(session: Session, ctx: JobContext) -> None:
