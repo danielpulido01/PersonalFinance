@@ -36,7 +36,8 @@ from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ledger.domain import DraftEntry, SourceLink
 from app.ledger.enums import EntryType
 from app.ledger.models import Account, Posting
-from app.ledger.service import post_entry, post_opening_balance
+from app.ledger.opening_balances import post_opening_balance
+from app.ledger.service import post_entry
 from app.portfolio.broker_accounts import INCOME_KINDS, TRANSFER_KINDS, BrokerBook
 from app.portfolio.broker_journal import (
     TradeAccounts,

@@ -20,14 +20,12 @@ from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
+from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountStatus, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, JournalEntry, Posting
-from app.ledger.service import (
-    correct_entry,
-    create_account,
-    post_opening_balance,
-)
+from app.ledger.opening_balances import post_opening_balance
+from app.ledger.service import correct_entry
 
 accounts_router = APIRouter(prefix="/accounts", tags=["accounts"])
 transactions_router = APIRouter(prefix="/transactions", tags=["transactions"])

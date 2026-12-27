@@ -10,7 +10,7 @@ from decimal import Decimal
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
-from app.ledger.service import create_account
+from app.ledger.accounts import create_account
 from app.market_data.models import FxRate, PriceKind
 from app.portfolio.models import Instrument
 from tests.support.ledger import CHART

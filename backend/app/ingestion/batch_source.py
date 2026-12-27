@@ -43,9 +43,10 @@ from app.intelligence.categorization.service import (
     record_feedback,
     stored_suggestion,
 )
+from app.ledger.accounts import suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account, Category
-from app.ledger.service import post_entry, suspense_account
+from app.ledger.service import post_entry
 from app.portfolio import broker_import
 
 Action = Literal["accept", "skip", "reject"]

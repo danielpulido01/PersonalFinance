@@ -19,10 +19,11 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
 from app.core.workspaces import create_workspace
+from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountType
 from app.ledger.models import Account
-from app.ledger.service import create_account, post_entry
+from app.ledger.service import post_entry
 from tests.support.api import api_client, error_of
 from tests.support.ledger_db import Chart, build_chart
 
