@@ -16,7 +16,7 @@ The product spec is [docs/blueprint.md](docs/blueprint.md). Issue IDs (WI-01 …
 - Backend checks (run from `backend/`): `python -m uv run ruff check .`, `python -m uv run ruff format --check .`, `python -m uv run mypy app`, `python -m uv run pytest`.
 - Integration tests use **testcontainers** with `postgres:17-alpine` (already pulled; Docker Desktop is running). Mark them `@pytest.mark.integration`; share one session-scoped container + Alembic-migrated DB per test session. Never hardcode host ports.
 - Frontend lives in `frontend/`: pnpm, Vite, React, TypeScript (strict), TanStack Query, React Router, Recharts, Vitest + Testing Library, ESLint, Prettier. Checks: `pnpm install --frozen-lockfile`, `pnpm format:check` (fix with `pnpm format`), `pnpm lint`, `pnpm typecheck`, `pnpm test --run`, `pnpm build`.
-- API types: backend exports OpenAPI (`backend/scripts/export_openapi.py` → `frontend/src/api/openapi.json`), frontend generates `frontend/src/api/schema.d.ts` with `openapi-typescript` (`pnpm gen:api`). Regenerate and commit both when you change API contracts.
+- API types: backend exports OpenAPI (`backend/scripts/export_openapi.py` → `frontend/src/api/openapi.json`), frontend generates `frontend/src/api/schema.d.ts` with `openapi-typescript` (`pnpm gen:api`). Regenerate and commit both when you change API contracts; CI fails if either is stale.
 - Alembic: the WI-02 migration creates the whole logical schema. Add a new revision only when truly needed; before merge make sure `alembic heads` shows exactly one head (rebase and re-point `down_revision` if not).
 - Book currency defaults to USD; workspace home/report currency USD or CRC. USD/CRC rate = CRC per USD.
 

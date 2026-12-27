@@ -244,7 +244,7 @@ cd backend && python -m uv run python scripts/export_openapi.py   # -> frontend/
 cd frontend && pnpm gen:api                                        # -> frontend/src/api/schema.d.ts
 ```
 
-Commit both files whenever an API contract changes; CI fails if `openapi.json` is stale.
+Commit both files whenever an API contract changes; CI fails if either file is stale.
 
 ## API conventions
 
