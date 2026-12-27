@@ -1,4 +1,4 @@
-"""Price import, valuations, holdings API and the net worth hook (WI-16). SYNTHETIC data only.
+"""Price import, valuations, holdings API and holdings in net worth (WI-16). SYNTHETIC data only.
 
 Market data is global, so FX rows use a unique source and 2097 dates (no other test uses that
 year) and are deleted afterwards; each test registers its own instrument.
@@ -36,7 +36,6 @@ from app.portfolio.models import (
     ValuationItem,
     ValuationRun,
 )
-from app.portfolio.net_worth import compute_net_worth
 from app.portfolio.valuation_service import create_valuation_run
 
 pytestmark = pytest.mark.integration
@@ -440,10 +439,54 @@ def test_valuation_run_is_persisted(
         )
 
 
+# --------------------------------------------------------------------------- net worth
+
+
+def _net_worth(api: TestClient, currency: str = "USD", as_of: date = AS_OF) -> dict[str, Any]:
+    resp = api.get(
+        f"{V1}/finance/net-worth", params={"as_of": as_of.isoformat(), "currency": currency}
+    )
+    assert resp.status_code == 200, resp.text
+    result: dict[str, Any] = resp.json()
+    return result
+
+
+def _totals(report: dict[str, Any], *names: str) -> dict[str, tuple[Decimal | None, str]]:
+    totals = {n: report["totals"][n] for n in names}
+    return {
+        n: (Decimal(t["value"]) if t["value"] is not None else None, t["status"])
+        for n, t in totals.items()
+    }
+
+
+def _item(report: dict[str, Any], account: uuid.UUID) -> dict[str, Any]:
+    (item,) = [i for i in report["items"] if i["account_id"] == str(account)]
+    result: dict[str, Any] = item
+    return result
+
+
+def _anchor_broker_cash(factory: sessionmaker[Session], b: Book, day: date = D) -> None:
+    """An opening balance of 25 USD: broker cash is 625 and may enter the total."""
+    with transaction(factory) as s:
+        account = s.get_one(Account, b.broker_cash)
+        post_opening_balance(s, b.ws, account, balance=Decimal("25"), effective_date=day)
+
+
+def _trade(s: Session, b: Book, instrument: uuid.UUID, qty: str, cost: str) -> uuid.UUID:
+    legs = (
+        DraftPosting(
+            b.security, Decimal(cost), "USD", instrument_id=instrument, quantity=Decimal(qty)
+        ),
+        DraftPosting(b.broker_cash, -Decimal(cost), "USD"),
+    )
+    return post_entry(s, b.ws, DraftEntry(D, legs, type=EntryType.TRADE)).entry.id
+
+
 def test_net_worth_counts_market_value_and_broker_cash_once(
     api: TestClient, book: Book, session_factory: sessionmaker[Session]
 ) -> None:
-    _snapshot(session_factory, book, "10", price="60", mv="600", cash="600")
+    _anchor_broker_cash(session_factory, book)
+    _snapshot(session_factory, book, "10", price="60", mv="600", cash="625")
     _import_prices(api, HEADER + f"2097-03-30,ISIN:{book.isin},USD,60,,SYNTHETIC-EOD\n")
     with transaction(session_factory) as s:
         card = _account(
@@ -453,46 +496,159 @@ def test_net_worth_counts_market_value_and_broker_cash_once(
             s, book.ws, s.get_one(Account, card), balance=Decimal("150"), effective_date=D
         )
         # A reversed trade nets out of both cash and quantity.
-        wrong = post_entry(
-            s,
-            book.ws,
-            DraftEntry(
-                effective_date=D,
-                type=EntryType.TRADE,
-                postings=(
-                    DraftPosting(
-                        book.security,
-                        Decimal("40"),
-                        "USD",
-                        instrument_id=book.instrument,
-                        quantity=Decimal("1"),
-                    ),
-                    DraftPosting(book.broker_cash, Decimal("-40"), "USD"),
-                ),
-            ),
-        )
-        reverse_entry(s, book.ws, wrong.entry.id, reason_code="duplicate", effective_date=D)
-    with session_factory() as s:
-        nw = compute_net_worth(s, book.ws, AS_OF, "USD")
-    # checking 1000 + broker cash 600 + holdings 10 x 60 - card 150. Carrying cost (400) is
-    # excluded; broker cash is not counted again as a ledger balance.
-    assert nw.complete
-    assert nw.total == Decimal("2050")
-    assert {i.account_id for i in nw.items} == {book.checking, card}
-    assert book.security in nw.brokerage.excluded_account_ids
-    assert book.broker_cash in nw.brokerage.cash_account_ids
-    assert nw.brokerage.valuation.known_holdings == Decimal("600")
-    assert nw.brokerage.valuation.known_cash == Decimal("600")
+        wrong = _trade(s, book, book.instrument, "1", "40")
+        reverse_entry(s, book.ws, wrong, reason_code="duplicate", effective_date=D)
+    report = _net_worth(api)
+    # checking 1000 + broker cash 625 + holdings 10 x 60 - card 150. The carrying cost (400) is
+    # not added, and neither is the cash line of the valuation.
+    assert report["status"] == "complete", report["missing_inputs"]
+    assert _totals(report, "net_worth", "assets", "cash", "investments", "debts") == {
+        "net_worth": (Decimal("2075"), "complete"),
+        "assets": (Decimal("2225"), "complete"),
+        "cash": (Decimal("1625"), "complete"),
+        "investments": (Decimal("600"), "complete"),
+        "debts": (Decimal("-150"), "complete"),
+    }
+    accounts = [i["account_id"] for i in report["items"]]
+    assert sorted(accounts) == sorted(
+        str(a) for a in (book.checking, book.broker_cash, book.security, card)
+    )
+    holding = _item(report, book.security)
+    assert (holding["quality"], holding["price_date"]) == ("ok", "2097-03-30")
+    assert Decimal(holding["carrying_value"]) == Decimal("400")
+    # Both pages show the same number for the same day.
+    holdings = _holdings(api)
+    assert Decimal(holdings["known_holdings"]) == Decimal(report["totals"]["investments"]["value"])
+    assert Decimal(holdings["known_cash"]) == Decimal("625")
 
 
-def test_net_worth_is_partial_without_prices(
-    book: Book, session_factory: sessionmaker[Session]
+def test_net_worth_lists_a_holding_without_a_price(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session]
 ) -> None:
-    with session_factory() as s:
-        nw = compute_net_worth(s, book.ws, AS_OF, "USD")
-    assert not nw.complete and nw.total is None
-    assert nw.known_total == Decimal("1600")  # checking + broker cash; holdings unknown, not 0
-    assert nw.coverage()["status"] == "partial"
+    _anchor_broker_cash(session_factory, book)
+    report = _net_worth(api)
+    assert report["status"] == "partial"
+    # Checking + broker cash: the holding is unknown, not 0.
+    assert _totals(report, "net_worth", "investments") == {
+        "net_worth": (Decimal("1625"), "partial"),
+        "investments": (None, "partial"),
+    }
+    holding = _item(report, book.security)
+    assert holding["quality"] == "market_value_unavailable"
+    assert (holding["native_balance"], holding["reporting_value"]) == (None, None)
+    assert not holding["included_in_total"]
+    (missing,) = report["missing_inputs"]
+    assert (missing["kind"], missing["reason"]) == ("market_value", "price_missing")
+    assert missing["account_id"] == str(book.security)
+    assert missing["instrument_id"] == str(book.instrument)
+    assert missing["symbol"].startswith("SYN")
+
+
+def test_net_worth_with_one_priced_and_one_unpriced_holding(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session]
+) -> None:
+    _anchor_broker_cash(session_factory, book)
+    _import_prices(api, HEADER + f"2097-03-30,ISIN:{book.isin},USD,60,,SYNTHETIC-EOD\n")
+    with transaction(session_factory) as s:
+        other, isin, _ = _instrument(s)
+        _trade(s, book, other, "2", "100")
+    # The other instrument only has a price from after the report date.
+    _import_prices(api, HEADER + f"2097-04-01,ISIN:{isin},USD,55,,SYNTHETIC-EOD\n")
+    report = _net_worth(api)
+    assert report["status"] == "partial"
+    assert _totals(report, "net_worth", "investments") == {
+        "net_worth": (Decimal("2125"), "partial"),  # 1000 + 525 + 600
+        "investments": (Decimal("600"), "partial"),
+    }
+    holding = _item(report, book.security)
+    assert holding["quality"] == "market_value_unavailable"
+    assert holding["reason"] == "some_holdings_unpriced"
+    (missing,) = report["missing_inputs"]
+    assert missing["instrument_id"] == str(other)
+    assert missing["reason"] == "price_only_future"
+
+
+def test_net_worth_labels_a_stale_price_as_such(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session]
+) -> None:
+    _anchor_broker_cash(session_factory, book)
+    _import_prices(api, HEADER + f"2097-03-02,ISIN:{book.isin},USD,50,,SYNTHETIC-EOD\n")
+    report = _net_worth(api)
+    assert report["status"] == "partial"
+    assert _totals(report, "net_worth", "investments") == {
+        "net_worth": (Decimal("2125"), "partial"),
+        "investments": (Decimal("500"), "partial"),
+    }
+    holding = _item(report, book.security)
+    assert (holding["quality"], holding["reason"]) == ("stale_price", "stale_price")
+    (missing,) = report["missing_inputs"]
+    assert (missing["kind"], missing["reason"]) == ("market_value", "stale_price")
+    assert missing["price_date"] == "2097-03-02"
+    assert _holdings(api)["status"] == "complete"  # unchanged: the two pages differ (issue #57)
+
+
+def test_net_worth_with_a_holding_but_no_fx_rate(
+    api: TestClient, new_workspace: Workspace, session_factory: sessionmaker[Session]
+) -> None:
+    # 1971 is before any stored USD/CRC rate, see test_missing_fx_gives_partial_holdings.
+    old = make_book(session_factory, new_workspace.id, date(1971, 3, 2))
+    _anchor_broker_cash(session_factory, old, date(1971, 3, 2))
+    _import_prices(api, HEADER + f"1971-03-29,ISIN:{old.isin},USD,50,,SYNTHETIC-EOD\n")
+    report = _net_worth(api, "CRC", date(1971, 3, 31))
+    assert report["status"] == "partial"
+    assert _totals(report, "net_worth", "investments") == {
+        "net_worth": (None, "partial"),
+        "investments": (None, "partial"),
+    }
+    holding = _item(report, old.security)
+    assert holding["quality"] == "missing_fx" and not holding["included_in_total"]
+    assert Decimal(holding["native_balance"]) == Decimal("500")  # known in USD
+    (missing,) = [m for m in report["missing_inputs"] if m["account_id"] == str(old.security)]
+    assert (missing["kind"], missing["currency_pair"]) == ("fx_rate", "USD/CRC")
+
+
+def test_net_worth_converts_a_holding_in_a_currency_the_ledger_never_uses(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session], fx_source: str
+) -> None:
+    _anchor_broker_cash(session_factory, book)
+    _import_prices(api, HEADER + f"2097-03-30,ISIN:{book.isin},USD,60,,SYNTHETIC-EOD\n")
+    rate_id = _fx(session_factory, fx_source, date(2097, 3, 30), "500")
+    with transaction(session_factory) as s:
+        crc, _, _ = _instrument(s, "CRC")
+        s.add(
+            PositionSnapshot(
+                workspace_id=book.ws,
+                account_id=book.security,
+                instrument_id=crc,
+                as_of_date=SNAP,
+                quantity=Decimal("3"),
+                reported_price=Decimal("10000"),
+                currency="CRC",
+                source_file_id=_source_file(s, book.ws),
+            )
+        )
+    report = _net_worth(api)
+    assert report["status"] == "complete", report["missing_inputs"]
+    assert _totals(report, "investments") == {"investments": (Decimal("660"), "complete")}
+    items = {i["currency"]: i for i in report["items"] if i["account_id"] == str(book.security)}
+    assert Decimal(items["CRC"]["native_balance"]) == Decimal("30000")
+    assert Decimal(items["CRC"]["reporting_value"]) == Decimal("60")
+    assert items["CRC"]["rate_ids"] == [str(rate_id)]
+    assert Decimal(items["USD"]["reporting_value"]) == Decimal("600")
+
+
+def test_net_worth_is_complete_after_everything_was_sold(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session]
+) -> None:
+    _anchor_broker_cash(session_factory, book)
+    with transaction(session_factory) as s:
+        _trade(s, book, book.instrument, "-10", "-400")
+    report = _net_worth(api)
+    assert report["status"] == "complete", report["missing_inputs"]
+    assert _totals(report, "net_worth", "investments") == {
+        "net_worth": (Decimal("2025"), "complete"),
+        "investments": (Decimal(0), "complete"),
+    }
 
 
 def test_missing_fx_gives_partial_holdings(

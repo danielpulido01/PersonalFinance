@@ -22,6 +22,7 @@ import {
   total,
 } from "./fixtures";
 import { defaultRange, formatPercent, isIsoDate, monthsBetween } from "./format";
+import { accountLabels, describeMissing } from "./missing";
 import { OverviewPage } from "./OverviewPage";
 import { trendRows } from "./trend";
 
@@ -396,6 +397,26 @@ describe("overview helpers", () => {
     expect(rows[1]?.plot.eligible_income).toBeNull();
     expect(rows[2]?.plot.consumption).toBeNull();
     expect(rows[2]?.plot.eligible_income).toBe(3000);
+  });
+
+  it("tells a stale price from a stale FX rate and from a missing price", () => {
+    const market = { kind: "market_value", account_id: CHECKING_ID, date: "2026-03-31", count: 1 };
+    const stale = {
+      ...market,
+      reason: "stale_price",
+      symbol: "SYN-A",
+      price_date: "2026-03-02",
+    };
+    const unpriced = { ...market, reason: "price_missing", symbol: "SYN-B" };
+    const report = netWorth({ status: "partial", missing_inputs: [stale, unpriced] });
+    const alerts = buildAlerts(undefined, report, []);
+    expect(alerts.map((a) => [a.id, a.details])).toEqual([
+      ["stale-price", ["SYN-A (Synthetic checking): latest price 2026-03-02"]],
+      ["market-value", ["SYN-B (Synthetic checking)"]],
+    ]);
+    expect(describeMissing(stale, accountLabels(report))).toBe(
+      "Market value: Stale price · Synthetic checking · SYN-A · as of 2026-03-31 · latest price 2026-03-02",
+    );
   });
 
   it("builds no alerts for clean reports", () => {

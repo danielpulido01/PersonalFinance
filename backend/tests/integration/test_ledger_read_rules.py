@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.db import transaction
 from app.core.errors import AppError
 from app.core.workspaces import create_workspace
+from app.finance.networth import net_worth_report
 from app.finance.repository import load_snapshot
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
@@ -66,7 +67,6 @@ from app.ledger.service import (
 from app.ledger.transfers import confirm_transfer
 from app.portfolio.analytics.service import load_entries
 from app.portfolio.broker_import import approve_broker_batch
-from app.portfolio.net_worth import compute_net_worth
 from app.portfolio.valuation_service import gather_inputs
 from tests.support.ledger_db import Chart, build_chart
 
@@ -203,7 +203,10 @@ def test_valuation_and_net_worth_balances_through_a_day(
     chart = books.chart
     with session_factory() as s:
         inputs = gather_inputs(s, books.ws, _day(day), "USD")
-        worth = compute_net_worth(s, books.ws, _day(day), "USD")
+        snapshot = load_snapshot(
+            s, books.ws, book_currency="USD", end=_day(day), report_currency="USD"
+        )
+    worth = net_worth_report(snapshot, as_of=_day(day), report_currency="USD")
     balances = {c.account_id: c.balance for c in inputs.cash}
     # An account without postings is left out; one whose postings net out stays, at zero.
     assert books.unused not in balances
@@ -212,9 +215,9 @@ def test_valuation_and_net_worth_balances_through_a_day(
     assert {(p.account_id, p.instrument_id): p.ledger_quantity for p in inputs.positions} == (
         {(chart["security"], chart.instrument_id): Decimal(quantity)} if quantity else {}
     )
-    assert {i.account_id: i.native_value for i in worth.items} == (
-        {chart["cash"]: Decimal(cash)} if cash else {}
-    )
+    sums = {i.account_id: i.movement_sum for i in worth.items}
+    assert sums.get(chart["cash"]) == (Decimal(cash) if cash else None)
+    assert {a: b for a, b in sums.items() if a in balances} == balances  # the same broker cash
 
 
 def _source_file(s: Session, ws: uuid.UUID) -> uuid.UUID:
