@@ -278,7 +278,7 @@ def golden(session_factory: sessionmaker[Session], new_workspace: Workspace) -> 
 def test_golden_performance_usd(api: TestClient, golden: Book) -> None:
     body = _performance(api)
     assert body["status"] == "complete"
-    assert body["calculation_version"] == "portfolio-analytics-v1"
+    assert body["calculation_version"] == "portfolio-analytics-v2"
     assert body["start_value"]["value"] == "1000.00000000"
     assert body["end_value"]["value"] == "1564.00000000"
     flows = body["flows"]
