@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
-import { createQueryClient } from "./api/queryClient";
 import { NAV_ITEMS } from "./components/nav";
 import { routes } from "./routes";
 import { AUTHED, HEALTH, json, stubApi } from "./test/fetchStub";
+import { createTestQueryClient } from "./test/queryClient";
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<App router={router} queryClient={createQueryClient()} />);
+  render(<App router={router} queryClient={createTestQueryClient()} />);
   return router;
 }
 
