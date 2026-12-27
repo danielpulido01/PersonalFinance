@@ -23,13 +23,16 @@ class Settings(BaseSettings):
 
     Every field maps to ``WI_<FIELD_NAME>`` (case-insensitive). The repo-root ``.env`` and a
     ``.env`` in the CWD are read if present (process environment variables win). Neither may
-    ever be committed (see ``.env.example``).
+    ever be committed (see ``.env.example``). A blank variable counts as unset, so it does not
+    override a value from a file either.
     """
 
     model_config = SettingsConfigDict(
         env_prefix="WI_",
         env_file=(REPO_ROOT_ENV_FILE, ".env"),
         env_file_encoding="utf-8",
+        # ``WI_X=`` means "not set": never an empty secret or, for a path, the current directory.
+        env_ignore_empty=True,
         extra="ignore",
         frozen=True,
     )
