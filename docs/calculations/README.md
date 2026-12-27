@@ -179,7 +179,9 @@ with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S0
 
 * Categorization (`app/intelligence/categorization`): owner rules first (priority order), then
   built-in keywords (`keywords-v1`) over the normalized merchant; suggestions only, applied after
-  review. Evaluation: synthetic time-ordered holdout and merchant holdout, per-category metrics.
+  review. Only bank and card rows can be categorized: broker activity is booked by its kind, and
+  confirmed transfer legs stay on transfer clearing. Evaluation: synthetic time-ordered holdout and
+  merchant holdout, per-category metrics.
 * Research (`app/research/assistant/calculations.py`): differences, growth rates and ratios over
   cited XBRL facts or FRED observations, computed with `Decimal`, units normalized
   (e.g. millions). The model never computes a number.
