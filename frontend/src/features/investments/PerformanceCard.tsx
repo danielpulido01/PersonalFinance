@@ -18,7 +18,13 @@ import { CoverageLabel, MetricValue, NotAvailable } from "./parts";
 /** Single series, so one hue (dataviz reference slot 1) and no legend; the title names it. */
 export const PERFORMANCE_COLOR = "#257de0";
 
-function ValuePoint({ point, currency }: { point: PerformanceReport["start_value"]; currency: string }) {
+function ValuePoint({
+  point,
+  currency,
+}: {
+  point: PerformanceReport["start_value"];
+  currency: string;
+}) {
   if (point.value !== null) return <Amount value={point.value} currency={currency} />;
   return (
     <>
@@ -67,19 +73,31 @@ export function FlowsGainCard({
             <tr>
               <th scope="row">Contributions</th>
               <td className="num">
-                <Amount value={f.contributions} currency={c} reason={portfolioReason("external_flow_unknown")} />
+                <Amount
+                  value={f.contributions}
+                  currency={c}
+                  reason={portfolioReason("external_flow_unknown")}
+                />
               </td>
             </tr>
             <tr>
               <th scope="row">Withdrawals</th>
               <td className="num">
-                <Amount value={f.withdrawals} currency={c} reason={portfolioReason("external_flow_unknown")} />
+                <Amount
+                  value={f.withdrawals}
+                  currency={c}
+                  reason={portfolioReason("external_flow_unknown")}
+                />
               </td>
             </tr>
             <tr>
               <th scope="row">Net external flows</th>
               <td className="num">
-                <Amount value={f.net_external_flows} currency={c} reason={portfolioReason("external_flow_unknown")} />
+                <Amount
+                  value={f.net_external_flows}
+                  currency={c}
+                  reason={portfolioReason("external_flow_unknown")}
+                />
               </td>
             </tr>
             <tr>
@@ -97,8 +115,9 @@ export function FlowsGainCard({
           </tbody>
         </table>
         <p className="muted">
-          Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept in
-          the portfolio, fees and currency effects; dividends and reinvestment are internal, not flows.
+          Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept
+          in the portfolio, fees and currency effects; dividends and reinvestment are internal, not
+          flows.
         </p>
       </>
     );
@@ -111,7 +130,13 @@ export function FlowsGainCard({
   );
 }
 
-function GrowthTooltip({ active, payload }: { active?: boolean; payload?: { payload?: GrowthPoint }[] }) {
+function GrowthTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: { payload?: GrowthPoint }[];
+}) {
   const p = payload?.[0]?.payload;
   if (!active || !p) return null;
   return (
@@ -204,10 +229,18 @@ export function PerformanceCard({
                   <tr>
                     <th scope="col">From</th>
                     <th scope="col">To</th>
-                    <th scope="col" className="num">Start value</th>
-                    <th scope="col" className="num">End value</th>
-                    <th scope="col" className="num">Flow at end</th>
-                    <th scope="col" className="num">Return</th>
+                    <th scope="col" className="num">
+                      Start value
+                    </th>
+                    <th scope="col" className="num">
+                      End value
+                    </th>
+                    <th scope="col" className="num">
+                      Flow at end
+                    </th>
+                    <th scope="col" className="num">
+                      Return
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -224,7 +257,9 @@ export function PerformanceCard({
                       <td className="num">
                         <Amount value={s.flow_at_end} currency={report.report_currency} />
                       </td>
-                      <td className="num">{s.period_return !== null ? formatPercent(s.period_return) : "—"}</td>
+                      <td className="num">
+                        {s.period_return !== null ? formatPercent(s.period_return) : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

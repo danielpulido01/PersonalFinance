@@ -10,7 +10,9 @@ export interface DataQualityAlert {
   details: string[];
 }
 
-function labelsOf(...reports: ({ items: { account_id: string; account_label: string }[] } | undefined)[]) {
+function labelsOf(
+  ...reports: ({ items: { account_id: string; account_label: string }[] } | undefined)[]
+) {
   const map = new Map<string, string>();
   for (const r of reports) for (const i of r?.items ?? []) map.set(i.account_id, i.account_label);
   return map;
@@ -84,7 +86,9 @@ export function buildAlerts(
       severity: "warning",
       title: "Unclassified suspense items need review",
       details: [...perAccount].map(([id, count]) =>
-        count > 0 ? `${name(id) || "Suspense"}: ${count} unreconciled item(s)` : `${name(id) || "Suspense"}: non-zero balance`,
+        count > 0
+          ? `${name(id) || "Suspense"}: ${count} unreconciled item(s)`
+          : `${name(id) || "Suspense"}: non-zero balance`,
       ),
     });
   }
@@ -116,8 +120,7 @@ export function buildAlerts(
       severity: "critical",
       title: "Accounts do not reconcile with their statements",
       details: discrepancies.map(
-        (r) =>
-          `${r.account.label}: last reconciled ${r.data?.last_reconciled_date ?? "never"}`,
+        (r) => `${r.account.label}: last reconciled ${r.data?.last_reconciled_date ?? "never"}`,
       ),
     });
   }

@@ -74,8 +74,7 @@ export function useCreateAccount() {
 export function useImportProfiles() {
   return useQuery({
     queryKey: [KEY, "profiles"],
-    queryFn: () =>
-      api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
+    queryFn: () => api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
   });
 }
 
@@ -109,9 +108,12 @@ export function useImportRows(importId: string | null, revision: number | null, 
       const rows: StagedRow[] = [];
       let cursor: string | null = null;
       do {
-        const page: StagedRowPage = await api.get<StagedRowPage>(`/imports/${importId ?? ""}/rows`, {
-          query: { limit: ROW_PAGE, cursor: cursor ?? undefined },
-        });
+        const page: StagedRowPage = await api.get<StagedRowPage>(
+          `/imports/${importId ?? ""}/rows`,
+          {
+            query: { limit: ROW_PAGE, cursor: cursor ?? undefined },
+          },
+        );
         rows.push(...page.items);
         cursor = page.next_cursor;
       } while (cursor && rows.length < MAX_REVIEW_ROWS);

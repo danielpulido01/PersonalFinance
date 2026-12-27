@@ -90,7 +90,8 @@ export function PortfolioValueCard({
 function describePortfolioMissing(m: Record<string, unknown>, items: Holding[]): string {
   const kind = str(m.kind, "input");
   if (kind === "price") {
-    const symbol = items.find((h) => h.instrument_id === m.instrument_id)?.symbol ?? "unknown instrument";
+    const symbol =
+      items.find((h) => h.instrument_id === m.instrument_id)?.symbol ?? "unknown instrument";
     return `Price: ${portfolioReason(str(m.reason))} · ${symbol}`;
   }
   if (kind === "fx") return `FX rate: missing · ${str(m.pair)} as of ${str(m.as_of)}`;
@@ -120,18 +121,26 @@ export function HoldingsTable({
     const c = report.report_currency;
     body =
       securities.length === 0 ? (
-        <p className="muted">No security positions as of {report.as_of}. Import a broker statement to see holdings.</p>
+        <p className="muted">
+          No security positions as of {report.as_of}. Import a broker statement to see holdings.
+        </p>
       ) : (
         <table className="data-table" aria-label="Holdings">
           <thead>
             <tr>
               <th scope="col">Symbol</th>
               <th scope="col">Account</th>
-              <th scope="col" className="num">Quantity</th>
-              <th scope="col" className="num">Price</th>
+              <th scope="col" className="num">
+                Quantity
+              </th>
+              <th scope="col" className="num">
+                Price
+              </th>
               <th scope="col">Price date · source</th>
               <th scope="col">FX date</th>
-              <th scope="col" className="num">Market value ({c})</th>
+              <th scope="col" className="num">
+                Market value ({c})
+              </th>
               <th scope="col">Quality</th>
             </tr>
           </thead>
@@ -141,7 +150,11 @@ export function HoldingsTable({
                 <th scope="row">{h.symbol ?? "Unknown"}</th>
                 <td>{h.account_label ?? "—"}</td>
                 <td className="num">
-                  {h.quantity !== null ? formatDecimal(h.quantity) : <MissingValue reason="quantity_unverified" />}
+                  {h.quantity !== null ? (
+                    formatDecimal(h.quantity)
+                  ) : (
+                    <MissingValue reason="quantity_unverified" />
+                  )}
                 </td>
                 <td className="num">
                   {h.price !== null ? (
@@ -153,8 +166,13 @@ export function HoldingsTable({
                 <td>
                   {h.price_date ? (
                     <>
-                      {h.price_date} · {h.price_source === "broker_snapshot" ? "broker snapshot" : (h.price_source ?? "unknown source")}
-                      {h.price_age_days !== null && h.price_age_days > 0 ? ` (${h.price_age_days}d old)` : ""}
+                      {h.price_date} ·{" "}
+                      {h.price_source === "broker_snapshot"
+                        ? "broker snapshot"
+                        : (h.price_source ?? "unknown source")}
+                      {h.price_age_days !== null && h.price_age_days > 0
+                        ? ` (${h.price_age_days}d old)`
+                        : ""}
                     </>
                   ) : (
                     "—"
@@ -162,7 +180,11 @@ export function HoldingsTable({
                 </td>
                 <td>{fxText(h, c)}</td>
                 <td className="num">
-                  <Amount value={h.market_value} currency={c} reason={portfolioReason(h.quality_reason)} />
+                  <Amount
+                    value={h.market_value}
+                    currency={c}
+                    reason={portfolioReason(h.quality_reason)}
+                  />
                 </td>
                 <td>
                   <Badges labels={holdingBadges(h)} />
@@ -188,7 +210,15 @@ function fxText(h: Holding, reportCurrency: string): string {
 }
 
 /** Broker cash per native currency, each account valued once. */
-export function CashTable({ report, isPending, error }: { report: HoldingsReport | undefined; isPending: boolean; error: unknown }) {
+export function CashTable({
+  report,
+  isPending,
+  error,
+}: {
+  report: HoldingsReport | undefined;
+  isPending: boolean;
+  error: unknown;
+}) {
   let body;
   if (isPending) body = <Skeleton label="Loading cash" />;
   else if (error || !report)
@@ -208,8 +238,12 @@ export function CashTable({ report, isPending, error }: { report: HoldingsReport
           <thead>
             <tr>
               <th scope="col">Currency</th>
-              <th scope="col" className="num">Balance</th>
-              <th scope="col" className="num">Value ({c})</th>
+              <th scope="col" className="num">
+                Balance
+              </th>
+              <th scope="col" className="num">
+                Value ({c})
+              </th>
               <th scope="col">FX date</th>
               <th scope="col">Accounts</th>
             </tr>

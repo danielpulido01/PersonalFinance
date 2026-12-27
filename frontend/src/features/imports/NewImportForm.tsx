@@ -9,7 +9,8 @@ import {
 } from "./api";
 
 /** Client-side guard only; the API enforces the real size/format limits. */
-const ACCEPT = ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const ACCEPT =
+  ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 const SUBTYPES: Record<"asset" | "liability", { value: string; label: string }[]> = {
   asset: [
@@ -25,7 +26,13 @@ const SUBTYPES: Record<"asset" | "liability", { value: string; label: string }[]
 };
 
 /** Minimal account form (label alias, type, currency). Opening balances live elsewhere. */
-function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void; onCancel: () => void }) {
+function AccountForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (id: string) => void;
+  onCancel: () => void;
+}) {
   const create = useCreateAccount();
   const [label, setLabel] = useState("");
   const [type, setType] = useState<"asset" | "liability">("asset");
@@ -36,7 +43,11 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
     e.preventDefault();
     create.mutate(
       { label: label.trim(), type: type, subtype, currency },
-      { onSuccess: (account) => { onCreated(account.id); } },
+      {
+        onSuccess: (account) => {
+          onCreated(account.id);
+        },
+      },
     );
   }
 
@@ -46,7 +57,9 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
         Account alias
         <input
           value={label}
-          onChange={(e) => { setLabel(e.target.value); }}
+          onChange={(e) => {
+            setLabel(e.target.value);
+          }}
           required
           maxLength={100}
           placeholder="e.g. Synthetic checking"
@@ -68,7 +81,12 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
       </label>
       <label>
         Subtype
-        <select value={subtype} onChange={(e) => { setSubtype(e.target.value); }}>
+        <select
+          value={subtype}
+          onChange={(e) => {
+            setSubtype(e.target.value);
+          }}
+        >
           {SUBTYPES[type].map((s) => (
             <option key={s.value} value={s.value}>
               {s.label}
@@ -78,7 +96,12 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
       </label>
       <label>
         Currency
-        <select value={currency} onChange={(e) => { setCurrency(e.target.value); }}>
+        <select
+          value={currency}
+          onChange={(e) => {
+            setCurrency(e.target.value);
+          }}
+        >
           <option value="USD">USD</option>
           <option value="CRC">CRC</option>
         </select>
@@ -143,7 +166,12 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
       {accounts.isSuccess && statementAccounts.length > 0 && (
         <label>
           Account
-          <select value={accountId} onChange={(e) => { setAccountId(e.target.value); }}>
+          <select
+            value={accountId}
+            onChange={(e) => {
+              setAccountId(e.target.value);
+            }}
+          >
             <option value="">Select an account…</option>
             {statementAccounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -159,10 +187,17 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
             setAccountId(id);
             setAddingAccount(false);
           }}
-          onCancel={() => { setAddingAccount(false); }}
+          onCancel={() => {
+            setAddingAccount(false);
+          }}
         />
       ) : (
-        <button type="button" onClick={() => { setAddingAccount(true); }}>
+        <button
+          type="button"
+          onClick={() => {
+            setAddingAccount(true);
+          }}
+        >
           New account
         </button>
       )}
@@ -182,7 +217,12 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
         {profiles.isSuccess && profiles.data.length > 0 && (
           <label>
             Import profile
-            <select value={profileId} onChange={(e) => { setProfileId(e.target.value); }}>
+            <select
+              value={profileId}
+              onChange={(e) => {
+                setProfileId(e.target.value);
+              }}
+            >
               <option value="">Select a profile…</option>
               {profiles.data.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -197,7 +237,9 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
           <input
             type="file"
             accept={ACCEPT}
-            onChange={(e) => { setFile(e.target.files?.[0] ?? null); }}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null);
+            }}
           />
         </label>
         <button type="submit" disabled={upload.isPending || !file || !accountId || !profileId}>

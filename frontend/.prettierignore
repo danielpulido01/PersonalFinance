@@ -1,0 +1,13 @@
+# Generated or tool-owned files: `pnpm gen:api`, the backend OpenAPI export and pnpm write these.
+src/api/schema.d.ts
+src/api/openapi.json
+pnpm-lock.yaml
+
+# nginx config: Prettier takes .inc for HTML and would put line breaks inside the CSP header.
+security-headers.inc
+
+# Build and test output
+dist
+coverage
+playwright-report
+test-results

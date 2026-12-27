@@ -103,7 +103,9 @@ describe("OverviewPage", () => {
     const balances = card("Balances by account");
     const cash = within(balances).getByRole("table", { name: "Cash balances" });
     expect(within(cash).getByText("Synthetic checking")).toBeInTheDocument();
-    expect(within(cash).getByText(/last posting 2026-03-28 · opening 2026-01-01/)).toBeInTheDocument();
+    expect(
+      within(cash).getByText(/last posting 2026-03-28 · opening 2026-01-01/),
+    ).toBeInTheDocument();
     const debts = within(balances).getByRole("table", { name: "Debts" });
     expect(within(debts).getAllByText("-250.00 USD")).toHaveLength(2);
     expect(await within(debts).findByText("reconciled")).toBeInTheDocument();
@@ -115,7 +117,9 @@ describe("OverviewPage", () => {
       );
     });
     expect(screen.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
-    expect(await screen.findByText("No data-quality issues found in the loaded reports.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("No data-quality issues found in the loaded reports."),
+    ).toBeInTheDocument();
   });
 
   it("labels a partial net worth and never renders the missing value as zero", async () => {
@@ -130,7 +134,9 @@ describe("OverviewPage", () => {
     expect(within(heading).getByText("Partial")).toBeInTheDocument();
     expect(within(nw).getByText(/not a complete net worth/)).toBeInTheDocument();
     expect(
-      within(nw).getByText(/FX rate: No FX rate · Synthetic CRC savings · CRC\/USD · as of 2026-03-31/),
+      within(nw).getByText(
+        /FX rate: No FX rate · Synthetic CRC savings · CRC\/USD · as of 2026-03-31/,
+      ),
     ).toBeInTheDocument();
 
     const cash = within(card("Balances by account")).getByRole("table", { name: "Cash balances" });
@@ -142,7 +148,9 @@ describe("OverviewPage", () => {
     expect(within(row).getByText("(not in total)")).toBeInTheDocument();
 
     const alerts = card("Data quality");
-    expect(within(alerts).getByText(/Missing FX rates \(1 item excluded from totals\)/)).toBeInTheDocument();
+    expect(
+      within(alerts).getByText(/Missing FX rates \(1 item excluded from totals\)/),
+    ).toBeInTheDocument();
   });
 
   it("renders an unknown net worth as a dash with its reason", async () => {
@@ -173,7 +181,10 @@ describe("OverviewPage", () => {
           return json(
             netWorth({
               report_currency: ccy,
-              totals: { ...netWorth().totals, net_worth: total(ccy === "CRC" ? "625000.00" : "1250.00") },
+              totals: {
+                ...netWorth().totals,
+                net_worth: total(ccy === "CRC" ? "625000.00" : "1250.00"),
+              },
             }),
           );
         },
@@ -189,7 +200,9 @@ describe("OverviewPage", () => {
     await within(nw).findByText("625,000.00 CRC");
     expect(screen.getByRole("button", { name: "CRC" })).toHaveAttribute("aria-pressed", "true");
     expect(router.state.location.search).toContain("currency=CRC");
-    expect(urlsFor(fetchMock, "/finance/cash-flow").at(-1)?.searchParams.get("currency")).toBe("CRC");
+    expect(urlsFor(fetchMock, "/finance/cash-flow").at(-1)?.searchParams.get("currency")).toBe(
+      "CRC",
+    );
     expect(setItem).not.toHaveBeenCalled();
   });
 
@@ -207,15 +220,19 @@ describe("OverviewPage", () => {
   it("filters the trend by date range and shows months without postings as gaps", async () => {
     const fetchMock = stubApi(handlers());
     const router = renderPage();
-    const trend = (await screen.findByRole("heading", { level: 2, name: "Monthly cash flow" })).closest(
-      "section",
-    ) as HTMLElement;
+    const trend = (
+      await screen.findByRole("heading", { level: 2, name: "Monthly cash flow" })
+    ).closest("section") as HTMLElement;
     const table = await within(trend).findByRole("table");
-    const feb = within(table).getByRole("rowheader", { name: "2026-02" }).closest("tr") as HTMLElement;
+    const feb = within(table)
+      .getByRole("rowheader", { name: "2026-02" })
+      .closest("tr") as HTMLElement;
     expect(within(feb).getByText("No postings")).toBeInTheDocument();
     expect(within(feb).getByLabelText("Missing value")).toHaveTextContent("—");
     expect(within(feb).queryByText(/0\.00/)).not.toBeInTheDocument();
-    const jan = within(table).getByRole("rowheader", { name: "2026-01" }).closest("tr") as HTMLElement;
+    const jan = within(table)
+      .getByRole("rowheader", { name: "2026-01" })
+      .closest("tr") as HTMLElement;
     expect(within(jan).getByText("3,000.00 USD")).toBeInTheDocument();
 
     const first = urlsFor(fetchMock, "/finance/cash-flow").at(-1);
@@ -271,7 +288,12 @@ describe("OverviewPage", () => {
           rate_date: "2026-02-20",
           count: 2,
         },
-        { kind: "classification", reason: "suspense_unreconciled", account_id: SUSPENSE_ID, count: 3 },
+        {
+          kind: "classification",
+          reason: "suspense_unreconciled",
+          account_id: SUSPENSE_ID,
+          count: 3,
+        },
       ],
     });
     const nw = netWorth({
@@ -304,7 +326,9 @@ describe("OverviewPage", () => {
     expect(within(dq).getByText("CRC/USD (cash flow): latest rate 2026-02-20")).toBeInTheDocument();
     expect(within(dq).getByText(/Unclassified suspense items/)).toBeInTheDocument();
     expect(within(dq).getByText("Synthetic suspense: 3 unreconciled item(s)")).toBeInTheDocument();
-    expect(await within(dq).findByText(/do not reconcile with their statements/)).toBeInTheDocument();
+    expect(
+      await within(dq).findByText(/do not reconcile with their statements/),
+    ).toBeInTheDocument();
     expect(within(dq).getByText("Synthetic card: last reconciled 2026-01-31")).toBeInTheDocument();
     const trend = card("Monthly cash flow");
     expect(within(trend).getByText("Partial")).toBeInTheDocument();
@@ -319,7 +343,9 @@ describe("OverviewPage", () => {
       }),
     );
     renderPage();
-    expect(await screen.findByText(/Net worth could not be loaded: Synthetic failure\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Net worth could not be loaded: Synthetic failure\./),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText("No income or spending recorded between these dates."),
     ).toBeInTheDocument();

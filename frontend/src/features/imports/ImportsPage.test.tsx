@@ -70,7 +70,12 @@ describe("Imports wizard: upload", () => {
                 status: "uploaded",
                 revision: 1,
                 counters: { ...detail().counters, rows: null, valid: null, invalid: null },
-                job: job({ state: "queued", attempts: 1, error_code: "storage_busy", finished_at: null }),
+                job: job({
+                  state: "queued",
+                  attempts: 1,
+                  error_code: "storage_busy",
+                  finished_at: null,
+                }),
               }),
               reimport: false,
             },
@@ -86,13 +91,18 @@ describe("Imports wizard: upload", () => {
 
     const account = await screen.findByRole("combobox", { name: "Account" });
     await user.selectOptions(account, ACCOUNT_ID);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Import profile" }), PROFILE_ID);
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Import profile" }),
+      PROFILE_ID,
+    );
     const file = new File(["Posted Date,Amount\n"], "synthetic.csv", { type: "text/csv" });
     await user.upload(screen.getByLabelText("Statement file"), file);
     await user.click(screen.getByRole("button", { name: "Upload" }));
 
     // Retry status from the job (attempt 1 failed, next attempt scheduled).
-    expect(await screen.findByText(/Retrying: attempt 1 of 5 failed \(storage_busy\)/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Retrying: attempt 1 of 5 failed \(storage_busy\)/),
+    ).toBeInTheDocument();
     const [upload] = calls(fetchMock, "POST /api/v1/imports");
     const body = (upload?.[1] as RequestInit).body as FormData;
     expect(body).toBeInstanceOf(FormData);
@@ -114,15 +124,28 @@ describe("Imports wizard: upload", () => {
     stubApi(
       baseHandlers({
         "POST /api/v1/imports": () =>
-          json({ code: "unsupported_file", message: "Only CSV or XLSX files are accepted.", field: "file", request_id: null }, 422),
+          json(
+            {
+              code: "unsupported_file",
+              message: "Only CSV or XLSX files are accepted.",
+              field: "file",
+              request_id: null,
+            },
+            422,
+          ),
       }),
     );
     renderPage();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Import profile" }), PROFILE_ID);
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Import profile" }),
+      PROFILE_ID,
+    );
     await user.upload(screen.getByLabelText("Statement file"), new File(["x"], "synthetic.csv"));
     await user.click(screen.getByRole("button", { name: "Upload" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Only CSV or XLSX files are accepted.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only CSV or XLSX files are accepted.",
+    );
   });
 
   it("tells the owner when the exact file was already uploaded", async () => {
@@ -135,7 +158,10 @@ describe("Imports wizard: upload", () => {
     );
     renderPage();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Import profile" }), PROFILE_ID);
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Import profile" }),
+      PROFILE_ID,
+    );
     await user.upload(screen.getByLabelText("Statement file"), new File(["x"], "synthetic.csv"));
     await user.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByText(/already uploaded/)).toBeInTheDocument();
@@ -144,7 +170,13 @@ describe("Imports wizard: upload", () => {
   it("creates an account with the minimal form and selects it", async () => {
     const user = userEvent.setup();
     let accounts = [] as (typeof ACCOUNT)[];
-    const created = { ...ACCOUNT, id: "00000000-0000-4000-8000-0000000000a2", label: "Synthetic checking", type: "asset" as const, subtype: "checking" };
+    const created = {
+      ...ACCOUNT,
+      id: "00000000-0000-4000-8000-0000000000a2",
+      label: "Synthetic checking",
+      type: "asset" as const,
+      subtype: "checking",
+    };
     const fetchMock = stubApi(
       baseHandlers({
         "GET /api/v1/accounts": () => json(accounts),
@@ -162,7 +194,9 @@ describe("Imports wizard: upload", () => {
     await user.click(within(form).getByRole("button", { name: "Create account" }));
 
     const account = await screen.findByRole("combobox", { name: "Account" });
-    await waitFor(() => { expect(account).toHaveValue(created.id); });
+    await waitFor(() => {
+      expect(account).toHaveValue(created.id);
+    });
     const [post] = calls(fetchMock, "POST /api/v1/accounts");
     expect(JSON.parse((post?.[1] as RequestInit).body as string)).toEqual({
       label: "Synthetic checking",
@@ -214,7 +248,16 @@ describe("Imports wizard: preview and decisions", () => {
       reviewHandlers((init) => {
         approved = JSON.parse(init.body as string);
         return json(
-          { import_id: IMPORT_ID, status: "posted", revision: 3, accepted: 1, skipped: 1, rejected: 2, entry_ids: [], replayed: false },
+          {
+            import_id: IMPORT_ID,
+            status: "posted",
+            revision: 3,
+            accepted: 1,
+            skipped: 1,
+            rejected: 2,
+            entry_ids: [],
+            replayed: false,
+          },
           201,
         );
       }),
@@ -229,17 +272,24 @@ describe("Imports wizard: preview and decisions", () => {
     expect(screen.getByText(/Net to post \(2 rows\): -1,234.30 USD/)).toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Decision for row 4" }), "skip");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Decision for row 2" }), "reject");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Decision for row 2" }),
+      "reject",
+    );
     expect(screen.getByText("To post: 1")).toBeInTheDocument();
     expect(screen.getByText("To skip: 1")).toBeInTheDocument();
     expect(screen.getByText("To quarantine: 2")).toBeInTheDocument();
     expect(screen.getByText(/Net to post \(1 rows\): -1,234.10 USD/)).toBeInTheDocument();
     // Invalid rows can only be quarantined.
-    expect(within(screen.getByRole("combobox", { name: "Decision for row 3" })).getAllByRole("option")).toHaveLength(1);
+    expect(
+      within(screen.getByRole("combobox", { name: "Decision for row 3" })).getAllByRole("option"),
+    ).toHaveLength(1);
 
     expect(calls(fetchMock, `POST /api/v1/imports/${IMPORT_ID}/approve`)).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Approve and post 1 rows" }));
-    await waitFor(() => { expect(approved).not.toBeNull(); });
+    await waitFor(() => {
+      expect(approved).not.toBeNull();
+    });
     expect(approved).toEqual({
       revision: 2,
       accept_suggestions: false,
@@ -255,11 +305,22 @@ describe("Imports wizard: preview and decisions", () => {
     const user = userEvent.setup();
     stubApi(
       reviewHandlers(() =>
-        json({ code: "review_changed", message: "Other imports changed the review.", field: null, request_id: null }, 409),
+        json(
+          {
+            code: "review_changed",
+            message: "Other imports changed the review.",
+            field: null,
+            request_id: null,
+          },
+          409,
+        ),
       ),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Decision for row 4" }), "accept");
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Decision for row 4" }),
+      "accept",
+    );
     await user.click(screen.getByRole("button", { name: /Approve and post/ }));
     expect(await screen.findByText(/The review changed since it was loaded/)).toBeInTheDocument();
   });
@@ -268,11 +329,22 @@ describe("Imports wizard: preview and decisions", () => {
     const user = userEvent.setup();
     stubApi(
       reviewHandlers(() =>
-        json({ code: "fx_rate_required", message: "A recorded FX rate is required.", field: "fx_rate_id", request_id: null }, 422),
+        json(
+          {
+            code: "fx_rate_required",
+            message: "A recorded FX rate is required.",
+            field: "fx_rate_id",
+            request_id: null,
+          },
+          422,
+        ),
       ),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Decision for row 4" }), "accept");
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Decision for row 4" }),
+      "accept",
+    );
     await user.click(screen.getByRole("button", { name: /Approve and post/ }));
     expect(await screen.findByLabelText(/Recorded FX rate ID/)).toBeInTheDocument();
   });
@@ -283,12 +355,15 @@ describe("Imports wizard: preview and decisions", () => {
       counters: { ...detail().counters, accepted: 2, skipped: 0, rejected: 2 },
     });
     const postedRows = ROWS.map((r) =>
-      r.row_number <= 2 ? { ...r, status: "posted" as const } : { ...r, status: "rejected" as const },
+      r.row_number <= 2
+        ? { ...r, status: "posted" as const }
+        : { ...r, status: "rejected" as const },
     );
     stubApi(
       baseHandlers({
         [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(posted),
-        [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () => json({ items: postedRows, next_cursor: null }),
+        [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () =>
+          json({ items: postedRows, next_cursor: null }),
       }),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
@@ -302,7 +377,13 @@ describe("Imports wizard: preview and decisions", () => {
     stubApi(
       baseHandlers({
         [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
-          json(detail({ status: "failed", file_error: "missing_columns", job: job({ state: "succeeded" }) })),
+          json(
+            detail({
+              status: "failed",
+              file_error: "missing_columns",
+              job: job({ state: "succeeded" }),
+            }),
+          ),
       }),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
@@ -348,11 +429,21 @@ describe("Import history", () => {
     stubApi(
       baseHandlers({
         "GET /api/v1/imports": () =>
-          json({ code: "internal_error", message: "Synthetic failure.", field: null, request_id: null }, 400),
+          json(
+            {
+              code: "internal_error",
+              message: "Synthetic failure.",
+              field: null,
+              request_id: null,
+            },
+            400,
+          ),
       }),
     );
     renderPage();
-    expect(await screen.findByText(/Could not load imports: Synthetic failure./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Could not load imports: Synthetic failure./),
+    ).toBeInTheDocument();
   });
 
   it("shows the empty state", async () => {
@@ -369,7 +460,9 @@ describe("review logic", () => {
     expect(totals).toMatchObject({ accept: 2, skip: 0, reject: 1, undecided: 1 });
     expect(totals.acceptedByCurrency).toEqual([{ currency: "USD", total: "-1234.30", rows: 2 }]);
     // A choice that is not allowed for the row's status is ignored.
-    expect(buildDecisions(ROWS, { 3: "accept", 4: "accept" })).toEqual([{ row_number: 4, action: "accept" }]);
+    expect(buildDecisions(ROWS, { 3: "accept", 4: "accept" })).toEqual([
+      { row_number: 4, action: "accept" },
+    ]);
   });
 
   it("polls only while the parse job is unfinished", () => {
