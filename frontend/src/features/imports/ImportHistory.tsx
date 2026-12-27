@@ -53,7 +53,12 @@ export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
                   <JobStatus job={imp.job} />
                 </td>
                 <td>
-                  <button type="button" onClick={() => { onOpen(imp.id); }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpen(imp.id);
+                    }}
+                  >
                     Open
                   </button>
                 </td>

@@ -229,7 +229,7 @@ python -m uv run pytest                     # unit + integration (Docker require
 python -m uv run pytest -m "not integration" # unit only
 
 # frontend/
-pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test --run && pnpm build
+pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test --run && pnpm build
 ```
 
 Integration tests (`@pytest.mark.integration`) start one session-scoped `postgres:17-alpine`
@@ -244,7 +244,7 @@ cd backend && python -m uv run python scripts/export_openapi.py   # -> frontend/
 cd frontend && pnpm gen:api                                        # -> frontend/src/api/schema.d.ts
 ```
 
-Commit both files whenever an API contract changes; CI fails if `openapi.json` is stale.
+Commit both files whenever an API contract changes; CI fails if either file is stale.
 
 ## API conventions
 

@@ -15,8 +15,7 @@ export function json(body: unknown, status = 200): Response {
  */
 export function stubApi(handlers: Record<string, Handler>) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init: RequestInit = {}) => {
-    const url =
-      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const key = `${init.method ?? "GET"} ${url.split("?")[0]}`;
     const handler = handlers[key];
     if (!handler) return Promise.reject(new Error(`Unexpected request: ${key}`));

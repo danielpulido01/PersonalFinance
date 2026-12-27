@@ -23,15 +23,28 @@ export function ImportsPage() {
       <h1>Imports</h1>
       {importId ? (
         <>
-          <button type="button" onClick={() => { setParams({}); }}>
+          <button
+            type="button"
+            onClick={() => {
+              setParams({});
+            }}
+          >
             Start a new import
           </button>
           <ImportReview importId={importId} reimport={reimportOf === importId} />
         </>
       ) : (
-        <NewImportForm onUploaded={(created) => { open(created.id, created.reimport); }} />
+        <NewImportForm
+          onUploaded={(created) => {
+            open(created.id, created.reimport);
+          }}
+        />
       )}
-      <ImportHistory onOpen={(id) => { open(id); }} />
+      <ImportHistory
+        onOpen={(id) => {
+          open(id);
+        }}
+      />
     </div>
   );
 }

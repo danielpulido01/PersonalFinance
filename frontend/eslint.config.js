@@ -1,4 +1,5 @@
 import js from "@eslint/js";
+import pluginQuery from "@tanstack/eslint-plugin-query";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
@@ -8,7 +9,11 @@ export default tseslint.config(
   { ignores: ["dist", "coverage", "node_modules", ".worktrees", "src/api/schema.d.ts"] },
   {
     files: ["**/*.{ts,tsx}"],
-    extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked],
+    extends: [
+      js.configs.recommended,
+      ...tseslint.configs.strictTypeChecked,
+      ...pluginQuery.configs["flat/recommended"],
+    ],
     languageOptions: {
       ecmaVersion: 2023,
       globals: globals.browser,

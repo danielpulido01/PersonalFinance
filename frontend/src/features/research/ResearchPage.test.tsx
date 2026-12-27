@@ -4,7 +4,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { createQueryClient } from "../../api/queryClient";
 import { json, stubApi } from "../../test/fetchStub";
-import type { ChunkDetail, IssuerFacts, MacroObservations, SearchResponse, WatchlistItem } from "./api";
+import type {
+  ChunkDetail,
+  IssuerFacts,
+  MacroObservations,
+  SearchResponse,
+  WatchlistItem,
+} from "./api";
 import { formatDecimal, segments, toPoints } from "./format";
 import { ResearchPage } from "./ResearchPage";
 
@@ -213,7 +219,9 @@ describe("Research page", () => {
     expect(note).toHaveTextContent("Public research only");
     expect(note).toHaveTextContent("private accounts");
     expect(note).toHaveTextContent("no AI model key is required");
-    expect(await screen.findByText("Synthetic Widgets Corp", { selector: "td" })).toBeInTheDocument();
+    expect(
+      await screen.findByText("Synthetic Widgets Corp", { selector: "td" }),
+    ).toBeInTheDocument();
   });
 
   it("adds issuers by ticker or CIK", async () => {
@@ -274,7 +282,9 @@ describe("Research page", () => {
     expect(results.querySelector("img")).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "Show full passage" }));
-    expect(await screen.findByText(/Full passage\./)).toHaveTextContent('<script>alert("x")</script>');
+    expect(await screen.findByText(/Full passage\./)).toHaveTextContent(
+      '<script>alert("x")</script>',
+    );
     expect(document.querySelector("script")).toBeNull();
   });
 

@@ -58,7 +58,13 @@ export function TotalValue({ total, currency }: { total: Total | undefined; curr
   );
 }
 
-export function QualityBadge({ quality, reason }: { quality: Quality; reason?: string | null | undefined }) {
+export function QualityBadge({
+  quality,
+  reason,
+}: {
+  quality: Quality;
+  reason?: string | null | undefined;
+}) {
   if (quality === "ok") return <span className="badge">OK</span>;
   return <ReasonBadge reason={reason || quality} />;
 }

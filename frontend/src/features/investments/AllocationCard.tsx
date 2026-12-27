@@ -18,7 +18,13 @@ function itemLabel(i: AllocationItem): string {
   return i.kind === "cash" ? `Cash (${i.native_currency})` : (i.symbol ?? "Unknown");
 }
 
-function AllocTooltip({ active, payload }: { active?: boolean; payload?: { payload?: { label: string; text: string } }[] }) {
+function AllocTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: { payload?: { label: string; text: string } }[];
+}) {
   const row = payload?.[0]?.payload;
   if (!active || !row) return null;
   return (
@@ -58,7 +64,9 @@ export function AllocationCard({
       </>
     );
   else {
-    const items = [...allocation.items].sort((a, b) => (toChartNumber(b.weight) ?? 0) - (toChartNumber(a.weight) ?? 0));
+    const items = [...allocation.items].sort(
+      (a, b) => (toChartNumber(b.weight) ?? 0) - (toChartNumber(a.weight) ?? 0),
+    );
     const data = items.map((i) => ({
       label: itemLabel(i),
       weight: (toChartNumber(i.weight) ?? 0) * 100,
@@ -81,10 +89,24 @@ export function AllocationCard({
           <figure className="trend-figure" aria-label="Allocation by holding">
             <div className="trend-chart">
               <ResponsiveContainer width="100%" height={Math.max(120, data.length * 32 + 40)}>
-                <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 8 }}>
+                <BarChart
+                  data={data}
+                  layout="vertical"
+                  margin={{ top: 4, right: 24, bottom: 4, left: 8 }}
+                >
                   <CartesianGrid stroke="#e7e7e7" horizontal={false} />
-                  <XAxis type="number" domain={[0, 100]} unit="%" tick={{ fill: "#666666", fontSize: 12 }} />
-                  <YAxis type="category" dataKey="label" width={96} tick={{ fill: "#191919", fontSize: 12 }} />
+                  <XAxis
+                    type="number"
+                    domain={[0, 100]}
+                    unit="%"
+                    tick={{ fill: "#666666", fontSize: 12 }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="label"
+                    width={96}
+                    tick={{ fill: "#191919", fontSize: 12 }}
+                  />
                   <Tooltip content={<AllocTooltip />} cursor={{ fill: "#f2f2f2" }} />
                   <Bar
                     dataKey="weight"
@@ -105,8 +127,12 @@ export function AllocationCard({
             <thead>
               <tr>
                 <th scope="col">Holding</th>
-                <th scope="col" className="num">Market value</th>
-                <th scope="col" className="num">Weight</th>
+                <th scope="col" className="num">
+                  Market value
+                </th>
+                <th scope="col" className="num">
+                  Weight
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -124,7 +150,11 @@ export function AllocationCard({
         </details>
         <dl className="counters">
           <dt>Securities</dt>
-          <dd>{allocation.securities_weight !== null ? formatPercent(allocation.securities_weight) : "—"}</dd>
+          <dd>
+            {allocation.securities_weight !== null
+              ? formatPercent(allocation.securities_weight)
+              : "—"}
+          </dd>
           <dt>Cash</dt>
           <dd>{allocation.cash_weight !== null ? formatPercent(allocation.cash_weight) : "—"}</dd>
         </dl>

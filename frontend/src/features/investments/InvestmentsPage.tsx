@@ -45,7 +45,9 @@ export function InvestmentsPage() {
   const waiting = !ready || currency === null;
   const hPending = waiting || holdings.isPending;
   const pPending = !invalid && (waiting || performance.isPending);
-  const pError = invalid ? new Error("Choose a start date before the end date.") : performance.error;
+  const pError = invalid
+    ? new Error("Choose a start date before the end date.")
+    : performance.error;
   const symbols = useMemo(
     () =>
       new Map(
