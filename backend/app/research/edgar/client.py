@@ -7,11 +7,11 @@ Guarantees (blueprint 5.3 and the section 9 egress allowlist):
 * Only ``https`` URLs on :data:`~app.research.edgar.cik.ALLOWED_HOSTS`; redirects are followed
   manually and only to allowlisted hosts (anything else raises :class:`EdgarRedirectError`).
 * Every request (retries and redirects included) takes a slot of the shared rate limiter.
-* HTTP 429 / 5xx / transport errors are retried with exponential backoff (``Retry-After``
-  honoured, capped) for a bounded number of attempts.
+* HTTP 429 / 5xx / transport errors / undecodable compressed bodies are retried with exponential
+  backoff (``Retry-After`` honoured, capped) for a bounded number of attempts.
 * Conditional requests (``If-None-Match`` / ``If-Modified-Since``) against the response cache; a
   304 serves the cached body. A cached entry validated within ``cache_ttl`` is served without
-  any request at all.
+  any request at all. :meth:`EdgarClient.get_json` only stores and serves bodies that parse.
 """
 
 from __future__ import annotations
@@ -103,6 +103,14 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _parse_json(body: bytes) -> Any:
+    return json.loads(body, parse_float=Decimal)
+
+
+def _keep_bytes(body: bytes) -> bytes:
+    return body
+
+
 @dataclass(frozen=True)
 class FetchResult:
     """A source document plus its provenance."""
@@ -118,7 +126,7 @@ class FetchResult:
     origin: str
 
     def json(self) -> Any:
-        return json.loads(self.body, parse_float=Decimal)
+        return _parse_json(self.body)
 
     def provenance(self) -> dict[str, Any]:
         return {
@@ -186,11 +194,25 @@ class EdgarClient:
         self.close()
 
     def get(self, url: str) -> FetchResult:
+        return self._fetch(url, _keep_bytes)[1]
+
+    def get_json(self, url: str) -> tuple[Any, FetchResult]:
+        return self._fetch(url, _parse_json)
+
+    def _fetch[T](self, url: str, parse: Callable[[bytes], T]) -> tuple[T, FetchResult]:
+        """Fetch through the cache. A body that ``parse`` rejects (``ValueError``) is never stored,
+        and an already stored one is ignored: neither served nor revalidated."""
         check_url(url)
         cached = self._cache.get(url)
+        if cached is not None:
+            try:
+                cached_doc = parse(cached.body)
+            except ValueError:
+                logger.warning("sec_cache_unparseable", extra={"url": url})
+                cached = None
         now = self._clock()
         if cached is not None and now - cached.validated_at < self._ttl:
-            return self._from_cache(cached, "cache")
+            return cached_doc, self._from_cache(cached, "cache")
 
         headers: dict[str, str] = {}
         if cached is not None:
@@ -206,11 +228,15 @@ class EdgarClient:
                 raise EdgarHttpError(304)
             self._cache.touch(url, now)
             logger.info("sec_fetch", extra={"url": url, "status": 304})
-            return self._from_cache(cached, "not_modified", validated_at=now)
+            return cached_doc, self._from_cache(cached, "not_modified", validated_at=now)
         if response.status_code == 404:
             raise EdgarNotFoundError("sec_not_found")
         if response.status_code != 200:
             raise EdgarHttpError(response.status_code)
+        try:
+            doc = parse(body)
+        except ValueError:  # e.g. an HTML error page served with status 200
+            raise EdgarHttpError(502) from None
 
         entry = CachedResponse(
             url=url,
@@ -224,14 +250,7 @@ class EdgarClient:
         )
         self._cache.put(entry)
         logger.info("sec_fetch", extra={"url": url, "status": 200, "bytes": len(body)})
-        return self._from_cache(entry, "network")
-
-    def get_json(self, url: str) -> tuple[Any, FetchResult]:
-        result = self.get(url)
-        try:
-            return result.json(), result
-        except ValueError:
-            raise EdgarHttpError(502) from None
+        return doc, self._from_cache(entry, "network")
 
     @staticmethod
     def _from_cache(
@@ -292,8 +311,10 @@ class EdgarClient:
                         body = self._read_limited(response)
                 finally:
                     response.close()
-            except httpx.TransportError as exc:
-                response = None  # a body that broke off mid-read is retried like a lost request
+            except (httpx.TransportError, httpx.DecodingError) as exc:
+                # A body that broke off mid-read or does not decompress is retried like a lost
+                # request.
+                response = None
                 logger.warning(
                     "sec_transport_error", extra={"url": target, "exc_type": type(exc).__name__}
                 )
