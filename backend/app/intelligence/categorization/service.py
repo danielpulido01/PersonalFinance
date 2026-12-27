@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session, aliased
 from app.core.errors import AppError
 from app.core.models import Workspace
 from app.core.pagination import DateIdCursor, split_page
+from app.core.scoped import find_scoped, get_scoped
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.intelligence.categorization.engine import (
     Features,
@@ -173,17 +174,21 @@ def category_path(category: Category, by_id: dict[uuid.UUID, Category]) -> str:
 
 
 def _get_category(session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID) -> Category:
-    category = session.get(Category, category_id)
-    if category is None or category.workspace_id != workspace_id:
-        raise _err("category_not_found", "The category was not found.", status=404)
-    return category
+    return get_scoped(
+        session,
+        Category,
+        category_id,
+        workspace_id,
+        code="category_not_found",
+        message="The category was not found.",
+    )
 
 
 def _active_category(
     session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID, field: str
 ) -> Category:
-    category = session.get(Category, category_id)
-    if category is None or category.workspace_id != workspace_id:
+    category = find_scoped(session, Category, category_id, workspace_id)
+    if category is None:
         raise _err("unknown_category", "The category does not exist.", field=field)
     if not category.active:
         raise _err("inactive_category", "The category is inactive.", field=field)
@@ -325,11 +330,18 @@ def list_rules(session: Session, workspace_id: uuid.UUID) -> list[CategoryRule]:
     )
 
 
-def get_rule(session: Session, workspace_id: uuid.UUID, rule_id: uuid.UUID) -> CategoryRule:
-    rule = session.get(CategoryRule, rule_id)
-    if rule is None or rule.workspace_id != workspace_id:
-        raise _err("rule_not_found", "The rule was not found.", status=404)
-    return rule
+def get_rule(
+    session: Session, workspace_id: uuid.UUID, rule_id: uuid.UUID, *, for_update: bool = False
+) -> CategoryRule:
+    return get_scoped(
+        session,
+        CategoryRule,
+        rule_id,
+        workspace_id,
+        code="rule_not_found",
+        message="The rule was not found.",
+        for_update=for_update,
+    )
 
 
 def create_rule(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> CategoryRule:
@@ -364,13 +376,7 @@ def update_rule(
     expected_version: int,
 ) -> CategoryRule:
     """Replace a rule's definition (optimistic on ``version``); the version is bumped."""
-    rule = session.scalars(
-        select(CategoryRule)
-        .where(CategoryRule.workspace_id == workspace_id, CategoryRule.id == rule_id)
-        .with_for_update()
-    ).one_or_none()
-    if rule is None:
-        raise _err("rule_not_found", "The rule was not found.", status=404)
+    rule = get_rule(session, workspace_id, rule_id, for_update=True)
     _check_version(rule, expected_version)
     values = _validated(session, workspace_id, data)
     if _rule_name_taken(session, workspace_id, values["name"], exclude=rule.id):
@@ -839,10 +845,14 @@ class CategorizeResult:
 
 
 def _load_event(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> SourceEvent:
-    event = session.get(SourceEvent, event_id)
-    if event is None or event.workspace_id != workspace_id:
-        raise _err("event_not_found", "The transaction was not found.", status=404)
-    return event
+    return get_scoped(
+        session,
+        SourceEvent,
+        event_id,
+        workspace_id,
+        code="event_not_found",
+        message="The transaction was not found.",
+    )
 
 
 def _active_link(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> EntrySource:
@@ -1087,10 +1097,8 @@ def lineage(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> L
     staged_id = event.canonical_payload.get("staged_row_id")
     if staged_id:
         try:
-            staged = session.get(StagedRow, uuid.UUID(str(staged_id)))
+            staged = find_scoped(session, StagedRow, uuid.UUID(str(staged_id)), workspace_id)
         except ValueError:
-            staged = None
-        if staged is not None and staged.workspace_id != workspace_id:
             staged = None
     links = list(
         session.execute(
