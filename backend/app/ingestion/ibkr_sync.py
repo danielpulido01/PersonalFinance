@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any, Final
 
 from sqlalchemy.orm import Session
 
+from app.backup.retention import retention_until_for
 from app.core.config import Settings
 from app.core.storage import StorageError, open_blob_store
 from app.ingestion.errors import ImportFileError
@@ -136,6 +137,7 @@ def ibkr_sync_job(session: Session, ctx: JobContext) -> None:
             data=statement.data,
             store=store,
             max_bytes=ctx.settings.import_max_file_bytes,
+            retention_until=retention_until_for(ctx.settings, datetime.now(UTC).date()),
             actor="worker",
             sync=coverage(ctx.job_id, requested, statement),
         )
