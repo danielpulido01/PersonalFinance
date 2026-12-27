@@ -20,9 +20,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.market_data.fx import USD_CRC, FxObservation, RateBasis, ResolvedRate, lookup_rate
 from app.market_data.fx_csv import FxCsvLayout, parse_fx_csv
-from app.market_data.fx_store import DbFxProvider, RowOutcome, import_fx_rows
+from app.market_data.fx_store import DbFxProvider, import_fx_rows
 from app.market_data.models import FxRate, PriceKind
 from app.market_data.providers import DateRange, FxProvider
+from app.market_data.revisions import RowOutcome
 from tests.support.api import api_client, make_settings
 
 pytestmark = pytest.mark.integration
