@@ -2,7 +2,9 @@
 
 Candidates (``private.transfer_match`` rows with status ``proposed``) pair an **outflow** event
 (``event_a``, amount < 0) with an **inflow** event (``event_b``, amount > 0) in two different
-owner cash/card accounts:
+owner cash/card accounts. An event is a bank/card statement row or a broker cash **deposit or
+withdrawal**; other broker cash (dividends, withholding tax, interest, fees) is income or expense
+and is never a candidate. Rules:
 
 * opposite sign, same absolute amount and currency, booked within a configurable window of
   business days (Mon-Fri; default 3, ``Settings.transfer_match_window_business_days``);
@@ -39,7 +41,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -82,6 +84,9 @@ TRANSFERABLE_SUBTYPES: Final = frozenset(
     }
 )
 CASH_EVENT_TYPE: Final = "cash_transaction"
+BROKER_CASH_EVENT_TYPE: Final = "broker_cash"
+#: ``kind`` of the broker cash events that move money across the portfolio boundary.
+BROKER_TRANSFER_KINDS: Final = frozenset({"deposit", "withdrawal"})
 _SCORE_QUANTUM: Final = Decimal("0.0001")
 _MIN_REFERENCE_LEN: Final = 4
 
@@ -341,7 +346,13 @@ def _eligible_events(workspace_id: uuid.UUID) -> Any:
         )
         .where(
             SourceEvent.workspace_id == workspace_id,
-            SourceEvent.event_type == CASH_EVENT_TYPE,
+            or_(
+                SourceEvent.event_type == CASH_EVENT_TYPE,
+                and_(
+                    SourceEvent.event_type == BROKER_CASH_EVENT_TYPE,
+                    SourceEvent.canonical_payload["kind"].astext.in_(sorted(BROKER_TRANSFER_KINDS)),
+                ),
+            ),
             Account.status == AccountStatus.ACTIVE,
             Account.type.in_([AccountType.ASSET, AccountType.LIABILITY]),
             Account.subtype.in_(sorted(TRANSFERABLE_SUBTYPES)),
