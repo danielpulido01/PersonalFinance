@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -74,7 +75,7 @@ class RecordingProvider:
         self.calls: list[dict[str, str]] = []
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse:
         self.calls.append({"system": system, "user": user_content})
         body = json.dumps({"claims": [], "limitations": [], "as_of_date": "2024-12-31"})

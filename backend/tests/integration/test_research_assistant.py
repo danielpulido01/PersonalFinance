@@ -21,7 +21,7 @@ import pytest
 import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -337,7 +337,7 @@ class FakeProvider:
         self.calls: list[str] = []
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse:
         self.calls.append(user_content)
         text = self.payload if isinstance(self.payload, str) else json.dumps(self.payload)
@@ -369,7 +369,7 @@ def test_valid_model_answer_is_accepted(app: FastAPI, api: TestClient) -> None:
     assert body["model_available"] is True
     assert (answer["status"], answer["mode"]) == ("answered", "model")
     assert (
-        answer["model"] | {"used": True, "model_id": "fake-model", "prompt_version": "p1"}
+        answer["model"] | {"used": True, "model_id": "fake-model", "prompt_version": "p2"}
         == (answer["model"])
     )
     assert answer["model"]["input_tokens"] == 100 and "Annual data only." in answer["limitations"]

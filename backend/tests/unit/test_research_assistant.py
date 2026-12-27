@@ -22,7 +22,12 @@ from app.research.assistant.numbers import (
 from app.research.assistant.parser import IssuerRef, parse_question
 from app.research.assistant.prompt import build_user_content
 from app.research.assistant.redact import redact_question
-from app.research.assistant.schemas import Claim, Evidence, ParsedQuestion
+from app.research.assistant.schemas import (
+    MAX_LIMITATION_CHARS,
+    Claim,
+    Evidence,
+    ParsedQuestion,
+)
 from app.research.assistant.template import fmt_amount, template_claims
 from app.research.assistant.validate import GroundingError, check_claims, parse_model_answer
 
@@ -332,6 +337,16 @@ def test_parse_model_answer_strict_contract() -> None:
         parse_model_answer(json.dumps({**good, "claims": []}), packet)
     with pytest.raises(GroundingError, match="limitation"):
         parse_model_answer(json.dumps({**good, "limitations": ["<img src=x>"]}), packet)
+    for missing in ("limitations", "as_of_date"):
+        partial = {k: v for k, v in good.items() if k != missing}
+        with pytest.raises(GroundingError, match=rf"schema \({missing}\)"):
+            parse_model_answer(json.dumps(partial), packet)
+    # The limit applies to the trimmed text.
+    longest = "x" * MAX_LIMITATION_CHARS
+    _, limits = parse_model_answer(json.dumps({**good, "limitations": [f" {longest} "]}), packet)
+    assert limits == [longest]
+    with pytest.raises(GroundingError, match=r"schema \(limitations\.0\)"):
+        parse_model_answer(json.dumps({**good, "limitations": [longest + "x"]}), packet)
 
 
 def test_prompt_contains_only_packet_data() -> None:
