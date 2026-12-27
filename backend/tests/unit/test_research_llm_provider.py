@@ -12,7 +12,6 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
-from app.core.config import Settings
 from app.research.assistant.provider import (
     AnthropicProvider,
     ProviderError,
@@ -20,21 +19,18 @@ from app.research.assistant.provider import (
     llm_configured,
 )
 from app.research.assistant.schemas import MODEL_OUTPUT_SCHEMA
+from tests.support.api import make_settings
 
 FAKE_KEY = "sk-ant-synthetic-test-key-000000"
 
 
-def _settings(**kw: Any) -> Settings:
-    return Settings(_env_file=None, env="test", **kw)  # type: ignore[call-arg]
-
-
 def test_provider_disabled_without_key_and_explicit_opt_in() -> None:
-    assert build_provider(_settings()) is None
-    assert build_provider(_settings(anthropic_api_key=SecretStr(FAKE_KEY))) is None
-    assert build_provider(_settings(research_llm_enabled=True)) is None
-    assert build_provider(_settings(research_llm_enabled=True, anthropic_api_key="  ")) is None
-    assert not llm_configured(_settings(research_llm_enabled=True))
-    settings = _settings(research_llm_enabled=True, anthropic_api_key=SecretStr(FAKE_KEY))
+    assert build_provider(make_settings()) is None
+    assert build_provider(make_settings(anthropic_api_key=SecretStr(FAKE_KEY))) is None
+    assert build_provider(make_settings(research_llm_enabled=True)) is None
+    assert build_provider(make_settings(research_llm_enabled=True, anthropic_api_key="  ")) is None
+    assert not llm_configured(make_settings(research_llm_enabled=True))
+    settings = make_settings(research_llm_enabled=True, anthropic_api_key=SecretStr(FAKE_KEY))
     assert llm_configured(settings)
     provider = build_provider(settings)
     assert isinstance(provider, AnthropicProvider)

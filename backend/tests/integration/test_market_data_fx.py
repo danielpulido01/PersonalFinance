@@ -15,19 +15,15 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
-from app.core.config import Settings
-from app.main import create_app
 from app.market_data.fx import USD_CRC, FxObservation, RateBasis, ResolvedRate, lookup_rate
 from app.market_data.fx_csv import FxCsvLayout, parse_fx_csv
 from app.market_data.fx_store import DbFxProvider, RowOutcome, import_fx_rows
 from app.market_data.models import FxRate, PriceKind
 from app.market_data.providers import DateRange, FxProvider
+from tests.support.api import api_client, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -46,25 +42,7 @@ def source(session_factory: sessionmaker[Session]) -> Iterator[str]:
 
 @pytest.fixture
 def api(postgres_url: str) -> Iterator[TestClient]:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
-    )
-    app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    with TestClient(
-        app, raise_server_exceptions=False, headers={"Origin": "http://testserver"}
-    ) as client:
+    with api_client(make_settings(database_url=postgres_url)) as client:
         yield client
 
 

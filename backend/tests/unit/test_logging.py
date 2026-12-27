@@ -10,6 +10,7 @@ from uvicorn.config import LOGGING_CONFIG
 from app.core.logging import JsonFormatter, configure_logging, request_id_var
 from app.core.middleware import UNMATCHED_ROUTE
 from app.main import create_app
+from tests.support.api import make_settings
 
 SECRET = "SECRET-ACCT-998877"
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
@@ -76,10 +77,8 @@ def test_uvicorn_error_logs_exception_type_only(
 def test_create_app_takes_over_uvicorn_loggers(
     restore_logging: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from app.core.config import Settings
-
     logging.config.dictConfig(LOGGING_CONFIG)
-    create_app(Settings(_env_file=None, log_level="INFO"))  # type: ignore[call-arg]
+    create_app(make_settings(log_level="INFO"))
 
     _raise_and_log_like_uvicorn()
 

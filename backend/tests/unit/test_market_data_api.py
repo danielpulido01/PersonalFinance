@@ -5,15 +5,13 @@ The session dependency is stubbed (auth is covered by test_route_auth / test_aut
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Iterator
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
+from tests.support.api import client_for, login_as
 
 URL = "/api/v1/market-data"
 ORIGIN = {"Origin": "http://testserver"}
@@ -22,16 +20,8 @@ CSV = b"date,base_currency,quote_currency,kind,rate,source\n2026-01-02,USD,CRC,m
 
 @pytest.fixture
 def api(app: FastAPI) -> Iterator[TestClient]:
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    with TestClient(app, raise_server_exceptions=False, headers=ORIGIN) as client:
+    login_as(app)
+    with client_for(app) as client:
         yield client
 
 

@@ -25,9 +25,6 @@ from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
-from app.core.config import Settings
 from app.core.workspaces import create_workspace
 from app.main import create_app
 from app.research.assistant.provider import AnthropicProvider, ProviderResponse
@@ -47,6 +44,7 @@ from app.research.models import (
 )
 from tests.support import filing_fixtures as ff
 from tests.support import sec_fixtures as fx
+from tests.support.api import client_for, login_as, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -82,11 +80,8 @@ def _clean(session_factory: sessionmaker[Session]) -> Iterator[None]:
 
 
 def _app(postgres_url: str, tmp_path: Path, **kw: Any) -> FastAPI:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
+    settings = make_settings(
+        database_url=postgres_url,
         sec_user_agent=UA,
         sec_requests_per_second=10,
         sec_cache_ttl_seconds=0,
@@ -95,20 +90,8 @@ def _app(postgres_url: str, tmp_path: Path, **kw: Any) -> FastAPI:
         **kw,
     )
     app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
+    login_as(app)
     return app
-
-
-def _client(app: FastAPI) -> TestClient:
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
 
 
 @pytest.fixture
@@ -118,7 +101,7 @@ def app(postgres_url: str, tmp_path: Path) -> FastAPI:
 
 @pytest.fixture
 def api(app: FastAPI) -> Iterator[TestClient]:
-    with _client(app) as client:
+    with client_for(app) as client:
         yield client
 
 
@@ -476,7 +459,7 @@ def test_token_budget_caps_model_use(postgres_url: str, tmp_path: Path) -> None:
     app = _app(postgres_url, tmp_path, research_llm_daily_token_budget=0)
     provider = FakeProvider({"claims": [], "limitations": [], "as_of_date": "2024-03-01"})
     _with_provider(app, provider)
-    with _client(app) as api:
+    with client_for(app) as api:
         _seed_sec(api)
         body = _ask(api, "SYNW net income 2023", as_of="2024-03-01")
     assert provider.calls == []
