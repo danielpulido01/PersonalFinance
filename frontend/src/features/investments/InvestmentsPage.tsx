@@ -60,52 +60,54 @@ export function InvestmentsPage() {
 
   return (
     <section aria-labelledby="investments-title">
-      <h1 id="investments-title">Investments</h1>
-      <p className="muted">
-        Report currency: <strong>{currency ?? "home currency"}</strong> (switch in the header).
-      </p>
-      <form
-        className="inline-form range-filter"
-        aria-label="Performance period"
-        onSubmit={(e) => {
-          e.preventDefault();
-        }}
-      >
-        <label>
-          From{" "}
-          <input
-            type="date"
-            value={period.start}
-            onChange={(e) => {
-              if (e.target.value) setPeriod({ ...period, start: e.target.value });
-            }}
-          />
-        </label>
-        <label>
-          To (as of){" "}
-          <input
-            type="date"
-            value={period.end}
-            onChange={(e) => {
-              if (e.target.value) setPeriod({ ...period, end: e.target.value });
-            }}
-          />
-        </label>
-        <div role="group" aria-label="Period presets" className="presets">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={p.period.start === period.start && p.period.end === period.end}
-              onClick={() => {
-                setPeriod(p.period);
+      <header className="page-head">
+        <h1 id="investments-title">Investments</h1>
+        <p className="muted">
+          Reported in <strong>{currency ?? "home currency"}</strong>
+        </p>
+        <form
+          className="inline-form range-filter"
+          aria-label="Performance period"
+          onSubmit={(e) => {
+            e.preventDefault();
+          }}
+        >
+          <label>
+            From{" "}
+            <input
+              type="date"
+              value={period.start}
+              onChange={(e) => {
+                if (e.target.value) setPeriod({ ...period, start: e.target.value });
               }}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </form>
+            />
+          </label>
+          <label>
+            To (as of){" "}
+            <input
+              type="date"
+              value={period.end}
+              onChange={(e) => {
+                if (e.target.value) setPeriod({ ...period, end: e.target.value });
+              }}
+            />
+          </label>
+          <div role="group" aria-label="Period presets" className="presets">
+            {presets.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                aria-pressed={p.period.start === period.start && p.period.end === period.end}
+                onClick={() => {
+                  setPeriod(p.period);
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </form>
+      </header>
       {invalid && (
         <p role="alert" className="error">
           The start date must be before the end date.

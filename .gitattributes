@@ -5,3 +5,5 @@
 *.jpg binary
 *.xlsx binary
 *.pdf binary
+# cmd.exe can misparse labels in LF-only batch files.
+*.cmd text eol=crlf

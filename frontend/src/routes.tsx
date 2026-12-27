@@ -6,7 +6,7 @@ import { OverviewPage } from "./features/overview/OverviewPage";
 import { ResearchPage } from "./features/research/ResearchPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { TransactionsPage } from "./features/transactions/TransactionsPage";
-import { PlaceholderPage } from "./components/PlaceholderPage";
+import { NotFoundPage } from "./components/NotFoundPage";
 import { AuthGuard } from "./features/auth/AuthGuard";
 import { LoginPage } from "./features/auth/LoginPage";
 import { SetupPage } from "./features/auth/SetupPage";
@@ -28,7 +28,7 @@ export const routes: RouteObject[] = [
           { path: "investments", element: <InvestmentsPage /> },
           { path: "research", element: <ResearchPage /> },
           { path: "settings", element: <SettingsPage /> },
-          { path: "*", element: <PlaceholderPage title="Not found" /> },
+          { path: "*", element: <NotFoundPage /> },
         ],
       },
     ],

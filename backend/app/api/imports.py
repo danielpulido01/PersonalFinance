@@ -43,9 +43,9 @@ from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ingestion.reconciliation import compute_batch_reconciliation
 from app.ingestion.staging import create_import, parse_job_for
 from app.intelligence.categorization.schemas import CategorySuggestionRead
-from app.ledger.reconciliation import compute_batch_reconciliation
 from app.portfolio.broker_import import is_broker_batch
 from app.tabular.errors import FileErrorCode, file_error_message
 

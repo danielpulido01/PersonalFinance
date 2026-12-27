@@ -108,7 +108,11 @@ function AccountForm({
       </label>
       <p className="muted">Use an alias only; never enter an account or card number.</p>
       {/* TODO(WI-08): opening balance / statement anchor input. */}
-      <button type="submit" disabled={create.isPending || label.trim() === ""}>
+      <button
+        type="submit"
+        className="btn-primary"
+        disabled={create.isPending || label.trim() === ""}
+      >
         Create account
       </button>
       <button type="button" onClick={onCancel}>
@@ -153,104 +157,112 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
         <li>Approve explicitly (nothing is posted before that)</li>
       </ol>
 
-      <h3>1. Account</h3>
-      {accounts.isPending && <p className="muted">Loading accounts…</p>}
-      {accounts.isError && (
-        <p role="alert" className="error">
-          Could not load accounts: {errorText(accounts.error)}
-        </p>
-      )}
-      {accounts.isSuccess && statementAccounts.length === 0 && !addingAccount && (
-        <p className="muted">No accounts yet. Create one to import into.</p>
-      )}
-      {accounts.isSuccess && statementAccounts.length > 0 && (
-        <label>
-          Account
-          <select
-            value={accountId}
-            onChange={(e) => {
-              setAccountId(e.target.value);
-            }}
-          >
-            <option value="">Select an account…</option>
-            {statementAccounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label} ({a.currency ?? "no currency"})
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {addingAccount ? (
-        <AccountForm
-          onCreated={(id) => {
-            setAccountId(id);
-            setAddingAccount(false);
-          }}
-          onCancel={() => {
-            setAddingAccount(false);
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => {
-            setAddingAccount(true);
-          }}
-        >
-          New account
-        </button>
-      )}
-
-      <form aria-label="Upload statement" onSubmit={onSubmit}>
-        <h3>2. Import profile and file</h3>
-        {profiles.isPending && <p className="muted">Loading profiles…</p>}
-        {profiles.isError && (
-          <p role="alert" className="error">
-            Could not load import profiles: {errorText(profiles.error)}
-          </p>
-        )}
-        {profiles.isSuccess && profiles.data.length === 0 && (
-          // TODO(WI-24): import profile editor in Settings; profiles are created via the API today.
-          <p className="muted">No import profiles yet. Create one through the API first.</p>
-        )}
-        {profiles.isSuccess && profiles.data.length > 0 && (
-          <label>
-            Import profile
-            <select
-              value={profileId}
-              onChange={(e) => {
-                setProfileId(e.target.value);
+      <div className="import-columns">
+        <div>
+          <h3>1. Account</h3>
+          {accounts.isPending && <p className="muted">Loading accounts…</p>}
+          {accounts.isError && (
+            <p role="alert" className="error">
+              Could not load accounts: {errorText(accounts.error)}
+            </p>
+          )}
+          {accounts.isSuccess && statementAccounts.length === 0 && !addingAccount && (
+            <p className="muted">No accounts yet. Create one to import into.</p>
+          )}
+          {accounts.isSuccess && statementAccounts.length > 0 && (
+            <label>
+              Account
+              <select
+                value={accountId}
+                onChange={(e) => {
+                  setAccountId(e.target.value);
+                }}
+              >
+                <option value="">Select an account…</option>
+                {statementAccounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label} ({a.currency ?? "no currency"})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {addingAccount ? (
+            <AccountForm
+              onCreated={(id) => {
+                setAccountId(id);
+                setAddingAccount(false);
+              }}
+              onCancel={() => {
+                setAddingAccount(false);
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setAddingAccount(true);
               }}
             >
-              <option value="">Select a profile…</option>
-              {profiles.data.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} v{p.version} ({p.format.toUpperCase()})
-                </option>
-              ))}
-            </select>
+              New account
+            </button>
+          )}
+        </div>
+
+        <form aria-label="Upload statement" onSubmit={onSubmit}>
+          <h3>2. Import profile and file</h3>
+          {profiles.isPending && <p className="muted">Loading profiles…</p>}
+          {profiles.isError && (
+            <p role="alert" className="error">
+              Could not load import profiles: {errorText(profiles.error)}
+            </p>
+          )}
+          {profiles.isSuccess && profiles.data.length === 0 && (
+            // TODO(WI-24): import profile editor in Settings; profiles are created via the API today.
+            <p className="muted">No import profiles yet. Create one through the API first.</p>
+          )}
+          {profiles.isSuccess && profiles.data.length > 0 && (
+            <label>
+              Import profile
+              <select
+                value={profileId}
+                onChange={(e) => {
+                  setProfileId(e.target.value);
+                }}
+              >
+                <option value="">Select a profile…</option>
+                {profiles.data.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} v{p.version} ({p.format.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            Statement file
+            <input
+              type="file"
+              accept={ACCEPT}
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null);
+              }}
+            />
           </label>
-        )}
-        <label>
-          Statement file
-          <input
-            type="file"
-            accept={ACCEPT}
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-            }}
-          />
-        </label>
-        <button type="submit" disabled={upload.isPending || !file || !accountId || !profileId}>
-          {upload.isPending ? "Uploading…" : "Upload"}
-        </button>
-        {upload.isError && (
-          <p role="alert" className="error">
-            Upload failed: {errorText(upload.error)}
-          </p>
-        )}
-      </form>
+          <button
+            type="submit"
+            className="btn-primary"
+            disabled={upload.isPending || !file || !accountId || !profileId}
+          >
+            {upload.isPending ? "Uploading…" : "Upload"}
+          </button>
+          {upload.isError && (
+            <p role="alert" className="error">
+              Upload failed: {errorText(upload.error)}
+            </p>
+          )}
+        </form>
+      </div>
     </section>
   );
 }

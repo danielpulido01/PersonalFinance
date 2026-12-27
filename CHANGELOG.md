@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/). All data referenced here is synthetic.
 
+## [Unreleased]
+
+### Added
+
+- Design system for the frontend, documented in `DESIGN.md`: tokens, a shared chart theme,
+  self-hosted Archivo, an icon set and a responsive layout for every page.
+- Coverage floor on Net worth and Portfolio value: one tile per balance or holding, laid when
+  known, hatched when it needs checking and bare when missing.
+- `PRODUCT.md`, and the Impeccable and frontend-design skills with Impeccable's design hook.
+
+### Changed
+
+- Report amounts and headline percentages show two decimals, with the exact value in the tooltip.
+  A nonzero value that would round to zero is shown in full.
+- The transaction lineage drawer is a modal dialog: it takes focus, closes with Escape and returns
+  focus to the button that opened it.
+- Unknown addresses show a real "Not found" page.
+
 ## [0.1.0] - 2026-12-26
 
 First local release of the MVP (blueprint milestones M1-M8, issues WI-01 to WI-25).

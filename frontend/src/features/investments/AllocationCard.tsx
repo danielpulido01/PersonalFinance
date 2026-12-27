@@ -1,4 +1,5 @@
-import { formatMoney } from "../../lib/money";
+import { AXIS, CATEGORY_TICK, GRID_COLOR, HOVER_FILL, SERIES } from "../../lib/chartTheme";
+import { formatMoney, roundForDisplay } from "../../lib/money";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { errorText } from "../overview/errors";
 import { formatPercent, toChartNumber } from "../overview/format";
@@ -8,11 +9,10 @@ import { methodLabel, portfolioReason, str } from "./format";
 import { CoverageLabel, NotAvailable } from "./parts";
 
 /**
- * Allocation is a magnitude-per-holding job, so it is one hue (dataviz reference slot 1,
- * #257de0, passes contrast on white) with bars sorted by weight; identity is the axis label,
+ * Allocation is a magnitude-per-holding job, so it is one hue with bars sorted by weight; identity is the axis label,
  * never color. Exact weights are in the table view.
  */
-export const ALLOCATION_COLOR = "#257de0";
+const ALLOCATION_COLOR = SERIES.petrol;
 
 function itemLabel(i: AllocationItem): string {
   return i.kind === "cash" ? `Cash (${i.native_currency})` : (i.symbol ?? "Unknown");
@@ -70,7 +70,7 @@ export function AllocationCard({
     const data = items.map((i) => ({
       label: itemLabel(i),
       weight: (toChartNumber(i.weight) ?? 0) * 100,
-      text: `${formatPercent(i.weight)} · ${formatMoney(i.market_value, currency)}`,
+      text: `${formatPercent(roundForDisplay(i.weight, 4))} · ${formatMoney(roundForDisplay(i.market_value), currency)}`,
     }));
     body = (
       <>
@@ -94,20 +94,16 @@ export function AllocationCard({
                   layout="vertical"
                   margin={{ top: 4, right: 24, bottom: 4, left: 8 }}
                 >
-                  <CartesianGrid stroke="#e7e7e7" horizontal={false} />
-                  <XAxis
-                    type="number"
-                    domain={[0, 100]}
-                    unit="%"
-                    tick={{ fill: "#666666", fontSize: 12 }}
-                  />
+                  <CartesianGrid stroke={GRID_COLOR} horizontal={false} />
+                  <XAxis type="number" domain={[0, 100]} unit="%" {...AXIS} />
                   <YAxis
                     type="category"
                     dataKey="label"
                     width={96}
-                    tick={{ fill: "#191919", fontSize: 12 }}
+                    {...AXIS}
+                    tick={CATEGORY_TICK}
                   />
-                  <Tooltip content={<AllocTooltip />} cursor={{ fill: "#f2f2f2" }} />
+                  <Tooltip content={<AllocTooltip />} cursor={{ fill: HOVER_FILL }} />
                   <Bar
                     dataKey="weight"
                     name="Weight"
@@ -123,47 +119,53 @@ export function AllocationCard({
         )}
         <details>
           <summary>Table view ({items.length} lines)</summary>
-          <table className="data-table" aria-label="Allocation">
-            <thead>
-              <tr>
-                <th scope="col">Holding</th>
-                <th scope="col" className="num">
-                  Market value
-                </th>
-                <th scope="col" className="num">
-                  Weight
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <tr key={`${i.kind}-${i.account_id}-${i.instrument_id ?? i.native_currency}`}>
-                  <th scope="row">{itemLabel(i)}</th>
-                  <td className="num">
-                    <Amount value={i.market_value} currency={currency ?? null} />
-                  </td>
-                  <td className="num">{formatPercent(i.weight)}</td>
+          <div className="table-scroll">
+            <table className="data-table" aria-label="Allocation">
+              <thead>
+                <tr>
+                  <th scope="col">Holding</th>
+                  <th scope="col" className="num">
+                    Market value
+                  </th>
+                  <th scope="col" className="num">
+                    Weight
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={`${i.kind}-${i.account_id}-${i.instrument_id ?? i.native_currency}`}>
+                    <th scope="row">{itemLabel(i)}</th>
+                    <td className="num">
+                      <Amount value={i.market_value} currency={currency ?? null} />
+                    </td>
+                    <td className="num">{formatPercent(i.weight)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </details>
-        <dl className="counters">
+        <dl className="counters counters-row">
           <dt>Securities</dt>
           <dd>
             {allocation.securities_weight !== null
-              ? formatPercent(allocation.securities_weight)
+              ? formatPercent(roundForDisplay(allocation.securities_weight, 4))
               : "—"}
           </dd>
           <dt>Cash</dt>
-          <dd>{allocation.cash_weight !== null ? formatPercent(allocation.cash_weight) : "—"}</dd>
+          <dd>
+            {allocation.cash_weight !== null
+              ? formatPercent(roundForDisplay(allocation.cash_weight, 4))
+              : "—"}
+          </dd>
         </dl>
         <Excluded allocation={allocation} />
       </>
     );
   }
   return (
-    <section className="card" aria-labelledby="alloc-title">
+    <section className="card card-alloc" aria-labelledby="alloc-title">
       <h2 id="alloc-title">Allocation</h2>
       {body}
     </section>
