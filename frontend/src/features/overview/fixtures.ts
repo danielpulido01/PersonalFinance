@@ -22,11 +22,21 @@ export const WORKSPACE = {
   timezone: "America/Costa_Rica",
 };
 
-export function total(value: string | null, status: Total["status"] = "complete", reason?: string): Total {
+export function total(
+  value: string | null,
+  status: Total["status"] = "complete",
+  reason?: string,
+): Total {
   return reason ? { value, status, reason } : { value, status };
 }
 
-function account(id: string, label: string, type: Account["type"], subtype: string, currency: string): Account {
+function account(
+  id: string,
+  label: string,
+  type: Account["type"],
+  subtype: string,
+  currency: string,
+): Account {
   return {
     id,
     label,
@@ -149,7 +159,13 @@ export function partialNetWorth(): NetWorthReport {
   };
 }
 
-function monthTotals(income: string, consumption: string, fees: string, savings: string, rate: string) {
+function monthTotals(
+  income: string,
+  consumption: string,
+  fees: string,
+  savings: string,
+  rate: string,
+) {
   return {
     eligible_income: total(income),
     consumption: total(consumption),
@@ -204,7 +220,11 @@ export function cashFlow(over: Partial<CashFlowReport> = {}): CashFlowReport {
   };
 }
 
-export function reconciliation(id: string, status: AccountReconciliation["status"], last: string | null): AccountReconciliation {
+export function reconciliation(
+  id: string,
+  status: AccountReconciliation["status"],
+  last: string | null,
+): AccountReconciliation {
   return {
     account_id: id,
     currency: "USD",

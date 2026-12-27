@@ -50,7 +50,12 @@ describe("apiFetch", () => {
   it("throws ApiError with the server error shape", async () => {
     stubFetch(
       jsonResponse(
-        { code: "validation_error", message: "The request failed validation.", field: "limit", request_id: "req-1234" },
+        {
+          code: "validation_error",
+          message: "The request failed validation.",
+          field: "limit",
+          request_id: "req-1234",
+        },
         422,
       ),
     );
@@ -64,7 +69,12 @@ describe("apiFetch", () => {
   });
 
   it("maps non-JSON errors to http_error with the request id header", async () => {
-    stubFetch(new Response("<html>bad gateway</html>", { status: 502, headers: { "X-Request-ID": "req-5678" } }));
+    stubFetch(
+      new Response("<html>bad gateway</html>", {
+        status: 502,
+        headers: { "X-Request-ID": "req-5678" },
+      }),
+    );
     const error = (await apiFetch("/x").catch((e: unknown) => e)) as ApiError;
     expect(error.code).toBe("http_error");
     expect(error.status).toBe(502);
@@ -72,7 +82,10 @@ describe("apiFetch", () => {
   });
 
   it("maps fetch rejection to network_error", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))),
+    );
     const error = (await apiFetch("/x").catch((e: unknown) => e)) as ApiError;
     expect(error).toBeInstanceOf(ApiError);
     expect(error.code).toBe("network_error");

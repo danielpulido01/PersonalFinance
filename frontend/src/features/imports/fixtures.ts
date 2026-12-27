@@ -1,12 +1,5 @@
 // SYNTHETIC test data only: fictional accounts, merchants and amounts.
-import type {
-  Account,
-  ImportDetail,
-  ImportProfile,
-  ImportSummary,
-  Job,
-  StagedRow,
-} from "./api";
+import type { Account, ImportDetail, ImportProfile, ImportSummary, Job, StagedRow } from "./api";
 
 export const WS_ID = "00000000-0000-4000-8000-000000000001";
 export const ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a1";

@@ -50,10 +50,7 @@ function ValueCell({ value }: { value: AnnualValue | undefined }) {
             Restated
           </span>
           {value.original?.value && (
-            <small className="muted">
-              {" "}
-              (originally {formatDecimal(value.original.value)})
-            </small>
+            <small className="muted"> (originally {formatDecimal(value.original.value)})</small>
           )}
         </>
       )}
@@ -93,8 +90,8 @@ export function MetricComparison({ issuers }: { issuers: WatchlistItem[] }) {
     <section aria-labelledby="metrics-title" className="research-panel">
       <h2 id="metrics-title">Annual metric comparison</h2>
       <p className="muted">
-        Annual 10-K values (USD) from SEC XBRL company facts, latest filed version per fiscal
-        year. Missing facts are shown as unavailable, never as zero.
+        Annual 10-K values (USD) from SEC XBRL company facts, latest filed version per fiscal year.
+        Missing facts are shown as unavailable, never as zero.
       </p>
       {results.some((r) => r.isPending) && <p>Loading metrics…</p>}
       {results.map((r, i) =>

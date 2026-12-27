@@ -43,7 +43,9 @@ function IssuerRow({ item }: { item: WatchlistItem }) {
         {index.data && (
           <p className="muted">
             {index.data.results
-              .map((r) => `${r.form} ${r.filed_date}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`)
+              .map(
+                (r) => `${r.form} ${r.filed_date}: ${r.status}${r.reason ? ` (${r.reason})` : ""}`,
+              )
               .join("; ")}
           </p>
         )}

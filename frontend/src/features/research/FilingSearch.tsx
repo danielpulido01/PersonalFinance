@@ -1,12 +1,24 @@
 import { useState, type SyntheticEvent } from "react";
-import { useChunk, useFilingSearch, type SearchHit, type SearchParams, type WatchlistItem } from "./api";
+import {
+  useChunk,
+  useFilingSearch,
+  type SearchHit,
+  type SearchParams,
+  type WatchlistItem,
+} from "./api";
 import { errorText, isSecUrl, segments } from "./format";
 
 /**
  * Filing text is untrusted third-party content. It is only ever rendered as React text
  * children (escaped); never as HTML.
  */
-export function Excerpt({ text, highlights }: { text: string; highlights: { start: number; end: number }[] }) {
+export function Excerpt({
+  text,
+  highlights,
+}: {
+  text: string;
+  highlights: { start: number; end: number }[];
+}) {
   return (
     <blockquote className="excerpt">
       {segments(text, highlights).map((s, i) =>
@@ -51,8 +63,8 @@ function Hit({ hit }: { hit: SearchHit }) {
         <SourceLink url={f.source_url}>{f.accession}</SourceLink>
       </p>
       <p className="muted">
-        {hit.section_title ?? hit.section ?? "Front matter"} · characters{" "}
-        {hit.excerpt.start_offset}–{hit.excerpt.end_offset}
+        {hit.section_title ?? hit.section ?? "Front matter"} · characters {hit.excerpt.start_offset}
+        –{hit.excerpt.end_offset}
       </p>
       <Excerpt text={hit.excerpt.text} highlights={hit.excerpt.highlights} />
       <button

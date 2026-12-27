@@ -147,7 +147,9 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
               <tr data-testid={`row-${row.row_number}`} className={`row-${row.status}`}>
                 <td>{row.row_number}</td>
                 <td>
-                  <span className={`badge badge-row-${row.status}`}>{STATUS_LABEL[row.status]}</span>
+                  <span className={`badge badge-row-${row.status}`}>
+                    {STATUS_LABEL[row.status]}
+                  </span>
                 </td>
                 <td>{row.booked_date ?? "—"}</td>
                 <td>{row.description ?? "—"}</td>
@@ -173,7 +175,9 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
                     <select
                       aria-label={`Decision for row ${row.row_number}`}
                       value={action ?? ""}
-                      onChange={(e) => { onChoose(row.row_number, e.target.value as DecisionAction); }}
+                      onChange={(e) => {
+                        onChoose(row.row_number, e.target.value as DecisionAction);
+                      }}
                     >
                       {action === null && <option value="">Decide…</option>}
                       {allowed.map((a) => (
@@ -255,7 +259,14 @@ function Review({ detail }: { detail: ImportDetail }) {
       <div className="inline-form" role="group" aria-label="Row filter">
         {(["all", "errors", "duplicates"] as const).map((f) => (
           <label key={f}>
-            <input type="radio" name="row-filter" checked={filter === f} onChange={() => { setFilter(f); }} />
+            <input
+              type="radio"
+              name="row-filter"
+              checked={filter === f}
+              onChange={() => {
+                setFilter(f);
+              }}
+            />
             {f === "all" ? "All rows" : f === "errors" ? "Errors" : "Duplicates"}
           </label>
         ))}
@@ -264,8 +275,9 @@ function Review({ detail }: { detail: ImportDetail }) {
         rows={filterRows(rows, filter)}
         choices={choices}
         editable={editable && !approve.isSuccess}
-        onChoose={(n, a) => { setPicked({ revision: detail.revision, map: { ...choices, [n]: a } }); }
-        }
+        onChoose={(n, a) => {
+          setPicked({ revision: detail.revision, map: { ...choices, [n]: a } });
+        }}
       />
       {editable && !approve.isSuccess && (
         <section className="approve-panel" aria-label="Approval">
@@ -280,7 +292,8 @@ function Review({ detail }: { detail: ImportDetail }) {
             <ul aria-label="Net amount to post">
               {totals.acceptedByCurrency.map((t) => (
                 <li key={t.currency}>
-                  Net to post ({t.rows} rows): {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
+                  Net to post ({t.rows} rows):{" "}
+                  {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
                 </li>
               ))}
             </ul>
@@ -288,7 +301,12 @@ function Review({ detail }: { detail: ImportDetail }) {
           {needsFx && (
             <label>
               Recorded FX rate ID (required for accounts outside the book currency)
-              <input value={fxRateId} onChange={(e) => { setFxRateId(e.target.value); }} />
+              <input
+                value={fxRateId}
+                onChange={(e) => {
+                  setFxRateId(e.target.value);
+                }}
+              />
             </label>
           )}
           {totals.undecided > 0 && (

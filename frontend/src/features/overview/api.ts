@@ -54,14 +54,17 @@ export interface ReconciliationResult {
 }
 
 /** Statement reconciliation status of every active cash/card account. */
-export function useReconciliations(): { pending: boolean; failed: boolean; results: ReconciliationResult[] } {
+export function useReconciliations(): {
+  pending: boolean;
+  failed: boolean;
+  results: ReconciliationResult[];
+} {
   const accounts = useAccounts();
   const reconcilable = (accounts.data ?? []).filter(isReconcilable);
   const queries = useQueries({
     queries: reconcilable.map((account) => ({
       queryKey: ["reconciliation", account.id],
-      queryFn: () =>
-        api.get<AccountReconciliation>(`/accounts/${account.id}/reconciliation`),
+      queryFn: () => api.get<AccountReconciliation>(`/accounts/${account.id}/reconciliation`),
       retry: false,
     })),
   });

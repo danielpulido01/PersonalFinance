@@ -65,8 +65,6 @@ describe("App shell", () => {
   it("renders a not-found page for unknown routes", async () => {
     stubAuthed();
     renderAt("/nope");
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Not found" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Not found" })).toBeInTheDocument();
   });
 });

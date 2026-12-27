@@ -28,7 +28,9 @@ const RECON_LABEL: Record<ReconciliationStatus, string> = {
 
 export function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
   return (
-    <span className={`badge badge-recon-${status}${status === "unverified" ? " badge-missing" : ""}`}>
+    <span
+      className={`badge badge-recon-${status}${status === "unverified" ? " badge-missing" : ""}`}
+    >
       {RECON_LABEL[status]}
     </span>
   );
