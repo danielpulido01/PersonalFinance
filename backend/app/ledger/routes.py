@@ -11,13 +11,13 @@ from datetime import date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, Query, Response, status
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Select, and_, exists, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
 from app.ledger.domain import DraftEntry, DraftPosting
@@ -35,7 +35,17 @@ transactions_router = APIRouter(prefix="/transactions", tags=["transactions"])
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
-Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+def _without_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("NUL characters are not allowed")  # PostgreSQL text cannot hold them
+    return value
+
+
+NoNul = AfterValidator(_without_nul)
+Label = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120), NoNul
+]
 ReasonCode = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,64}$")]
 IdempotencyKey = Annotated[
     str,
@@ -48,10 +58,7 @@ IdempotencyKey = Annotated[
     ),
 ]
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Not found"},
-    409: {"model": ErrorResponse, "description": "Conflict"},
-}
+_ERRORS = error_responses(404, 409)
 
 
 # --------------------------------------------------------------------------- accounts
@@ -311,7 +318,7 @@ class ReplacementIn(BaseModel):
 
     effective_date: date
     type: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,32}$")] = EntryType.STANDARD
-    description: Annotated[str, StringConstraints(max_length=500)] | None = None
+    description: Annotated[str, StringConstraints(max_length=500), NoNul] | None = None
     postings: list[PostingIn] = Field(min_length=2, max_length=200)
 
     def to_draft(self) -> DraftEntry:

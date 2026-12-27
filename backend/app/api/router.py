@@ -38,23 +38,17 @@ from app.api import (
     workspace,
 )
 from app.auth.deps import require_auth, verify_origin
-from app.core.errors import ErrorResponse
+from app.core.errors import error_responses
 from app.ledger import routes as ledger_routes
 
 API_V1_PREFIX = "/api/v1"
 
-_ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
-    422: {"model": ErrorResponse, "description": "Validation error"},
-    500: {"model": ErrorResponse, "description": "Unexpected error"},
-}
+_COMMON_ERRORS = ((422, "Validation error"), (500, "Unexpected error"))
 
 public_api = APIRouter(
     prefix=API_V1_PREFIX,
     dependencies=[Depends(verify_origin)],
-    responses={
-        **_ERROR_RESPONSES,
-        403: {"model": ErrorResponse, "description": "Origin rejected"},
-    },
+    responses=error_responses(*_COMMON_ERRORS, (403, "Origin rejected")),
 )
 public_api.include_router(health.router)
 public_api.include_router(auth.router)
@@ -62,11 +56,11 @@ public_api.include_router(auth.router)
 api_v1 = APIRouter(
     prefix=API_V1_PREFIX,
     dependencies=[Depends(verify_origin), Depends(require_auth)],
-    responses={
-        **_ERROR_RESPONSES,
-        401: {"model": ErrorResponse, "description": "Authentication required"},
-        403: {"model": ErrorResponse, "description": "Origin or CSRF check failed"},
-    },
+    responses=error_responses(
+        *_COMMON_ERRORS,
+        (401, "Authentication required"),
+        (403, "Origin or CSRF check failed"),
+    ),
 )
 
 api_v1.include_router(workspace.router)

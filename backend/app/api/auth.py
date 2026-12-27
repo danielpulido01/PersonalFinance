@@ -36,7 +36,7 @@ from app.auth.service import (
 )
 from app.core.db import DbSession
 from app.core.deps import AppSettings
-from app.core.errors import AppError
+from app.core.errors import AppError, error_responses
 from app.core.models import Workspace
 from app.core.timezones import TimeZoneName
 
@@ -113,7 +113,7 @@ def get_auth_status(request: Request, db: DbSession, settings: AppSettings) -> A
     "/setup",
     operation_id="setupOwner",
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"description": "An owner already exists"}},
+    responses=error_responses((409, "An owner already exists")),
 )
 def post_setup(
     body: SetupRequest, response: Response, db: DbSession, settings: AppSettings
@@ -131,10 +131,8 @@ def post_setup(
             )
             issued = issue_session(db, owner, settings)
             workspace = db.get_one(Workspace, owner.workspace_id)
-    except (OwnerExistsError, IntegrityError) as exc:
-        raise AppError(
-            "owner_exists", "The owner account is already set up.", status_code=409
-        ) from exc
+    except IntegrityError as exc:  # two setups at once: see setup_owner
+        raise OwnerExistsError from exc
     set_session_cookies(response, issued, settings)
     return _session_response(issued, owner.username, workspace)
 
@@ -142,7 +140,7 @@ def post_setup(
 @router.post(
     "/login",
     operation_id="login",
-    responses={401: {"description": "Invalid credentials"}, 429: {"description": "Throttled"}},
+    responses=error_responses((401, "Invalid credentials"), (429, "Throttled")),
 )
 def post_login(
     body: LoginRequest,

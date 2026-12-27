@@ -123,14 +123,20 @@ async def _validation_error_handler(request: Request, exc: Exception) -> JSONRes
     return error_response(request, 422, "validation_error", "The request failed validation.", field)
 
 
+def violated_constraint(exc: IntegrityError) -> str | None:
+    """Name of the database constraint that was violated, if the driver reports one."""
+    name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    return name if isinstance(name, str) else None
+
+
 async def _integrity_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """Report a broken ledger rule as 422; any other violation is an unexpected error.
 
     The ledger triggers (first migration) name their pseudo-constraints ``ledger_*``.
     """
     assert isinstance(exc, IntegrityError)  # noqa: S101 - registered for IntegrityError only
-    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-    if not (isinstance(constraint, str) and constraint.startswith("ledger_")):
+    constraint = violated_constraint(exc)
+    if constraint is None or not constraint.startswith("ledger_"):
         raise exc  # reaches the handler for unexpected errors
     # A constraint name is part of the schema, never private data.
     logger.warning(

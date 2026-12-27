@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.auth.models import AuthSession, OwnerAccount
 from app.auth.passwords import hash_password, needs_rehash, verify_password
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.models import AuditEvent
 from app.core.workspaces import create_workspace
 
@@ -38,8 +39,9 @@ class IssuedSession:
     csrf_token: str
 
 
-class OwnerExistsError(Exception):
-    pass
+class OwnerExistsError(AppError):
+    def __init__(self) -> None:
+        super().__init__("owner_exists", "The owner account is already set up.", status_code=409)
 
 
 def owner_exists(session: Session) -> bool:

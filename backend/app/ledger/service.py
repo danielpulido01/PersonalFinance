@@ -27,6 +27,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.errors import violated_constraint
 from app.core.models import AuditEvent, Currency, Workspace
 from app.core.money import MoneyError, to_storage_money
 from app.core.scoped import find_scoped
@@ -616,6 +617,10 @@ def validate_account_label(label: str) -> str:
     return cleaned
 
 
+def _label_exists() -> LedgerError:
+    return _conflict("account_label_exists", "An account with this label already exists.")
+
+
 def create_account(
     session: Session,
     workspace_id: uuid.UUID,
@@ -649,7 +654,7 @@ def create_account(
         select(Account.id).where(Account.workspace_id == workspace_id, Account.label == label)
     )
     if duplicate is not None:
-        raise _conflict("account_label_exists", "An account with this label already exists.")
+        raise _label_exists()
     account = Account(
         workspace_id=workspace_id,
         label=label,
@@ -659,8 +664,13 @@ def create_account(
         currency=currency,
         status=AccountStatus.ACTIVE,
     )
-    session.add(account)
-    session.flush()
+    try:
+        with session.begin_nested():
+            session.add(account)
+    except IntegrityError as exc:
+        if violated_constraint(exc) != "uq_account_workspace_id_label":
+            raise
+        raise _label_exists() from None  # a simultaneous request created it after the check
     audit(session, workspace_id, "account.created", "account", account.id, actor=actor)
     return account
 
