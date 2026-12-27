@@ -1,6 +1,8 @@
-"""Workspace creation helper."""
+"""Workspace creation and time zone change."""
 
 from __future__ import annotations
+
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -42,4 +44,27 @@ def create_workspace(
         )
     )
     session.flush()
+    return workspace
+
+
+def set_timezone(
+    session: Session, workspace_id: uuid.UUID, timezone: str, *, actor: str
+) -> Workspace:
+    """Change the time zone that decides "today"; stored dates and times are not touched.
+
+    ``timezone`` must be a validated IANA name. Setting the current zone again is a no-op.
+    """
+    workspace = session.get_one(Workspace, workspace_id, with_for_update=True)
+    if workspace.timezone != timezone:
+        workspace.timezone = timezone
+        session.add(
+            AuditEvent(
+                workspace_id=workspace.id,
+                action="workspace.timezone_changed",
+                entity_type="workspace",
+                entity_id=workspace.id,
+                actor=actor,
+            )
+        )
+        session.flush()
     return workspace

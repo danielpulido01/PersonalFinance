@@ -1089,7 +1089,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Patch Current Workspace
+         * @description Change the workspace time zone. Stored dates and times stay as they are.
+         */
+        patch: operations["updateCurrentWorkspace"];
         trace?: never;
     };
 }
@@ -4440,6 +4444,11 @@ export interface components {
              * Format: password
              */
             password: string;
+            /**
+             * Timezone
+             * @description IANA time zone that decides "today"; UTC when omitted.
+             */
+            timezone?: string | null;
             /** Username */
             username: string;
             /** Workspace Name */
@@ -5052,6 +5061,15 @@ export interface components {
             /** Name */
             name: string;
             /** Timezone */
+            timezone: string;
+        };
+        /** WorkspaceUpdate */
+        WorkspaceUpdate: {
+            /**
+             * Timezone
+             * @description IANA time zone that decides "today".
+             * @example America/Costa_Rica
+             */
             timezone: string;
         };
     };
@@ -9570,6 +9588,66 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Origin or CSRF check failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCurrentWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
