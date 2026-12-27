@@ -6,12 +6,9 @@ rendered. A percent change with a zero or missing base is not computed (unknown,
 
 from __future__ import annotations
 
-from decimal import Decimal
-
 from app.core.money import DECIMAL_CONTEXT
 from app.research.assistant.schemas import Calculation, Evidence
-
-_HUNDRED = Decimal(100)
+from app.research.percent_change import percent_change
 
 
 class CalculationBook:
@@ -39,12 +36,11 @@ class CalculationBook:
         return calc
 
     def percent_change(self, earlier: Evidence, later: Evidence, label: str) -> Calculation | None:
-        if earlier.value is None or later.value is None or earlier.value == 0:
+        if earlier.value is None or later.value is None:
             return None
-        change = DECIMAL_CONTEXT.subtract(later.value, earlier.value)
-        result = DECIMAL_CONTEXT.multiply(
-            DECIMAL_CONTEXT.divide(change, abs(earlier.value)), _HUNDRED
-        )
+        result = percent_change(earlier.value, later.value)
+        if result is None:
+            return None
         calc = Calculation(
             calculation_id=self._next_id(),
             kind="percent_change",
