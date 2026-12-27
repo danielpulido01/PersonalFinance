@@ -24,6 +24,7 @@ from typing import Final
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.backup.errors import BackupError
 from app.core.errors import error_response
 from app.core.storage import BlobKeyInvalidError, BlobKeyLocationError, BlobKeyMissingError
 from app.research.edgar.client import EdgarConfigError, EdgarError, EdgarUnavailableError
@@ -62,6 +63,7 @@ ERROR_RESPONSES: Final[Mapping[type[Exception], ErrorRule]] = {
     BlobKeyMissingError: _NO_STORAGE,
     BlobKeyInvalidError: _NO_STORAGE,
     BlobKeyLocationError: _NO_STORAGE,
+    BackupError: ErrorRule(409, "Backups are not configured; see the backup guidance."),
     # A rejected statement upload. ``POST /market-data/import`` answers 400 or 415 for the same
     # files (see ``_FILE_STATUS`` in ``app/api/market_data.py``). The difference is historical;
     # whether to unify it is an open question in issue #42.

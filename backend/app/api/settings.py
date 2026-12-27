@@ -39,7 +39,7 @@ from app.backup.service import BACKUP_JOB_TYPE
 from app.core.config import Settings
 from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.ingestion.models import SourceFile
 from app.jobs.queue import enqueue_exclusive, latest_job
 from app.providers import (
@@ -201,17 +201,12 @@ def get_settings_overview(
     "/backup",
     operation_id="startBackup",
     status_code=status.HTTP_202_ACCEPTED,
-    responses={409: {"model": ErrorResponse, "description": "Backups are not configured"}},
+    responses=error_responses((409, "Backups are not configured")),
 )
 def post_backup(workspace: CurrentWorkspace, db: DbSession, settings: AppSettings) -> JobRead:
     """Queue an encrypted backup (returns the in-flight job if one is already queued/running)."""
-    try:
-        load_backup_key(settings)
-        check_backup_dir(settings)
-    except BackupError as exc:
-        raise AppError(
-            exc.code, "Backups are not configured; see the backup guidance.", status_code=409
-        ) from None
+    load_backup_key(settings)
+    check_backup_dir(settings)
     with db.begin():
         job, _ = enqueue_exclusive(
             db, job_type=BACKUP_JOB_TYPE, workspace_id=workspace.id, max_attempts=1
@@ -237,12 +232,12 @@ def post_retention_run(workspace: CurrentWorkspace, db: DbSession) -> JobRead:
 @router.post(
     "/purge",
     operation_id="purgePrivateData",
-    responses={
-        400: {"model": ErrorResponse, "description": "Confirmation phrase mismatch"},
-        401: {"model": ErrorResponse, "description": "Password incorrect"},
-        409: {"model": ErrorResponse, "description": "Unsafe purge configuration"},
-        429: {"description": "Throttled"},
-    },
+    responses=error_responses(
+        (400, "Confirmation phrase mismatch"),
+        (401, "Password incorrect"),
+        (409, "Unsafe purge configuration"),
+        (429, "Throttled"),
+    ),
 )
 def post_purge(
     body: PurgeRequest,
@@ -277,7 +272,7 @@ def post_purge(
     limiter.reset(client)
     try:
         report = purge_all(factory, settings, delete_backups=body.delete_backups)
-    except BackupError as exc:
+    except BackupError as exc:  # not the "Backups are not configured" of the shared table
         raise AppError(
             exc.code, "Purge refused: a private directory overlaps other data.", status_code=409
         ) from None

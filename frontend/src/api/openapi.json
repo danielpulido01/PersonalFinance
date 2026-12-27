@@ -11548,6 +11548,13 @@
             "description": "Successful Response"
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Invalid credentials"
           },
           "403": {
@@ -11571,6 +11578,13 @@
             "description": "Validation error"
           },
           "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Throttled"
           },
           "500": {
@@ -11721,6 +11735,13 @@
             "description": "Origin rejected"
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "An owner already exists"
           },
           "422": {
@@ -16183,6 +16204,13 @@
             "description": "Validation error"
           },
           "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Throttled"
           },
           "500": {

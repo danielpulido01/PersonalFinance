@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -20,12 +20,15 @@ from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
 from app.core.workspaces import create_workspace
 from app.ledger.domain import DraftEntry, DraftPosting
-from app.ledger.service import post_entry
-from tests.support.api import api_client
+from app.ledger.enums import AccountType
+from app.ledger.models import Account
+from app.ledger.service import create_account, post_entry
+from tests.support.api import api_client, error_of
 from tests.support.ledger_db import Chart, build_chart
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
+LABEL_EXISTS = (409, "account_label_exists", "An account with this label already exists.", None)
 
 
 @pytest.fixture
@@ -52,6 +55,80 @@ def _entry(
         return str(entry.id)
 
 
+def test_two_accounts_with_the_same_label_at_once(
+    api: TestClient, session_factory: sessionmaker[Session], new_workspace: Workspace
+) -> None:
+    """Another request creates the label after this one checked that it is free."""
+    body = {"label": "Synthetic race", "type": "asset", "subtype": "checking", "currency": "USD"}
+    app_sessions = api.app.state.session_factory  # type: ignore[attr-defined]
+    raced: list[bool] = []
+
+    def other_request_wins(session: Session, *_: Any) -> None:
+        if raced or not any(isinstance(o, Account) for o in session.new):
+            return
+        raced.append(True)
+        with transaction(session_factory) as other:
+            create_account(
+                other,
+                new_workspace.id,
+                label=str(body["label"]),
+                type=AccountType.ASSET,
+                subtype="checking",
+                currency="USD",
+            )
+
+    event.listen(app_sessions, "before_flush", other_request_wins)
+    try:
+        response = api.post(f"{V1}/accounts", json=body)
+    finally:
+        event.remove(app_sessions, "before_flush", other_request_wins)
+    assert raced
+    assert error_of(response) == LABEL_EXISTS
+    with session_factory() as s:
+        stmt = select(func.count()).where(
+            Account.workspace_id == new_workspace.id, Account.label == body["label"]
+        )
+        assert s.scalar(stmt) == 1
+
+
+@pytest.mark.parametrize("field", ["label", "institution_alias"])
+def test_account_with_a_nul_character_is_422(api: TestClient, field: str) -> None:
+    """PostgreSQL text cannot hold NUL, so it is refused before the database."""
+    body = {"label": "Synthetic", "type": "asset", "subtype": "checking", "currency": "USD"}
+    response = api.post(f"{V1}/accounts", json={**body, field: "Synthetic\x00bank"})
+    assert error_of(response) == (
+        422,
+        "validation_error",
+        "The request failed validation.",
+        field,
+    )
+
+
+def test_entry_description_with_a_nul_character_is_422(
+    api: TestClient, session_factory: sessionmaker[Session], chart: Chart
+) -> None:
+    entry_id = _entry(session_factory, chart, "cash", "income", "10.00", "2026-01-05")
+    replacement = {
+        "effective_date": "2026-01-05",
+        "description": "Synthetic\x00entry",
+        "postings": [
+            {"account_id": str(chart["cash"]), "amount": "5.00", "currency": "USD"},
+            {"account_id": str(chart["income"]), "amount": "-5.00", "currency": "USD"},
+        ],
+    }
+    response = api.post(
+        f"{V1}/transactions/{entry_id}/corrections",
+        json={"reason_code": "wrong_amount", "replacement": replacement},
+        headers={"Idempotency-Key": "synthetic-nul-0001"},
+    )
+    assert error_of(response) == (
+        422,
+        "validation_error",
+        "The request failed validation.",
+        "replacement.description",
+    )
+
+
 def test_create_and_list_accounts_with_opening_balance(api: TestClient) -> None:
     body = {
         "label": "Synthetic checking",
@@ -66,7 +143,7 @@ def test_create_and_list_accounts_with_opening_balance(api: TestClient) -> None:
     assert account["currency"] == "USD" and account["opening_entry_id"]
 
     dup = api.post(f"{V1}/accounts", json=body)
-    assert dup.status_code == 409 and dup.json()["code"] == "account_label_exists"
+    assert error_of(dup) == LABEL_EXISTS
 
     listed = api.get(f"{V1}/accounts").json()
     by_label = {a["label"]: a for a in listed}

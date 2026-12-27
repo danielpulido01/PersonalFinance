@@ -43,7 +43,6 @@ from app.intelligence.categorization.engine import (
     Features,
     KeywordSpec,
     RuleSpec,
-    RuleValidationError,
     Suggestion,
     SuggestionMethod,
     suggest,
@@ -285,10 +284,7 @@ class RuleInput:
 
 
 def _validated(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> dict[str, Any]:
-    try:
-        keywords = validate_keywords(data.keywords)
-    except RuleValidationError as exc:
-        raise _err(exc.code, exc.message, field=exc.field) from None
+    keywords = validate_keywords(data.keywords)
     if data.account_subtype is not None:
         try:
             AccountSubtype(data.account_subtype)

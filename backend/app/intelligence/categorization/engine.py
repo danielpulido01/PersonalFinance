@@ -15,6 +15,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Literal
 
+from app.core.errors import AppError
 from app.intelligence.categorization.merchant import (
     contains_phrase,
     normalize_description,
@@ -34,12 +35,9 @@ class SuggestionMethod(StrEnum):
     KEYWORD = "keyword"
 
 
-class RuleValidationError(ValueError):
+class RuleValidationError(AppError):
     def __init__(self, code: str, message: str, field: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.field = field
+        super().__init__(code, message, status_code=422, field=field)
 
 
 @dataclass(frozen=True)
