@@ -103,13 +103,27 @@ export function buildAlerts(
     });
   }
 
-  const market = inputs.filter(({ m }) => m.kind === "market_value" && m.reason !== "stale");
+  const holding = (m: MissingInput) =>
+    m.symbol ? `${m.symbol} (${name(m.account_id)})` : name(m.account_id);
+  const stalePrice = inputs.filter(({ m }) => m.reason === "stale_price");
+  if (stalePrice.length > 0) {
+    alerts.push({
+      id: "stale-price",
+      severity: "warning",
+      title: "Stale prices in use",
+      details: uniq(
+        stalePrice.map(({ m }) => `${holding(m)}: latest price ${m.price_date ?? "date unknown"}`),
+      ),
+    });
+  }
+
+  const market = inputs.filter(({ m }) => m.kind === "market_value" && m.reason !== "stale_price");
   if (market.length > 0) {
     alerts.push({
       id: "market-value",
       severity: "warning",
       title: "Holdings without a market value (excluded from net worth)",
-      details: uniq(market.map(({ m }) => name(m.account_id))),
+      details: uniq(market.map(({ m }) => holding(m))),
     });
   }
 
