@@ -14,6 +14,7 @@ import httpx
 import pytest
 import respx
 
+from app.core.http import RateLimiter
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.client import (
     EdgarClient,
@@ -21,7 +22,6 @@ from app.research.edgar.client import (
     EdgarRedirectError,
     EdgarUnavailableError,
 )
-from app.research.edgar.ratelimit import RateLimiter
 
 CONTACT = "test-owner@example.com"
 UA = f"Synthetic Research Test {CONTACT}"
@@ -98,6 +98,7 @@ def test_a_fourth_redirect_is_rejected(client: EdgarClient) -> None:
         "https://user:pw@www.sec.gov/x",
         "https://www.sec.gov:8443/x",
         "//evil.example/x",
+        "https://[www.sec.gov/x",
     ],
 )
 def test_unsafe_redirect_is_rejected_without_a_retry(
