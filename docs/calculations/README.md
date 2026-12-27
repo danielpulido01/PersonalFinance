@@ -112,7 +112,7 @@ Only the classifying leg of each entry counts; the cash leg is the other side.
 * Missing opening or closing: `unverified`, never `reconciled`; any nonzero difference:
   `discrepancy` with the amount.
 
-### Transfers (`app/ledger/transfers.py`)
+### Transfers (`app/ledger/transfer_matching.py`, `app/ledger/transfers.py`)
 
 * Candidate: an outflow and an inflow in two owner accounts, same absolute amount and currency,
   within 3 business days (Mon-Fri; holidays not excluded). A matching reference raises confidence.

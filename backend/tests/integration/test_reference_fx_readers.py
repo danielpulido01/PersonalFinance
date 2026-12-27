@@ -28,7 +28,7 @@ from app.ingestion.reconciliation import _anchor_rate
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryType
 from app.ledger.service import create_account, post_entry
-from app.ledger.transfers import reference_usd_crc_rate
+from app.ledger.transfer_proposals import reference_usd_crc_rate
 from app.market_data.models import FxRate, PriceKind
 from app.portfolio.analytics.service import (
     compute_portfolio_performance,
