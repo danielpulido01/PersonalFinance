@@ -22,9 +22,10 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sqlalchemy import select, text, tuple_
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.db import advisory_xact_lock
 from app.ingestion.contracts import InstrumentRef
 from app.portfolio.models import Instrument, InstrumentIdentifier
 
@@ -135,9 +136,7 @@ def resolve_instrument(session: Session, ref: InstrumentRef) -> uuid.UUID | None
 
 def resolve_instruments(session: Session, refs: Iterable[InstrumentRef]) -> Resolution:
     """Resolve every reference (sorted by key) under the registry lock."""
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended('instrument_registry', 0))")
-    )
+    advisory_xact_lock(session, "instrument_registry")
     ids: dict[str, uuid.UUID] = {}
     conflicts: list[str] = []
     for ref in sorted(refs, key=lambda r: r.key):

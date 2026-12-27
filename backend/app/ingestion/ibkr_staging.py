@@ -21,9 +21,10 @@ import uuid
 from pathlib import PurePath
 from typing import Any, BinaryIO
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.db import advisory_xact_lock
 from app.core.storage import BlobStore
 from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION
 from app.ingestion.enums import ImportStage, ReconciliationStatus, SourceType
@@ -84,10 +85,7 @@ def stage_ibkr_xml(
         raise ImportFileError(FileErrorCode.FILE_TOO_LARGE)
     check_xml_bytes(data)
     sha256 = hashlib.sha256(data).hexdigest()
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"import_upload:{workspace_id}:{sha256}"},
-    )
+    advisory_xact_lock(session, f"import_upload:{workspace_id}:{sha256}")
     source_file = store_source_file(
         session,
         workspace_id,
