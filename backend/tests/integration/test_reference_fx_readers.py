@@ -195,6 +195,38 @@ def test_no_rate_at_all(s: Session, book: Book) -> None:
     assert _outcomes(s, book) == MISSING
 
 
+@pytest.mark.parametrize(
+    ("rates", "as_of_reason", "event_reason"),
+    [
+        pytest.param([], "no_observation", "no_observation", id="none"),
+        pytest.param([(1, REF, "500")], *["only_future_observations"] * 2, id="later"),
+        pytest.param([(0, BUY, "490")], *["no_usable_observation"] * 2, id="lone-buy"),
+        # Too old for the performance window: nothing was loaded.
+        pytest.param([(-32, REF, "500")], None, "no_observation", id="before-the-window"),
+    ],
+)
+def test_every_reader_says_why_a_rate_is_missing(
+    s: Session, book: Book, rates: Rates, as_of_reason: str | None, event_reason: str
+) -> None:
+    _trade(s, book, 0, "buy", 2, -20)
+    for offset, kind, rate in rates:
+        _rate(s, offset, kind, rate)
+    as_of = {"kind": "fx", "pair": "USD/XTS", "as_of": DAY.isoformat(), "reason": as_of_reason}
+    expected = [as_of] if as_of_reason else []
+    assert list(compute_valuation(s, book.ws, DAY, "XTS").missing_inputs) == expected
+    assert list(compute_net_worth(s, book.ws, DAY, "XTS").missing_inputs) == expected
+    missing = compute_portfolio_performance(s, book.ws, START, END, "XTS").missing_inputs
+    (flow,) = [m for m in missing if m["kind"] == "external_flow"]
+    assert (flow["reason"], flow["fx_reason"]) == ("fx_missing", event_reason)
+    (trade,) = [m for m in missing if m["kind"] == "trade_fx"]
+    assert trade == {
+        "kind": "trade_fx",
+        "pair": "USD/XTS",
+        "date": DAY.isoformat(),
+        "reason": event_reason,
+    }
+
+
 def test_latest_revision_and_inverse_quotes(s: Session, book: Book) -> None:
     _rate(s, 0, REF, "0.001", pair=("XTS", "USD"))
     _rate(s, 0, REF, "0.002", pair=("XTS", "USD"), revision=2)
@@ -330,3 +362,23 @@ def test_transfer_reference_rate_looks_back_seven_days(s: Session) -> None:
     assert reference_usd_crc_rate(s, DAY) == Decimal("506.5")
     _rate(s, -5, REF, "0.002", pair=("CRC", "USD"))
     assert reference_usd_crc_rate(s, DAY) == 500
+
+
+@pytest.mark.parametrize("foreign", ["XTS", "CRC"])
+def test_ledger_prefers_a_reference_rate_to_a_mid_of_the_same_day(s: Session, foreign: str) -> None:
+    """ADR 007. A higher mid revision, or a mid quoted the other way round, does not win."""
+    reference = _rate(s, 0, REF, "500", pair=("USD", foreign))
+    _rate(s, 0, MID, "490", pair=("USD", foreign))
+    _rate(s, 0, MID, "480", pair=("USD", foreign), revision=2)
+    _rate(s, 0, MID, "0.0025", pair=(foreign, "USD"))
+    if foreign == "XTS":
+        assert _anchor(s) == reference
+    else:
+        assert reference_usd_crc_rate(s, DAY) == 500
+
+
+def test_ledger_and_reports_agree_on_the_rate_of_a_day(s: Session, book: Book) -> None:
+    _rate(s, 0, MID, "490", revision=2)
+    _rate(s, 0, REF, "500")
+    anchor = s.get_one(FxRate, _anchor(s))
+    assert _outcomes(s, book) == _all(str(anchor.rate))

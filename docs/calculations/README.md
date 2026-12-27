@@ -32,7 +32,8 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 
 ## FX (ADR 007)
 
-`app/market_data/fx.py`, `app/finance/conversion.py`.
+`app/market_data/fx.py`, `app/market_data/reference_fx.py` (the converter every report uses),
+`app/finance/conversion.py`.
 
 * `BASE/QUOTE` rate = QUOTE per 1 BASE. **USD/CRC = CRC per USD.**
 * `BASE -> QUOTE`: `amount x rate`. `QUOTE -> BASE`: `amount / rate` (division by the source
@@ -43,11 +44,19 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 * **As-of**: latest observation with `rate_date <= date`; only the highest revision per
   `(pair, date, source, kind)` counts. Future observations are never used (`only_future`).
 * **Stale**: `as_of - rate_date > WI_FX_STALE_AFTER_DAYS` (default 5 calendar days).
+* **How far back rates are read** (`load_reference_fx`): cash flow, balances and valuations use the
+  latest rate however old, so a sparse series is *stale*. Performance flows and FIFO trades read
+  from 30 days before the period or the first trade, so an older rate is *missing* for them.
+  Missing rates name a reason: `no_observation`, `only_future_observations` or
+  `no_usable_observation` (for example a buy without its sell).
 * **Round trip** with one rate `r`: `BASE -> QUOTE -> BASE` stays within
   `q/2 + q/(2r)`, `q = 1e-8` (`roundtrip_tolerance`, property-tested).
 * **Book vs presentation**: a posting's book amount uses the immutable rate recorded at booking.
   A report in the book currency uses that stored amount; any other report currency uses the
   reference rate on the posting date (flows) or on `as_of` (balances, valuations).
+* **Ledger selections** (the fallback rate of an opening anchor, the plausibility check of a
+  cross-currency transfer) take one stored rate: newest day first, then `reference` before `mid`.
+  There is no midpoint, because that is not one stored rate.
 * **Executed conversion**: gross rate = `quote amount / base amount`; the effective rate includes
   fees. Recorded as `actual` executions, never as reference rates.
 

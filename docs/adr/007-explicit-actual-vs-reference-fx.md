@@ -20,10 +20,11 @@ silently makes reports inconsistent and hides currency effects.
 * **Book conversion** (ledger, ADR 002): a non-book-currency posting references one recorded
   rate on or before its date. That rate is immutable for the posting; reversals reuse the stored
   amounts.
-* **Presentation conversion** (reports, `app/finance/conversion.py`): a flow already in the book
+* **Presentation conversion** (reports, `app/market_data/reference_fx.py`): a flow already in the book
   currency uses its stored book amount; everything else uses the reference rate on the posting
   date (flows) or on `as_of` (balances and valuations). Reference preference on a date:
-  `reference` > `mid` > midpoint of same-source `buy`/`sell`.
+  `reference` > `mid` > midpoint of same-source `buy`/`sell`. The ledger selects a stored rate in
+  the same order, without the midpoint.
 * **As-of and staleness**: latest observation on or before the date, stale when older than
   `WI_FX_STALE_AFTER_DAYS` (5). Missing means `null` plus a reason, never zero and never a
   future rate.
