@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from app.ingestion.profiles import ColumnMap, ImportProfileConfig, NumberFormat, StatementLabels
+from app.ingestion.profiles import ColumnMap, ImportProfileConfig, StatementLabels
+from app.tabular.parsing import NumberFormat
 
 _PREAMBLE_LABELS = StatementLabels(
     period_start="Period start",

@@ -12,11 +12,11 @@ import pytest
 
 from app.ingestion.adapters import CsvAdapter, IbkrFlexXmlAdapter, XlsxAdapter, adapter_for
 from app.ingestion.contracts import ImportAdapter, ImportResult
-from app.ingestion.errors import FileErrorCode, ImportFileError, RowErrorCode
 from app.ingestion.examples import CRC_CHECKING, USD_CARD, example_ref
 from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES
 from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef, ProfileFormat
+from app.tabular.errors import FileErrorCode, ImportFileError, RowErrorCode
 from tests.support import ingestion_fixtures as fx
 
 CRC_CSV = example_ref("Synthetic CRC checking (CSV)")

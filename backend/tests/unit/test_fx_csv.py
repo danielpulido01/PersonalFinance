@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.market_data.fx import USD_CRC, CurrencyPair
 from app.market_data.fx_csv import FxCsvLayout, FxCsvParseResult, parse_fx_csv
 from app.market_data.models import PriceKind
+from app.tabular.errors import FileErrorCode, ImportFileError
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "market_data"
 D = Decimal

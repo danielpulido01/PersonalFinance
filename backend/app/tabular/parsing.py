@@ -1,9 +1,9 @@
-"""Strict, locale-aware cell parsers shared by every tabular adapter.
+"""Strict, locale-aware cell parsers shared by every importer.
 
 Rules (blueprint section 4, step 3): numbers are normalized to a plain ``-1234.56`` string by
 the profile's explicit separators and then parsed with ``Decimal(str)``; dates are parsed only
 with the profile's explicit formats. Anything that does not match exactly raises
-:class:`~app.ingestion.errors.CellError` - there is no guessing and no silent coercion.
+:class:`~app.tabular.errors.CellError` - there is no guessing and no silent coercion.
 """
 
 from __future__ import annotations
@@ -13,10 +13,12 @@ import re
 import unicodedata
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from typing import Literal, Self
+
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.core.money import SUPPORTED_CURRENCIES, MoneyError, to_storage_money
-from app.ingestion.errors import CellError, RowErrorCode
-from app.ingestion.profiles import NumberFormat
+from app.tabular.errors import CellError, RowErrorCode
 
 MIN_DATE = date(1900, 1, 1)
 MAX_DATE = date(2100, 12, 31)
@@ -25,6 +27,30 @@ MAX_NUMBER_LENGTH = 64
 
 _WHITESPACE = " \t\r\n\u00a0\u202f\u2007"
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+
+DecimalSeparator = Literal[".", ","]
+ThousandsSeparator = Literal[",", ".", " ", "'", "\u00a0", "\u202f"]
+
+
+class NumberFormat(BaseModel):
+    """Locale number format. ``thousands_separator=None`` means no grouping is accepted."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    decimal_separator: DecimalSeparator
+    thousands_separator: ThousandsSeparator | None = None
+    parentheses_negative: bool = False
+    #: Literal currency symbols/codes allowed directly around the number (e.g. "₡", "$").
+    currency_symbols: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _separators_differ(self) -> Self:
+        if self.thousands_separator == self.decimal_separator:
+            raise ValueError("decimal and thousands separators must differ")
+        for symbol in self.currency_symbols:
+            if not symbol or any(ch.isdigit() or ch in ".,-+()" for ch in symbol):
+                raise ValueError("currency symbols must be non-empty and contain no digits/signs")
+        return self
 
 
 @functools.lru_cache(maxsize=64)

@@ -12,11 +12,11 @@ from collections.abc import Callable
 import pytest
 
 from app.ingestion.adapters import CsvAdapter
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.ingestion.examples import USD_CARD
 from app.ingestion.profiles import ImportProfileRef
 from app.market_data.fx_csv import FxCsvLayout, parse_fx_csv
 from app.market_data.prices_csv import parse_prices_csv
+from app.tabular.errors import FileErrorCode, ImportFileError
 
 BANK_HEADER = "Posted Date,Transaction Date,Description,Amount,Currency,Transaction ID"
 BANK_ROW = "01/02/2026,01/02/2026,SYNTHETIC SHOP,12.50,USD,T1"

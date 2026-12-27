@@ -57,6 +57,7 @@ an egress network (TODO in `compose.yaml`).
 | `auth` | single owner, Argon2id, server-side sessions, CSRF/Origin, login throttling | `service`, `deps.CurrentWorkspace` |
 | `ingestion` | file validation, CSV/XLSX profiles, IBKR Activity Flex XML adapter, staging, fingerprints and duplicate classes, approval, Flex Web Service client and sync | `staging.parse_import_job`, `approval.approve_import`, `dedup`, `adapters/*` |
 | `ledger` | double-entry domain, posting/reversal/corrections, transfers, statement reconciliation | `domain.DraftEntry`, `service.post_entry`, `transfers`, `reconciliation` |
+| `tabular` | reading tabular files, shared by bank and market data imports: CSV records with limits, header lookup, cell parsers, error codes | `reader.read_csv_records`, `reader.RowReader`, `parsing` |
 | `market_data` | USD/CRC reference and executed FX, instrument prices, as-of lookups | `fx.lookup_rate`/`convert`, `prices.lookup_price` |
 | `portfolio` | instruments, broker journal patterns, lots, snapshot reconciliation, valuation, analytics (allocation, flows, gain, TWR / Modified Dietz, FIFO P&L) | `valuation.value_portfolio`, `analytics.performance.compute_performance` |
 | `finance` | cash-flow and net-worth reports with the shared report envelope | `cashflow`, `networth`, `envelope` |

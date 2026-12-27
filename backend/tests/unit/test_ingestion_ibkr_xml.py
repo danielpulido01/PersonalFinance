@@ -18,9 +18,9 @@ from app.ingestion.contracts import (
     ImportAdapter,
     ImportResult,
 )
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.ingestion.examples import USD_CARD, example_ref, ibkr_flex_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileRef
+from app.tabular.errors import FileErrorCode, ImportFileError
 from tests.support import ibkr_fixtures as fx
 
 ALIAS = account_alias(fx.ACCOUNT_ID)

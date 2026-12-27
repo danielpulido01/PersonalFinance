@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.core.money import decimal_to_str, to_decimal
-from app.ingestion.parsing import normalize_description
+from app.tabular.parsing import normalize_description
 
 FINGERPRINT_VERSION = "fp1"
 

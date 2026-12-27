@@ -23,8 +23,6 @@ the same key with a different value inside one file is a ``conflicting_duplicate
 
 from __future__ import annotations
 
-import csv
-import io
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -33,21 +31,19 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Final
 
-from app.core.money import MoneyError, to_storage_rate
-from app.ingestion.errors import CellError, FileErrorCode, ImportFileError
-from app.ingestion.file_validation import check_signature
-from app.ingestion.parsing import (
+from app.core.money import to_storage_rate
+from app.market_data.csv_feed import MAX_SOURCE_LENGTH, read_feed, text_parser
+from app.market_data.fx import USD_CRC, CurrencyPair
+from app.market_data.models import PriceKind
+from app.tabular.parsing import (
+    NumberFormat,
     clean_text,
     parse_currency,
     parse_date_text,
     parse_decimal_text,
 )
-from app.ingestion.profiles import NumberFormat
-from app.ingestion.tabular import MAX_CELL_CHARS, MAX_COLUMNS, MAX_DATA_ROWS
-from app.market_data.fx import USD_CRC, CurrencyPair
-from app.market_data.models import PriceKind
+from app.tabular.reader import RowIssue, RowReader
 
-MAX_SOURCE_LENGTH: Final = 64
 MAX_SOURCE_URI_LENGTH: Final = 2000
 
 
@@ -73,17 +69,10 @@ class FxImportRow:
         return (self.pair, self.rate_date, self.kind, self.source)
 
 
-@dataclass(frozen=True, slots=True)
-class FxRowError:
-    row: int
-    column: str | None
-    code: str
-
-
 @dataclass(slots=True)
 class FxCsvParseResult:
     rows: list[FxImportRow] = field(default_factory=list)
-    errors: list[FxRowError] = field(default_factory=list)
+    errors: list[RowIssue] = field(default_factory=list)
     records_read: int = 0
     duplicates_collapsed: int = 0
 
@@ -118,90 +107,12 @@ _LAYOUTS: Final[dict[FxCsvLayout, _LayoutSpec]] = {
 }
 
 
-def _normalize_header(raw: str) -> str:
+def _header_name(raw: str, aliases: dict[str, str]) -> str:
+    """Accents, case and repeated spaces are ignored; aliases map to the canonical name."""
     text = unicodedata.normalize("NFKD", raw.strip().lstrip("\ufeff"))
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return " ".join(text.casefold().split())
-
-
-def _decode(data: bytes) -> str:
-    check_signature(data, "csv")
-    try:
-        return data.decode("utf-8-sig", errors="strict")
-    except UnicodeDecodeError as exc:
-        raise ImportFileError(FileErrorCode.INVALID_ENCODING) from exc
-
-
-def _records(text: str, delimiter: str) -> list[tuple[int, list[str]]]:
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
-    out: list[tuple[int, list[str]]] = []
-    try:
-        for number, row in enumerate(reader, start=1):
-            if number > MAX_DATA_ROWS:
-                raise ImportFileError(FileErrorCode.TOO_MANY_ROWS)
-            if len(row) > MAX_COLUMNS:
-                raise ImportFileError(FileErrorCode.TOO_MANY_COLUMNS)
-            if any(len(value) > MAX_CELL_CHARS for value in row):
-                raise ImportFileError(FileErrorCode.CELL_TOO_LARGE)
-            out.append((number, row))
-    except csv.Error as exc:
-        raise ImportFileError(FileErrorCode.MALFORMED_CSV) from exc
-    return out
-
-
-def _is_blank(row: list[str]) -> bool:
-    return all(not cell.strip() for cell in row)
-
-
-def _header_index(header: list[str], spec: _LayoutSpec) -> dict[str, int]:
-    index: dict[str, int] = {}
-    known = set(spec.required) | set(spec.optional)
-    for position, raw in enumerate(header):
-        name = _normalize_header(raw)
-        name = spec.aliases.get(name, name)
-        if name not in known:
-            continue  # extra columns are ignored
-        if name in index:
-            raise ImportFileError(FileErrorCode.DUPLICATE_COLUMNS, detail=name)
-        index[name] = position
-    missing = [name for name in spec.required if name not in index]
-    if missing:
-        raise ImportFileError(FileErrorCode.MISSING_COLUMNS, detail=", ".join(missing))
-    return index
-
-
-class _RowParser:
-    def __init__(self, number: int, row: list[str], index: dict[str, int]) -> None:
-        self.number = number
-        self.row = row
-        self.index = index
-        self.errors: list[FxRowError] = []
-
-    def cell(self, name: str) -> str | None:
-        position = self.index.get(name)
-        if position is None or position >= len(self.row):
-            return None
-        value = self.row[position].strip()
-        return value or None
-
-    def fail(self, column: str | None, code: str) -> None:
-        self.errors.append(FxRowError(self.number, column, code))
-
-    def parse[T](self, name: str, parser: Callable[[str], T], *, required: bool = True) -> T | None:
-        raw = self.cell(name)
-        if raw is None:
-            if required:
-                self.fail(name, "missing_value")
-            return None
-        try:
-            return parser(raw)
-        except CellError as exc:
-            self.fail(name, exc.code.value)
-        except MoneyError as exc:
-            self.fail(name, str(exc))
-        except ValueError as exc:
-            self.fail(name, str(exc) or "invalid_value")
-        return None
+    name = " ".join(text.casefold().split())
+    return aliases.get(name, name)
 
 
 def _rate_parser(fmt: NumberFormat) -> Callable[[str], Decimal]:
@@ -218,19 +129,12 @@ def _kind(raw: str) -> PriceKind:
         raise ValueError("invalid_kind") from None
 
 
-def _text_parser(max_length: int) -> Callable[[str], str]:
-    def parse(raw: str) -> str:
-        return clean_text(raw, max_length=max_length)
-
-    return parse
-
-
 def _attribution(
-    p: _RowParser, default_source: str | None, default_source_uri: str | None
+    p: RowReader[str], default_source: str | None, default_source_uri: str | None
 ) -> tuple[str | None, str | None]:
-    source = p.parse("source", _text_parser(MAX_SOURCE_LENGTH), required=False) or default_source
+    source = p.parse("source", text_parser(MAX_SOURCE_LENGTH), required=False) or default_source
     uri = (
-        p.parse("source_uri", _text_parser(MAX_SOURCE_URI_LENGTH), required=False)
+        p.parse("source_uri", text_parser(MAX_SOURCE_URI_LENGTH), required=False)
         or default_source_uri
     )
     if source is None:
@@ -239,7 +143,7 @@ def _attribution(
 
 
 def _parse_long(
-    p: _RowParser,
+    p: RowReader[str],
     spec: _LayoutSpec,
     default_source: str | None,
     default_source_uri: str | None,
@@ -261,7 +165,7 @@ def _parse_long(
 
 
 def _parse_bccr(
-    p: _RowParser,
+    p: RowReader[str],
     spec: _LayoutSpec,
     default_source: str | None,
     default_source_uri: str | None,
@@ -299,30 +203,22 @@ def parse_fx_csv(
         default_source_uri = (
             clean_text(default_source_uri, max_length=MAX_SOURCE_URI_LENGTH) or None
         )
-    records = _records(_decode(data), spec.delimiter)
-    position = 0
-    while position < len(records) and (
-        _is_blank(records[position][1]) or records[position][1][0].lstrip().startswith("#")
-    ):
-        position += 1
-    if position >= len(records):
-        raise ImportFileError(FileErrorCode.MISSING_HEADER)
-    header = records[position][1]
-    index = _header_index(header, spec)
     handler = _parse_long if layout is FxCsvLayout.LONG else _parse_bccr
 
     result = FxCsvParseResult()
     seen: dict[tuple[CurrencyPair, date, PriceKind, str], FxImportRow] = {}
-    for number, row in records[position + 1 :]:
-        if _is_blank(row):
-            continue
+    readers = read_feed(
+        data,
+        delimiter=spec.delimiter,
+        header_name=lambda raw: _header_name(raw, spec.aliases),
+        required=spec.required,
+        optional=spec.optional,
+    )
+    for reader in readers:
         result.records_read += 1
-        parser = _RowParser(number, row, index)
-        if not _is_blank(row[len(header) :]):  # a trailing separator adds only blank cells
-            parser.fail(None, "extra_cells")
-        rows = handler(parser, spec, default_source, default_source_uri)
-        if parser.errors:
-            result.errors.extend(parser.errors)
+        rows = handler(reader, spec, default_source, default_source_uri)
+        if reader.errors:
+            result.errors.extend(reader.errors)
             continue
         for item in rows:
             previous = seen.get(item.key)
@@ -332,5 +228,5 @@ def parse_fx_csv(
             elif previous.rate == item.rate:
                 result.duplicates_collapsed += 1
             else:
-                result.errors.append(FxRowError(number, "rate", "conflicting_duplicate"))
+                result.errors.append(RowIssue(reader.number, "rate", "conflicting_duplicate"))
     return result

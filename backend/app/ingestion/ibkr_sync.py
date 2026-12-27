@@ -24,7 +24,6 @@ from sqlalchemy.orm import Session
 from app.backup.retention import retention_until_for
 from app.core.config import Settings
 from app.core.storage import StorageError, open_blob_store
-from app.ingestion.errors import ImportFileError
 from app.ingestion.ibkr_flex_client import (
     FlexError,
     FlexStatement,
@@ -35,6 +34,7 @@ from app.ingestion.ibkr_staging import stage_ibkr_xml
 from app.jobs.models import Job
 from app.jobs.queue import enqueue_exclusive
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
+from app.tabular.errors import ImportFileError
 
 SYNC_JOB_TYPE: Final = "ibkr.flex_sync"
 #: IBKR Flex serves at most 365 days per request; import longer histories in bounded periods.

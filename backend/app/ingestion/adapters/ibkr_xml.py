@@ -83,16 +83,16 @@ from app.ingestion.contracts import (
     StatementMetadata,
     TypedEvent,
 )
-from app.ingestion.errors import (
+from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES, read_bounded
+from app.ingestion.profiles import FlexSection, IbkrFlexProfileConfig, ImportProfileRef
+from app.tabular.errors import (
     ROW_ERROR_MESSAGES,
     CellError,
     FileErrorCode,
     ImportFileError,
     RowErrorCode,
 )
-from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES, read_bounded
-from app.ingestion.parsing import MAX_DATE, MIN_DATE, check_money, clean_text, parse_currency
-from app.ingestion.profiles import FlexSection, IbkrFlexProfileConfig, ImportProfileRef
+from app.tabular.parsing import MAX_DATE, MIN_DATE, check_money, clean_text, parse_currency
 
 ADAPTER_NAME: Final = "ibkr_flex_xml"
 ADAPTER_VERSION: Final = "1.0.0"

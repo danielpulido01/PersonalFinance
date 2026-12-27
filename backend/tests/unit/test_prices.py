@@ -8,7 +8,6 @@ from decimal import Decimal
 
 import pytest
 
-from app.ingestion.errors import ImportFileError
 from app.market_data.prices import (
     PriceMissing,
     PriceMissingReason,
@@ -17,6 +16,7 @@ from app.market_data.prices import (
     lookup_price,
 )
 from app.market_data.prices_csv import InstrumentKey, parse_instrument_key, parse_prices_csv
+from app.tabular.errors import ImportFileError
 
 HEADER = "date,instrument,currency,close,adjusted_close,source\n"
 

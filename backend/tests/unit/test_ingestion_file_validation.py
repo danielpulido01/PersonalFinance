@@ -12,7 +12,6 @@ import pytest
 
 from app.ingestion.adapters import CsvAdapter, XlsxAdapter
 from app.ingestion.adapters import xlsx_adapter as xlsx_module
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.ingestion.examples import example_ref
 from app.ingestion.file_validation import (
     DEFAULT_MAX_FILE_BYTES,
@@ -22,6 +21,7 @@ from app.ingestion.file_validation import (
     validate_upload,
 )
 from app.ingestion.profiles import ProfileFormat
+from app.tabular.errors import FileErrorCode, ImportFileError
 from tests.support import ingestion_fixtures as fx
 from tests.support.api import make_settings
 

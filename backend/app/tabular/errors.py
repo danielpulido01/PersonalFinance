@@ -1,4 +1,4 @@
-"""Ingestion error codes.
+"""Error codes of file imports (bank and broker files, FX and prices).
 
 Two levels, both with fixed machine-readable codes (never echoing file content):
 

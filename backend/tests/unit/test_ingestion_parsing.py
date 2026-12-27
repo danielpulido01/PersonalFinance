@@ -9,8 +9,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.ingestion.errors import CellError, RowErrorCode
-from app.ingestion.parsing import (
+from app.tabular.errors import CellError, RowErrorCode
+from app.tabular.parsing import (
+    NumberFormat,
     check_money,
     clean_text,
     date_from_cell,
@@ -20,7 +21,6 @@ from app.ingestion.parsing import (
     parse_date_text,
     parse_decimal_text,
 )
-from app.ingestion.profiles import NumberFormat
 
 DOT = NumberFormat(decimal_separator=".", thousands_separator=",")
 COMMA = NumberFormat(decimal_separator=",", thousands_separator=".")

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Final, Literal
@@ -22,14 +21,15 @@ from app.ingestion.contracts import (
     RowError,
     StatementMetadata,
 )
-from app.ingestion.errors import (
+from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef
+from app.tabular.errors import (
     ROW_ERROR_MESSAGES,
     CellError,
     FileErrorCode,
     ImportFileError,
     RowErrorCode,
 )
-from app.ingestion.parsing import (
+from app.tabular.parsing import (
     check_money,
     clean_text,
     date_from_cell,
@@ -39,11 +39,7 @@ from app.ingestion.parsing import (
     parse_decimal_text,
     strip_text,
 )
-from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef
-
-MAX_DATA_ROWS: Final = 100_000
-MAX_COLUMNS: Final = 256
-MAX_CELL_CHARS: Final = 10_000
+from app.tabular.reader import RowIssue, RowReader, header_index
 
 
 class MissingCachedValue:
@@ -104,20 +100,26 @@ def _currency_other(cell: Cell) -> str:
     raise CellError(RowErrorCode.UNEXPECTED_CELL_TYPE)
 
 
-@dataclass
-class _RowContext:
-    row_number: int
-    errors: list[RowError] = field(default_factory=list)
-
-    def fail(self, code: RowErrorCode, column: str | None) -> None:
-        self.errors.append(
+def _row_errors(issues: Iterable[RowIssue]) -> list[RowError]:
+    out = []
+    for issue in issues:
+        code = RowErrorCode(issue.code)
+        out.append(
             RowError(
-                row_number=self.row_number,
+                row_number=issue.row,
                 code=code,
-                column=column,
+                column=issue.column,
                 message=ROW_ERROR_MESSAGES[code],
             )
         )
+    return out
+
+
+def _optional[T](
+    reader: RowReader[Cell], column: str | None, parser: Callable[[Cell], T | None]
+) -> T | None:
+    """A cell that may be blank, in a column the profile may not map."""
+    return None if column is None else reader.parse(column, parser, required=False)
 
 
 class TabularMapper:
@@ -156,19 +158,7 @@ class TabularMapper:
                 names.append(None)
             else:
                 names.append(str(cell))
-        index: dict[str, int] = {}
-        missing: list[str] = []
-        for fieldname, wanted in self.config.columns.mapped().items():
-            positions = [i for i, name in enumerate(names) if name == wanted]
-            if not positions:
-                missing.append(wanted)
-            elif len(positions) > 1:
-                raise ImportFileError(FileErrorCode.DUPLICATE_COLUMNS, wanted)
-            else:
-                index[fieldname] = positions[0]
-        if missing:
-            raise ImportFileError(FileErrorCode.MISSING_COLUMNS, ", ".join(sorted(missing)))
-        return index
+        return header_index(names, required=sorted(self.config.columns.mapped().values()))
 
     def map(
         self,
@@ -208,10 +198,12 @@ class TabularMapper:
             if all(is_blank(c) for c in cells):
                 continue
             row_count += 1
-            ctx = _RowContext(row_number)
-            event, snapshot = self._row(ctx, cells, index, width)
-            if ctx.errors:
-                errors.extend(ctx.errors)
+            reader = RowReader(row_number, cells, index)
+            if any(not is_blank(c) for c in cells[width:]):
+                reader.fail(None, RowErrorCode.EXTRA_CELLS)
+            event, snapshot = self._row(reader)
+            if reader.errors:
+                errors.extend(_row_errors(reader.errors))
                 error_rows.add(row_number)
                 continue
             assert event is not None  # noqa: S101 - no errors implies an event
@@ -270,12 +262,10 @@ class TabularMapper:
                 values[key] = (row_number, non_blank[1])
         found: dict[str, object] = {}
         for key, (row_number, cell) in values.items():
-            ctx = _RowContext(row_number)
             try:
                 found[key] = self._amount(cell) if key.endswith("balance") else self._date(cell)
             except CellError as exc:
-                ctx.fail(exc.code, f"statement.{key}")
-            errors.extend(ctx.errors)
+                errors += _row_errors([RowIssue(row_number, f"statement.{key}", exc.code)])
         metadata = StatementMetadata.model_validate(found)
         snapshots: list[tuple[_StatementKind, date | None, Decimal, int]] = []
         if metadata.opening_balance is not None:
@@ -287,51 +277,31 @@ class TabularMapper:
         return metadata, snapshots
 
     def _row(
-        self, ctx: _RowContext, cells: Sequence[Cell], index: dict[str, int], width: int
+        self, reader: RowReader[Cell]
     ) -> tuple[CashTransactionEvent | None, BalanceSnapshot | None]:
         cfg = self.config
         cols = cfg.columns
-        if any(not is_blank(c) for c in cells[width:]):
-            ctx.fail(RowErrorCode.EXTRA_CELLS, None)
+        booked = reader.parse(cols.booked_date, self._date)
+        value_date = _optional(reader, cols.value_date, self._date)
+        description = reader.parse(cols.description, self._text)
+        reference = _optional(reader, cols.reference, self._text)
+        external_id = _optional(reader, cols.external_id, self._text)
+        currency = cfg.fixed_currency
+        if currency is None and cols.currency is not None:
+            currency = reader.parse(
+                cols.currency, lambda c: _parse_cell(c, text=parse_currency, other=_currency_other)
+            )
+        amount = self._signed_amount(reader)
+        balance = _optional(reader, cols.balance, self._amount)
 
-        def cell(fieldname: str) -> Cell:
-            pos = index.get(fieldname)
-            return cells[pos] if pos is not None and pos < len(cells) else None
-
-        def parse[V](fieldname: str, fn: Callable[[Cell], V | None], *, required: bool) -> V | None:
-            column = getattr(cols, fieldname)
-            if column is None:
-                return None
-            try:
-                value = fn(cell(fieldname))
-            except CellError as exc:
-                ctx.fail(exc.code, column)
-                return None
-            if value is None and required:
-                ctx.fail(RowErrorCode.MISSING_VALUE, column)
-            return value
-
-        booked = parse("booked_date", self._date, required=True)
-        value_date = parse("value_date", self._date, required=False)
-        description = parse("description", self._text, required=True)
-        reference = parse("reference", self._text, required=False)
-        external_id = parse("external_id", self._text, required=False)
-        currency = cfg.fixed_currency or parse(
-            "currency",
-            lambda c: _parse_cell(c, text=parse_currency, other=_currency_other),
-            required=True,
-        )
-        amount = self._signed_amount(ctx, parse)
-        balance = parse("balance", self._amount, required=False)
-
-        if ctx.errors:
+        if reader.errors:
             return None, None
         assert booked is not None and description is not None  # noqa: S101
         assert amount is not None and currency is not None  # noqa: S101
-        raw = cell("description")
+        raw = reader.cell(cols.description)
         original = raw if isinstance(raw, str) else str(raw)
         event = CashTransactionEvent(
-            row_number=ctx.row_number,
+            row_number=reader.number,
             booked_date=booked,
             value_date=value_date,
             amount=amount,
@@ -348,36 +318,36 @@ class TabularMapper:
                 as_of=booked,
                 amount=balance,
                 currency=currency,
-                row_number=ctx.row_number,
+                row_number=reader.number,
             )
         return event, snapshot
 
-    def _signed_amount(
-        self, ctx: _RowContext, parse: Callable[..., Decimal | None]
-    ) -> Decimal | None:
+    def _signed_amount(self, reader: RowReader[Cell]) -> Decimal | None:
         cfg = self.config
         cols = cfg.columns
+        column: str | None
         if cfg.amount_mode == "single":
-            amount = parse("amount", self._amount, required=True)
             column = cols.amount
+            assert column is not None  # noqa: S101 - the profile validates its columns
+            amount = reader.parse(column, self._amount)
         else:
-            debit = parse("debit", self._amount, required=False)
-            credit = parse("credit", self._amount, required=False)
-            if ctx.errors and (debit is None and credit is None):
+            debit = _optional(reader, cols.debit, self._amount)
+            credit = _optional(reader, cols.credit, self._amount)
+            if reader.errors and (debit is None and credit is None):
                 return None
             for value, name in ((debit, cols.debit), (credit, cols.credit)):
                 if value is not None and value < 0:
-                    ctx.fail(RowErrorCode.NEGATIVE_SPLIT_AMOUNT, name)
+                    reader.fail(name, RowErrorCode.NEGATIVE_SPLIT_AMOUNT)
                     return None
             # A zero in the unused column is common ("0,00"); two non-zero values are not.
             debit_set = debit is not None and not debit.is_zero()
             credit_set = credit is not None and not credit.is_zero()
             column = cols.debit if debit_set else cols.credit
             if debit_set and credit_set:
-                ctx.fail(RowErrorCode.AMBIGUOUS_DEBIT_CREDIT, None)
+                reader.fail(None, RowErrorCode.AMBIGUOUS_DEBIT_CREDIT)
                 return None
             if debit is None and credit is None:
-                ctx.fail(RowErrorCode.MISSING_VALUE, f"{cols.debit}|{cols.credit}")
+                reader.fail(f"{cols.debit}|{cols.credit}", RowErrorCode.MISSING_VALUE)
                 return None
             if debit_set and debit is not None:
                 amount = -debit
@@ -388,7 +358,7 @@ class TabularMapper:
         if amount is None:
             return None
         if amount.is_zero():
-            ctx.fail(RowErrorCode.ZERO_AMOUNT, column)
+            reader.fail(column, RowErrorCode.ZERO_AMOUNT)
             return None
         return -amount if cfg.sign_rule == "positive_is_outflow" else amount
 
