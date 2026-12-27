@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from app.api.portfolio import staleness_policy
 from app.auth.deps import AppSettings, CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
@@ -27,6 +28,8 @@ from app.finance.cashflow import CashFlowReport, cash_flow_report
 from app.finance.networth import NetWorthReport, net_worth_report
 from app.finance.repository import load_snapshot
 from app.ledger.models import Account
+from app.portfolio.market_values import ValuationMarketValues
+from app.portfolio.valuation_service import compute_valuation
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 
@@ -121,10 +124,19 @@ def get_net_worth(
     as_of: date | None = None,
     currency: CurrencyQuery = None,
 ) -> NetWorthReport:
-    """Balances, debts and net worth as of ``as_of`` (default today), converted as of then."""
+    """Balances, holdings at market value, debts and net worth as of ``as_of`` (default today),
+    converted as of then. Holdings without a price are listed in ``missing_inputs``."""
     report_currency = _currency(currency, workspace.home_currency)
     day = as_of or today
     with session.begin():
+        valuation = compute_valuation(
+            session,
+            workspace.id,
+            day,
+            report_currency,
+            stale=staleness_policy(settings, None, None),
+        )
+        market_values = ValuationMarketValues(valuation)
         snapshot = load_snapshot(
             session,
             workspace.id,
@@ -132,6 +144,8 @@ def get_net_worth(
             end=day,
             report_currency=report_currency,
             stale_after_days=settings.fx_stale_after_days,
+            extra_currencies=market_values.currencies,
         )
-    # TODO(WI-16): pass the valuation service as ``market_values`` once valuations exist.
-    return net_worth_report(snapshot, as_of=day, report_currency=report_currency)
+    return net_worth_report(
+        snapshot, as_of=day, report_currency=report_currency, market_values=market_values
+    )

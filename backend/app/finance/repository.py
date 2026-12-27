@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date
 
 from sqlalchemy import select
@@ -32,7 +33,9 @@ def load_snapshot(
     report_currency: str,
     start: date | None = None,
     stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+    extra_currencies: Iterable[str] = (),
 ) -> FinanceSnapshot:
+    """``extra_currencies``: load their rates too, although no posting may use them."""
     accounts = {
         a.id: AccountRef(a.id, a.label, str(a.type), a.subtype, a.currency)
         for a in session.scalars(select(Account).where(Account.workspace_id == workspace_id))
@@ -60,7 +63,7 @@ def load_snapshot(
             sources[entry_id].add(event_id)
 
     postings: list[PostingRow] = []
-    currencies = {report_currency, book_currency}
+    currencies = {report_currency, book_currency, *extra_currencies}
     for posting, entry, original_type, flow_group in rows:
         links = set(sources.get(entry.id, set()))
         if entry.source_event_id is not None:

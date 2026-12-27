@@ -6874,10 +6874,36 @@
             ],
             "title": "Date"
           },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The holding, for kind market_value.",
+            "title": "Instrument Id"
+          },
           "kind": {
             "description": "fx_rate / opening_balance / market_value / classification",
             "title": "Kind",
             "type": "string"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Date of a stale price.",
+            "title": "Price Date"
           },
           "rate_date": {
             "anyOf": [
@@ -6894,6 +6920,17 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
           }
         },
         "required": [
@@ -7069,7 +7106,7 @@
                 "type": "null"
               }
             ],
-            "description": "Ledger-signed balance (or market value) in ``currency``; null if unknown.",
+            "description": "Ledger-signed balance (or market value) in ``currency``; null if unknown. With some holdings unpriced it is the value of the priced ones.",
             "title": "Native Balance"
           },
           "opening_anchor_date": {
@@ -7110,6 +7147,7 @@
                 "type": "null"
               }
             ],
+            "description": "Date of the oldest price in the market value.",
             "title": "Price Date"
           },
           "price_ids": {
@@ -7964,6 +8002,7 @@
           "missing_fx",
           "missing_opening_balance",
           "market_value_unavailable",
+          "stale_price",
           "unreconciled",
           "in_transit"
         ],
@@ -12585,7 +12624,7 @@
     },
     "/api/v1/finance/net-worth": {
       "get": {
-        "description": "Balances, debts and net worth as of ``as_of`` (default today), converted as of then.",
+        "description": "Balances, holdings at market value, debts and net worth as of ``as_of`` (default today),\nconverted as of then. Holdings without a price are listed in ``missing_inputs``.",
         "operationId": "getNetWorthReport",
         "parameters": [
           {

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.models import Currency
 from app.core.workspaces import create_workspace
 from app.finance.cashflow import CashFlowReport, cash_flow_report
+from app.finance.networth import NetWorthReport, net_worth_report
 from app.finance.repository import load_snapshot
 from app.ingestion.models import SourceEvent
 from app.ledger.domain import DraftEntry, DraftPosting
@@ -34,7 +35,6 @@ from app.portfolio.analytics.service import (
     gather_performance_inputs,
 )
 from app.portfolio.models import BrokerEvent, Instrument
-from app.portfolio.net_worth import compute_net_worth
 from app.portfolio.valuation_service import compute_valuation
 
 pytestmark = pytest.mark.integration
@@ -97,7 +97,8 @@ def book(s: Session) -> Book:
             s, ws, label=label, type=kind, subtype=sub, currency=ccy, actor="test"
         ).id
 
-    bank = account("Synthetic bank", AccountType.ASSET, AccountSubtype.CHECKING, "USD")
+    # Not a cash subtype: those need an opening balance before net worth converts them.
+    bank = account("Synthetic bank", AccountType.ASSET, AccountSubtype.OTHER, "USD")
     broker = account("Synthetic broker", AccountType.ASSET, AccountSubtype.BROKER_CASH, "USD")
     salary = account("Synthetic salary", AccountType.INCOME, AccountSubtype.SALARY, None)
     for debit, credit, amount, kind in (
@@ -117,17 +118,22 @@ def _cash_flow(s: Session, book: Book, currency: str = "XTS", end: date = END) -
     return cash_flow_report(snapshot, start=START, end=end, report_currency=currency)
 
 
+def _net_worth(s: Session, book: Book) -> NetWorthReport:
+    snapshot = load_snapshot(s, book.ws, book_currency="USD", end=DAY, report_currency="XTS")
+    return net_worth_report(snapshot, as_of=DAY, report_currency="XTS")
+
+
 def _outcomes(s: Session, book: Book) -> dict[str, Outcome]:
     """Every reader's value of its USD amount in XTS, and why it is stale or missing."""
     report = _cash_flow(s, book)
     (salary,) = [i for i in report.items if i.account_id == book.salary]
     (line,) = compute_valuation(s, book.ws, DAY, "XTS").lines
-    (bank,) = compute_net_worth(s, book.ws, DAY, "XTS").items
+    (bank,) = [i for i in _net_worth(s, book).items if i.account_id == book.bank]
     (flow,) = compute_portfolio_performance(s, book.ws, START, END, "XTS").flows
     return {
         "cash flow (10)": (salary.reporting_amount, salary.reason),
         "valuation (100)": (line.reporting_value, line.quality_reason),
-        "net worth (-90)": (bank.value, bank.quality_reason),
+        "net worth (-90)": (bank.reporting_value, bank.reason),
         "portfolio flow (100)": (flow.amount, "stale" if flow.fx_stale else flow.reason),
     }
 
@@ -137,7 +143,7 @@ def _all(rate: str, reason: str | None = None) -> dict[str, Outcome]:
     return {
         "cash flow (10)": (10 * value, reason),
         "valuation (100)": (100 * value, fx_stale),
-        "net worth (-90)": (-90 * value, fx_stale),
+        "net worth (-90)": (-90 * value, reason),
         "portfolio flow (100)": (100 * value, reason),
     }
 
@@ -145,7 +151,7 @@ def _all(rate: str, reason: str | None = None) -> dict[str, Outcome]:
 MISSING: dict[str, Outcome] = {
     "cash flow (10)": (None, "no_observation"),
     "valuation (100)": (None, "fx_missing"),
-    "net worth (-90)": (None, "fx_missing"),
+    "net worth (-90)": (None, "no_observation"),
     "portfolio flow (100)": (None, "fx_missing"),
 }
 FLOW_MISSING: dict[str, Outcome] = {"portfolio flow (100)": (None, "fx_missing")}
@@ -171,9 +177,15 @@ Rates = list[tuple[int, PriceKind, str]]
             [(-32, REF, "500")], _all("500", "stale") | FLOW_MISSING, id="before-the-window"
         ),
         # A valuation reads 31 days before the newest row, whether or not that row is usable.
+        # The finance reports (cash flow, net worth) read all history up to their end, which is
+        # after the later rate below for cash flow and before it for net worth.
         pytest.param(
             [(0, BUY, "490"), (-40, REF, "500")],
-            MISSING | {"cash flow (10)": (Decimal(5000), "stale")},
+            MISSING
+            | {
+                "cash flow (10)": (Decimal(5000), "stale"),
+                "net worth (-90)": (Decimal(-45000), "stale"),
+            },
             id="lone-buy-hides-an-old-reference",
         ),
         pytest.param(
@@ -196,17 +208,28 @@ def test_no_rate_at_all(s: Session, book: Book) -> None:
 
 
 @pytest.mark.parametrize(
-    ("rates", "as_of_reason", "event_reason"),
+    ("rates", "as_of_reason", "worth_reason", "event_reason"),
     [
-        pytest.param([], "no_observation", "no_observation", id="none"),
-        pytest.param([(1, REF, "500")], *["only_future_observations"] * 2, id="later"),
-        pytest.param([(0, BUY, "490")], *["no_usable_observation"] * 2, id="lone-buy"),
+        pytest.param([], *["no_observation"] * 3, id="none"),
+        pytest.param(
+            [(1, REF, "500")],
+            "only_future_observations",
+            "no_observation",  # net worth loads no rate after its date
+            "only_future_observations",
+            id="later",
+        ),
+        pytest.param([(0, BUY, "490")], *["no_usable_observation"] * 3, id="lone-buy"),
         # Too old for the performance window: nothing was loaded.
-        pytest.param([(-32, REF, "500")], None, "no_observation", id="before-the-window"),
+        pytest.param([(-32, REF, "500")], None, "stale", "no_observation", id="before-the-window"),
     ],
 )
 def test_every_reader_says_why_a_rate_is_missing(
-    s: Session, book: Book, rates: Rates, as_of_reason: str | None, event_reason: str
+    s: Session,
+    book: Book,
+    rates: Rates,
+    as_of_reason: str | None,
+    worth_reason: str,
+    event_reason: str,
 ) -> None:
     _trade(s, book, 0, "buy", 2, -20)
     for offset, kind, rate in rates:
@@ -214,7 +237,12 @@ def test_every_reader_says_why_a_rate_is_missing(
     as_of = {"kind": "fx", "pair": "USD/XTS", "as_of": DAY.isoformat(), "reason": as_of_reason}
     expected = [as_of] if as_of_reason else []
     assert list(compute_valuation(s, book.ws, DAY, "XTS").missing_inputs) == expected
-    assert list(compute_net_worth(s, book.ws, DAY, "XTS").missing_inputs) == expected
+    (worth,) = [
+        m
+        for m in _net_worth(s, book).missing_inputs
+        if m.account_id == book.bank and m.kind == "fx_rate"
+    ]
+    assert (worth.currency_pair, worth.reason) == ("USD/XTS", worth_reason)
     missing = compute_portfolio_performance(s, book.ws, START, END, "XTS").missing_inputs
     (flow,) = [m for m in missing if m["kind"] == "external_flow"]
     assert (flow["reason"], flow["fx_reason"]) == ("fx_missing", event_reason)

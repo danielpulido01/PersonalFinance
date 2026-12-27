@@ -38,7 +38,7 @@ not double count a transfer or a card payment.
 * Reports are sums over postings, so the balance sheet always balances and transfers net to zero
   (`tests/unit/test_ledger_domain.py` property tests, `tests/integration/test_ledger_invariants.py`).
 * Security carrying accounts hold cost, not market value. Net worth therefore replaces them with
-  market values from the valuation and never adds both (`app/portfolio/net_worth.py`,
+  market values from the valuation and never adds both (`app/portfolio/market_values.py`,
   `app/finance/networth.py`).
 * Commissions are expensed in the ledger (MVP policy) and added to lot cost only in the
   economic FIFO analytics (`docs/calculations/README.md`).
