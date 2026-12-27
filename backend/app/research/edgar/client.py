@@ -28,8 +28,10 @@ from typing import Any
 from urllib.parse import urljoin
 
 import httpx2
+from sqlalchemy.orm import Session, sessionmaker
 from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
+from app.core.config import Settings
 from app.core.http import (
     RateLimiter,
     ResponseTooLargeError,
@@ -39,8 +41,10 @@ from app.core.http import (
     read_capped,
     retry_after_seconds,
 )
-from app.research.edgar.cache import CachedResponse, ResponseCache
+from app.research.edgar.cache import CachedResponse, ResponseCache, SqlResponseCache
 from app.research.edgar.cik import ALLOWED_HOSTS
+from app.research.edgar.ratelimit import shared_sec_limiter
+from app.research.replay import replay_transport
 
 logger = logging.getLogger("app.research.edgar")
 
@@ -356,3 +360,15 @@ class EdgarClient:
         if response.status_code in RETRYABLE_STATUS:
             raise _RetryableError(url, response.status_code, retry_after_seconds(response))
         return response, body
+
+
+def build_edgar_client(settings: Settings, factory: sessionmaker[Session]) -> EdgarClient:
+    """The configured client: shared rate limiter, response cache in the database and, when set,
+    the offline replay. Raises :class:`EdgarConfigError` without a User-Agent."""
+    return EdgarClient(
+        user_agent=settings.sec_user_agent,
+        cache=SqlResponseCache(factory),
+        limiter=shared_sec_limiter(settings.sec_requests_per_second),
+        cache_ttl=timedelta(seconds=settings.sec_cache_ttl_seconds),
+        transport=replay_transport(settings.public_replay_dir),
+    )

@@ -46,6 +46,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.models import Workspace
+from app.core.scoped import get_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import (
@@ -457,14 +458,14 @@ class ConfirmResult:
 
 
 def _lock_match(session: Session, workspace_id: uuid.UUID, match_id: uuid.UUID) -> TransferMatch:
-    match = session.scalars(
-        select(TransferMatch)
-        .where(TransferMatch.workspace_id == workspace_id, TransferMatch.id == match_id)
-        .with_for_update()
-    ).first()
-    if match is None:
-        raise _err("not_found", "The transfer candidate was not found.", 404)
-    return match
+    return get_scoped(
+        session,
+        TransferMatch,
+        match_id,
+        workspace_id,
+        message="The transfer candidate was not found.",
+        for_update=True,
+    )
 
 
 def _booked_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:

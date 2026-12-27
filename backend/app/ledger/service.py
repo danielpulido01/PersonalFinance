@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import AuditEvent, Currency, Workspace
 from app.core.money import MoneyError, to_storage_money
+from app.core.scoped import find_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.domain import (
     AccountInfo,
@@ -440,11 +441,7 @@ def balance_with_rounding(
 def _load_entry_for_update(
     session: Session, workspace_id: uuid.UUID, entry_id: uuid.UUID
 ) -> JournalEntry:
-    entry = session.scalars(
-        select(JournalEntry)
-        .where(JournalEntry.workspace_id == workspace_id, JournalEntry.id == entry_id)
-        .with_for_update()
-    ).one_or_none()
+    entry = find_scoped(session, JournalEntry, entry_id, workspace_id, for_update=True)
     if entry is None or entry.status == EntryStatus.DRAFT:
         raise _not_found()
     return entry

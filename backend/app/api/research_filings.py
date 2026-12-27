@@ -11,11 +11,12 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.research import CikPath, Edgar, _cik, _edgar_error
-from app.core.db import DbSession, get_session_factory
+from app.api.research_deps import CikPath, Edgar, edgar_error, parse_cik
+from app.core.db import DbSession
+from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, ErrorResponse
 from app.core.pagination import InvalidCursorError
 from app.research.edgar.cik import is_accession
@@ -264,7 +265,7 @@ def get_issuer_filings(
     form: Annotated[list[FilingForm] | None, Query()] = None,
 ) -> FilingListResponse:
     """Synced 10-K/10-Q filings of an issuer (newest first) and whether each is indexed."""
-    normalized = _cik(cik)
+    normalized = parse_cik(cik)
     try:
         with session.begin():
             filings = list_filings(session, normalized, forms=form)
@@ -283,10 +284,14 @@ def get_issuer_filings(
     "/issuers/{cik}/filings/index", operation_id="indexResearchIssuerFilings", responses=_ERRORS
 )
 def post_index_filings(
-    cik: CikPath, body: IndexRequest, request: Request, client: Edgar
+    cik: CikPath,
+    body: IndexRequest,
+    settings: AppSettings,
+    factory: SessionFactory,
+    client: Edgar,
 ) -> IndexResponse:
     """Fetch selected primary documents from SEC, store a revision, extract and chunk them."""
-    normalized = _cik(cik)
+    normalized = parse_cik(cik)
     for accession in body.accessions or ():
         if not is_accession(accession):
             raise AppError(
@@ -296,14 +301,14 @@ def post_index_filings(
                 field="accessions",
             )
     try:
-        store = open_public_store(request.app.state.settings)
+        store = open_public_store(settings)
     except PublicStoreError as exc:
         raise AppError(
             exc.code, "The public document store is misconfigured.", status_code=503
         ) from None
     try:
         results = index_filings(
-            get_session_factory(request),
+            factory,
             client,
             store,
             normalized,
@@ -324,7 +329,7 @@ def post_index_filings(
             "filing_not_found", "The filing is not known for this issuer.", status_code=404
         ) from None
     except EdgarError as exc:
-        raise _edgar_error(exc) from None
+        raise edgar_error(exc) from None
     return IndexResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,
@@ -352,7 +357,7 @@ def get_search(
     if len(query) < 2:
         raise AppError("validation_error", "The query is too short.", status_code=422, field="q")
     filters = SearchFilters(
-        cik=_cik(cik) if cik else None,
+        cik=parse_cik(cik) if cik else None,
         form=form,
         as_of=as_of,
         period_end_from=period_end_from,

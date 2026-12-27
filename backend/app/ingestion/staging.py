@@ -35,6 +35,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from app.backup.retention import RAW_EXPIRED_REF
 from app.core.db import advisory_xact_lock
 from app.core.errors import AppError
+from app.core.scoped import find_scoped, get_scoped
 from app.core.storage import BlobStore, StorageError, open_blob_store
 from app.ingestion import broker_staging
 from app.ingestion.adapters import adapter_for
@@ -112,11 +113,9 @@ def _source_type(config: ImportProfileConfig, account: Account) -> SourceType:
 def load_import_account(
     session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
 ) -> Account:
-    account = session.scalars(
-        select(Account).where(Account.workspace_id == workspace_id, Account.id == account_id)
-    ).first()
-    if account is None:
-        raise _not_found("account")
+    account = get_scoped(
+        session, Account, account_id, workspace_id, message="The account was not found."
+    )
     if (
         account.status != AccountStatus.ACTIVE
         or account.subtype not in CASH_SUBTYPES
@@ -204,13 +203,13 @@ def create_import(
     profiles take no ``account_id``: broker accounts are resolved per account alias at approval
     (:mod:`app.portfolio.broker_import`).
     """
-    profile = session.scalars(
-        select(ImportProfile).where(
-            ImportProfile.workspace_id == workspace_id, ImportProfile.id == profile_id
-        )
-    ).first()
-    if profile is None:
-        raise _not_found("import profile")
+    profile = get_scoped(
+        session,
+        ImportProfile,
+        profile_id,
+        workspace_id,
+        message="The import profile was not found.",
+    )
     ref = to_ref(profile)
     config = ref.configuration
     account: Account | None = None
@@ -449,11 +448,7 @@ def classify_staged(
 def _lock_batch(
     session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID
 ) -> ImportBatch | None:
-    return session.scalars(
-        select(ImportBatch)
-        .where(ImportBatch.workspace_id == workspace_id, ImportBatch.id == batch_id)
-        .with_for_update()
-    ).first()
+    return find_scoped(session, ImportBatch, batch_id, workspace_id, for_update=True)
 
 
 def lock_batch(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:

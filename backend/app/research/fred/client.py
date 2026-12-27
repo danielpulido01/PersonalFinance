@@ -21,7 +21,8 @@ import logging
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -33,6 +34,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from tenacity import RetryCallState, Retrying, retry_if_result, stop_after_attempt
 
+from app.core.config import Settings
 from app.core.http import (
     ResponseTooLargeError,
     UrlNotAllowedError,
@@ -42,6 +44,7 @@ from app.core.http import (
     retry_after_seconds,
 )
 from app.core.redaction import redact_text, redact_url
+from app.research.replay import replay_transport
 
 logger = logging.getLogger("app.research.fred")
 
@@ -471,3 +474,19 @@ class FredClient:
         if 300 <= status < 400:
             return FredRequestError("FRED redirected the request; redirects are not followed.")
         return FredUnavailableError()
+
+
+@contextmanager
+def build_fred_client(settings: Settings) -> Iterator[FredClient]:
+    """The configured client, on the offline replay when set. Raises :class:`FredDisabledError`
+    without an API key."""
+    if settings.fred_api_key is None:
+        raise FredDisabledError
+    transport = replay_transport(settings.public_replay_dir)
+    http = httpx2.Client(transport=transport, timeout=15.0) if transport is not None else None
+    try:
+        with FredClient(settings.fred_api_key, http=http) as client:
+            yield client
+    finally:
+        if http is not None:
+            http.close()

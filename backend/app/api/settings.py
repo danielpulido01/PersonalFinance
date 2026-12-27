@@ -20,11 +20,12 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.auth import _clear_session_cookies, _client_key, _limiter
 from app.api.jobs import JobRead
-from app.auth.deps import AppSettings, CurrentAuth, CurrentWorkspace
+from app.auth.cookies import clear_session_cookies
+from app.auth.deps import CurrentAuth, CurrentWorkspace
 from app.auth.models import OwnerAccount
 from app.auth.passwords import verify_password
+from app.auth.ratelimit import client_key, login_limiter
 from app.backup.errors import BackupError
 from app.backup.keys import check_backup_dir, load_backup_key
 from app.backup.purge import CONFIRMATION_PHRASE, REMNANTS, purge_all
@@ -36,7 +37,8 @@ from app.backup.retention import (
 )
 from app.backup.service import BACKUP_JOB_TYPE
 from app.core.config import Settings
-from app.core.db import DbSession, get_session_factory
+from app.core.db import DbSession
+from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, ErrorResponse
 from app.ingestion.models import SourceEvent, SourceFile
 from app.jobs.queue import enqueue_exclusive, latest_job
@@ -378,6 +380,7 @@ def post_purge(
     auth: CurrentAuth,
     db: DbSession,
     settings: AppSettings,
+    factory: SessionFactory,
 ) -> PurgeResponse:
     """IRREVERSIBLY delete all private data. Needs the exact phrase and the owner's password."""
     if body.confirmation != CONFIRMATION_PHRASE:
@@ -387,8 +390,8 @@ def post_purge(
             status_code=400,
             field="confirmation",
         )
-    limiter = _limiter(request)
-    client = PURGE_LIMIT_PREFIX + _client_key(request)
+    limiter = login_limiter(request)
+    client = PURGE_LIMIT_PREFIX + client_key(request)
     retry_after = limiter.retry_after(client)
     if retry_after is not None:
         raise StarletteHTTPException(429, headers={"Retry-After": str(retry_after)})
@@ -402,14 +405,12 @@ def post_purge(
         )
     limiter.reset(client)
     try:
-        report = purge_all(
-            get_session_factory(request), settings, delete_backups=body.delete_backups
-        )
+        report = purge_all(factory, settings, delete_backups=body.delete_backups)
     except BackupError as exc:
         raise AppError(
             exc.code, "Purge refused: a private directory overlaps other data.", status_code=409
         ) from None
-    _clear_session_cookies(response, settings)
+    clear_session_cookies(response, settings)
     return PurgeResponse(
         purged=True,
         rows_deleted=report.total_rows,

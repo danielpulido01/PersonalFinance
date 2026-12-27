@@ -18,9 +18,10 @@ from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
 from app.api.reconciliation import ReconciliationRead
-from app.auth.deps import AppSettings, CurrentWorkspace
+from app.auth.deps import CurrentWorkspace
 from app.backup.retention import retention_until_for
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
 from app.core.pagination import (
@@ -30,6 +31,7 @@ from app.core.pagination import (
     encode_raw_cursor,
     split_page,
 )
+from app.core.scoped import get_scoped
 from app.core.storage import StorageError, open_blob_store
 from app.ingestion.approval import (
     ApprovalResult,
@@ -222,7 +224,7 @@ def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRe
     return ImportReconciliationRead(**fields, items=items)
 
 
-def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
+def import_fields(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
     """Response fields; ``detail=False`` (history list) skips duplicates and reconciliation."""
     job = parse_job_for(db, batch)
     c = batch.counters
@@ -246,14 +248,7 @@ def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str
 
 
 def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
-    batch = db.scalars(
-        select(ImportBatch).where(
-            ImportBatch.workspace_id == workspace_id, ImportBatch.id == batch_id
-        )
-    ).first()
-    if batch is None:
-        raise AppError("not_found", "The import was not found.", status_code=404)
-    return batch
+    return get_scoped(db, ImportBatch, batch_id, workspace_id, message="The import was not found.")
 
 
 @router.post(
@@ -302,7 +297,7 @@ def create_import_route(
             max_bytes=settings.import_max_file_bytes,
             retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
-        out = ImportCreated(**_read(db, created.batch), reimport=not created.created)
+        out = ImportCreated(**import_fields(db, created.batch), reimport=not created.created)
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return out
@@ -323,7 +318,7 @@ def list_imports(
     with db.begin():
         out = []
         for batch in db.scalars(stmt):
-            detail = _read(db, batch, detail=False)
+            detail = import_fields(db, batch, detail=False)
             out.append(
                 ImportSummary(
                     **{k: v for k, v in detail.items() if k in ImportSummary.model_fields},
@@ -337,7 +332,7 @@ def list_imports(
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
     """Status, validation counters, duplicate candidates and statement reconciliation."""
     with db.begin():
-        return ImportRead(**_read(db, _get_batch(db, workspace.id, import_id)))
+        return ImportRead(**import_fields(db, _get_batch(db, workspace.id, import_id)))
 
 
 def uid_or_none(value: str | None) -> uuid.UUID | None:
