@@ -12,29 +12,21 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.api.research_deps import CikPath, Edgar, EdgarFactory, edgar_error, parse_cik
+from app.api.research_deps import CikPath, Edgar, EdgarFactory, parse_cik
 from app.core.db import DbSession
 from app.core.deps import SessionFactory
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import error_responses
 from app.core.money import DecimalStr
 from app.research.edgar.cik import companyfacts_url
-from app.research.edgar.client import (
-    EdgarError,
-)
 from app.research.edgar.metrics import (
     ANNUAL_FORMS,
     FactVersion,
     MetricSeries,
     ValueStatus,
 )
-from app.research.edgar.parse import SecPayloadError
 from app.research.edgar.service import (
-    IssuerNotFoundError,
-    NotOnWatchlistError,
     SyncReport,
-    TickerNotFoundError,
     WatchlistEntry,
-    WatchlistFullError,
     add_to_watchlist,
     issuer_annual_metrics,
     list_watchlist,
@@ -47,14 +39,13 @@ router = APIRouter(prefix="/research", tags=["research"])
 MetricKey = Literal["revenue", "net_income", "operating_cash_flow", "capex"]
 
 
-def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
-    descriptions = {
-        404: "Issuer not found / not synced",
-        409: "Watchlist constraint",
-        502: "SEC returned an unexpected response",
-        503: "SEC unavailable or User-Agent not configured",
-    }
-    return {c: {"model": ErrorResponse, "description": descriptions[c]} for c in codes}
+_ISSUER_NOT_FOUND = (404, "Issuer not found / not synced")
+_SEC_ERRORS = error_responses(
+    _ISSUER_NOT_FOUND,
+    (409, "Watchlist constraint"),
+    (502, "SEC returned an unexpected response"),
+    (503, "SEC unavailable or User-Agent not configured"),
+)
 
 
 # --- schemas -------------------------------------------------------------------------------
@@ -246,7 +237,7 @@ def get_watchlist(session: DbSession) -> list[WatchlistItem]:
     "/watchlist",
     operation_id="addResearchWatchlistIssuer",
     status_code=status.HTTP_201_CREATED,
-    responses=_errors(404, 409, 502, 503),
+    responses=_SEC_ERRORS,
 )
 def post_watchlist(
     body: WatchlistAdd, response: Response, session: DbSession, sec_client: EdgarFactory
@@ -257,27 +248,11 @@ def post_watchlist(
         cik = parse_cik(body.cik)
     else:
         assert body.ticker is not None  # noqa: S101
-        try:
-            with sec_client() as client:
-                cik, _title = resolve_ticker(client, body.ticker)
-            ticker = body.ticker.strip().upper()
-        except SecPayloadError:  # a ValueError too, so it must be caught first
-            raise AppError(
-                "sec_bad_payload", "SEC returned an unexpected response.", status_code=502
-            ) from None
-        except ValueError:
-            raise AppError(
-                "invalid_ticker", "The ticker is invalid.", status_code=422, field="ticker"
-            ) from None
-        except TickerNotFoundError:
-            raise AppError("ticker_not_found", "Unknown ticker.", status_code=404) from None
-        except EdgarError as exc:
-            raise edgar_error(exc) from None
-    try:
-        with session.begin():
-            entry, created = add_to_watchlist(session, cik=cik, ticker=ticker, label=body.label)
-    except WatchlistFullError:
-        raise AppError("watchlist_full", "The watchlist is full.", status_code=409) from None
+        with sec_client() as client:
+            cik, _title = resolve_ticker(client, body.ticker)
+        ticker = body.ticker.strip().upper()
+    with session.begin():
+        entry, created = add_to_watchlist(session, cik=cik, ticker=ticker, label=body.label)
     if not created:
         response.status_code = status.HTTP_200_OK
     return WatchlistItem.of(entry)
@@ -286,35 +261,20 @@ def post_watchlist(
 @router.post(
     "/issuers/{cik}/sync",
     operation_id="syncResearchIssuer",
-    responses=_errors(404, 409, 502, 503),
+    responses=_SEC_ERRORS,
 )
 def post_issuer_sync(cik: CikPath, factory: SessionFactory, client: Edgar) -> SyncResponse:
     """Fetch SEC submissions + companyfacts for a watchlisted issuer and store them.
 
     Runs synchronously for now. TODO(WI-05): enqueue a job and return its id instead.
     """
-    normalized = parse_cik(cik)
-    try:
-        report = sync_issuer(factory, client, normalized)
-    except NotOnWatchlistError:
-        raise AppError(
-            "not_on_watchlist", "Add the issuer to the watchlist first.", status_code=409
-        ) from None
-    except IssuerNotFoundError:
-        raise AppError("issuer_not_found", "SEC has no such issuer.", status_code=404) from None
-    except EdgarError as exc:
-        raise edgar_error(exc) from None
-    except SecPayloadError:  # SEC returned something not shaped like expected
-        raise AppError(
-            "sec_bad_payload", "SEC returned an unexpected response.", status_code=502
-        ) from None
-    return SyncResponse.of(report)
+    return SyncResponse.of(sync_issuer(factory, client, parse_cik(cik)))
 
 
 @router.get(
     "/issuers/{cik}/facts",
     operation_id="getResearchIssuerFacts",
-    responses=_errors(404),
+    responses=error_responses(_ISSUER_NOT_FOUND),
 )
 def get_issuer_facts(
     cik: CikPath,
@@ -326,15 +286,10 @@ def get_issuer_facts(
 ) -> IssuerFactsResponse:
     """Annual comparable US-GAAP metrics with original and restated values and provenance."""
     normalized = parse_cik(cik)
-    try:
-        with session.begin():
-            issuer, series = issuer_annual_metrics(
-                session, normalized, metrics=[metric] if metric else None, as_of=as_of
-            )
-    except IssuerNotFoundError:
-        raise AppError(
-            "issuer_not_found", "The issuer has not been synced.", status_code=404
-        ) from None
+    with session.begin():
+        issuer, series = issuer_annual_metrics(
+            session, normalized, metrics=[metric] if metric else None, as_of=as_of
+        )
     sources = issuer.metadata_.get("sources") if isinstance(issuer.metadata_, dict) else None
     return IssuerFactsResponse(
         cik=issuer.cik,

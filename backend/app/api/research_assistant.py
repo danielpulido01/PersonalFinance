@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,7 +20,7 @@ from app.api.research_deps import parse_cik
 from app.core.config import Settings
 from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.redaction import settings_secrets
 from app.research.assistant.evidence import utc_today
 from app.research.assistant.parser import MAX_QUESTION_LENGTH
@@ -30,9 +30,7 @@ from app.research.assistant.service import AskInput, Budget, StoredRun, ask, get
 
 router = APIRouter(prefix="/research", tags=["research"])
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Research run not found"},
-}
+_ERRORS = error_responses((404, "Research run not found"))
 
 
 def get_research_provider(request: Request) -> LLMProvider | None:

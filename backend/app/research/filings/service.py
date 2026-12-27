@@ -33,6 +33,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.errors import AppError
 from app.research.edgar.client import EdgarClient, EdgarNotFoundError, FetchResult
 from app.research.edgar.parse import FILING_FORMS
 from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
@@ -53,8 +54,11 @@ _INSERT_BATCH = 500
 IndexStatus = Literal["indexed", "unchanged", "skipped"]
 
 
-class FilingNotFoundError(Exception):
-    code = "filing_not_found"
+class FilingNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "filing_not_found", "The filing is not known for this issuer.", status_code=404
+        )
 
 
 @dataclass(frozen=True)
@@ -167,15 +171,14 @@ def select_filings(
     if session.get(Watchlist, cik) is None:
         raise NotOnWatchlistError
     if session.get(Issuer, cik) is None:
-        raise IssuerNotFoundError
+        raise IssuerNotFoundError("Sync the issuer before indexing filings.")
     limit = max(1, min(limit, MAX_INDEX_PER_REQUEST))
     stmt = select(Filing).where(Filing.cik == cik)
     if accessions:
         unique = list(dict.fromkeys(accessions))[:MAX_INDEX_PER_REQUEST]
         found = {f.accession: f for f in session.scalars(stmt.where(Filing.accession.in_(unique)))}
-        missing = [a for a in unique if a not in found]
-        if missing:
-            raise FilingNotFoundError(missing[0])
+        if len(found) < len(unique):
+            raise FilingNotFoundError
         return [found[a] for a in unique]
     wanted = sorted(set(forms) & INDEXABLE_FORMS) if forms else sorted(INDEXABLE_FORMS)
     stmt = (

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import re
 
+from app.core.errors import AppError
+
 DATA_HOST = "data.sec.gov"
 WWW_HOST = "www.sec.gov"
 #: The only hosts the EDGAR client may contact (egress allowlist, blueprint section 9).
@@ -23,6 +25,13 @@ class InvalidCikError(ValueError):
     """The value is not a CIK (1-10 digits, optional ``CIK`` prefix and leading zeros)."""
 
 
+class InvalidTickerError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "invalid_ticker", "The ticker is invalid.", status_code=422, field="ticker"
+        )
+
+
 def normalize_cik(value: str | int) -> str:
     """Return the 10-digit zero-padded CIK (``"320193"`` / ``"CIK320193"`` -> ``"0000320193"``)."""
     text = str(value).strip()
@@ -35,7 +44,7 @@ def normalize_cik(value: str | int) -> str:
 def normalize_ticker(value: str) -> str:
     text = value.strip().upper()
     if not _TICKER_RE.match(text):
-        raise ValueError("invalid_ticker")
+        raise InvalidTickerError
     return text
 
 

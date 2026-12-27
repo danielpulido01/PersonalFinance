@@ -10,17 +10,17 @@ Macro data is descriptive public data, not a market prediction.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from app.api.research_deps import Fred, fred_error
+from app.api.research_deps import Fred
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.money import DecimalStr
 from app.research.fred.analytics import yoy_pct_change
-from app.research.fred.client import FredError, normalize_series_id
+from app.research.fred.client import normalize_series_id
 from app.research.fred.service import (
     fetch_series,
     get_series,
@@ -38,11 +38,11 @@ SeriesIdPath = Annotated[
 PROVIDER = "FRED (Federal Reserve Bank of St. Louis)"
 DISCLAIMER = "Descriptive public macro data, not a market prediction."
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Series not found"},
-    502: {"model": ErrorResponse, "description": "FRED rejected the request or failed"},
-    503: {"model": ErrorResponse, "description": "FRED disabled (no key) or rate limited"},
-}
+_ERRORS = error_responses(
+    (404, "Series not found"),
+    (502, "FRED rejected the request or failed"),
+    (503, "FRED disabled (no key) or rate limited"),
+)
 
 
 class MacroSeriesRead(BaseModel):
@@ -137,17 +137,14 @@ def sync_macro_series(
     """Fetch metadata + observations from FRED and store new values/revisions."""
     sid = _series_id(series_id)
     vintage = body.realtime_start is not None
-    try:
-        metadata, observations = fetch_series(
-            client,
-            sid,
-            body.start,
-            body.end,
-            realtime_start=body.realtime_start,
-            realtime_end=body.realtime_end,
-        )
-    except FredError as exc:
-        raise fred_error(exc) from None
+    metadata, observations = fetch_series(
+        client,
+        sid,
+        body.start,
+        body.end,
+        realtime_start=body.realtime_start,
+        realtime_end=body.realtime_end,
+    )
     with session.begin():
         result = store_observations(session, metadata, observations, vintage=vintage)
         row = get_series(session, sid)

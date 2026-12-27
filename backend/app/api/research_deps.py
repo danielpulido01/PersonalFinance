@@ -13,14 +13,8 @@ from fastapi import Depends, Path
 from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError
 from app.research.edgar.cik import InvalidCikError, normalize_cik
-from app.research.edgar.client import (
-    EdgarClient,
-    EdgarConfigError,
-    EdgarError,
-    EdgarUnavailableError,
-    build_edgar_client,
-)
-from app.research.fred.client import FredClient, FredDisabledError, FredError, build_fred_client
+from app.research.edgar.client import EdgarClient, build_edgar_client
+from app.research.fred.client import FredClient, build_fred_client
 
 CikPath = Annotated[
     str, Path(min_length=1, max_length=13, description="CIK (zero-padding optional)")
@@ -43,14 +37,7 @@ def get_edgar_client_factory(
     """
 
     def build() -> EdgarClient:
-        try:
-            return build_edgar_client(settings, factory)
-        except EdgarConfigError:
-            raise AppError(
-                "sec_user_agent_missing",
-                "Set WI_SEC_USER_AGENT (descriptive name with a contact e-mail) to fetch SEC data.",
-                status_code=503,
-            ) from None
+        return build_edgar_client(settings, factory)
 
     return build
 
@@ -67,23 +54,10 @@ def get_edgar_client(build: EdgarFactory) -> Iterator[EdgarClient]:
 Edgar = Annotated[EdgarClient, Depends(get_edgar_client)]
 
 
-def edgar_error(exc: EdgarError) -> AppError:
-    if isinstance(exc, EdgarUnavailableError):
-        return AppError(exc.code, "SEC is unavailable; try again later.", status_code=503)
-    return AppError(exc.code, "SEC returned an unexpected response.", status_code=502)
-
-
-def fred_error(exc: FredError) -> AppError:
-    return AppError(exc.code, exc.message, status_code=exc.status_code)
-
-
 def get_fred_client(settings: AppSettings) -> Iterator[FredClient]:
     """A FRED client using the configured key; 503 ``fred_disabled`` when no key is set."""
-    try:
-        with build_fred_client(settings) as client:
-            yield client
-    except FredDisabledError as exc:
-        raise fred_error(exc) from None
+    with build_fred_client(settings) as client:
+        yield client
 
 
 Fred = Annotated[FredClient, Depends(get_fred_client)]

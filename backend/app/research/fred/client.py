@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from tenacity import RetryCallState, Retrying, retry_if_result, stop_after_attempt
 
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.core.http import (
     ResponseTooLargeError,
     UrlNotAllowedError,
@@ -66,7 +67,7 @@ MAX_BODY_BYTES: Final = 32 * 1024 * 1024
 FRED_SERIES_PAGE: Final = "https://fred.stlouisfed.org/series/{series_id}"
 
 
-class FredError(Exception):
+class FredError(AppError):
     """A FRED call failed. ``message`` is fixed text chosen here: never the raw response."""
 
     code = "fred_error"
@@ -74,9 +75,7 @@ class FredError(Exception):
     message = "The FRED request failed."
 
     def __init__(self, message: str | None = None, *, retry_after: int | None = None) -> None:
-        super().__init__(self.code)
-        if message is not None:
-            self.message = message
+        super().__init__(self.code, message or self.message, status_code=self.status_code)
         self.retry_after = retry_after
 
 

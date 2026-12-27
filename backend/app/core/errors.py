@@ -63,6 +63,18 @@ _HTTP_CODES: dict[int, tuple[str, str]] = {
     429: ("rate_limited", "Too many requests."),
 }
 
+#: OpenAPI descriptions used by :func:`error_responses`.
+_DESCRIPTIONS: dict[int, str] = {404: "Not found", 409: "Conflict"}
+
+
+def error_responses(*statuses: int | tuple[int, str]) -> dict[int | str, dict[str, Any]]:
+    """The ``responses=`` of a route: ``error_responses(404, (409, "Watchlist constraint"))``.
+
+    A bare status gets a general description.
+    """
+    described = [s if isinstance(s, tuple) else (s, _DESCRIPTIONS[s]) for s in statuses]
+    return {s: {"model": ErrorResponse, "description": text} for s, text in described}
+
 
 def _request_id(request: Request) -> str | None:
     value = getattr(request.state, "request_id", None)
