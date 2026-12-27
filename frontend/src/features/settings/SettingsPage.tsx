@@ -113,7 +113,9 @@ function LocalAndSecrets({ overview }: { overview: SettingsOverview }) {
         <li>Allowed browser origins: {local.allowed_origins.join(", ") || "none"}</li>
         <li>
           Outbound public providers:{" "}
-          {local.outbound_providers.length ? local.outbound_providers.join(", ") : "none configured"}
+          {local.outbound_providers.length
+            ? local.outbound_providers.join(", ")
+            : "none configured"}
         </li>
       </ul>
       <h3>Secret configuration</h3>

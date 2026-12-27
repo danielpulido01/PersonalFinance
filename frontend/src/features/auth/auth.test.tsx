@@ -32,14 +32,20 @@ afterEach(() => {
 
 describe("auth guard", () => {
   it("redirects to first-run setup when no owner exists", async () => {
-    stubApi({ "GET /api/v1/auth/status": () => json({ setup_required: true, authenticated: false }) });
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: true, authenticated: false }),
+    });
     const router = renderAt("/transactions");
-    expect(await screen.findByRole("heading", { name: "Set up Wealth Intelligence" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Set up Wealth Intelligence" }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/setup");
   });
 
   it("redirects to login without a session and never renders private pages", async () => {
-    stubApi({ "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated: false }) });
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated: false }),
+    });
     const router = renderAt("/investments");
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
@@ -76,7 +82,12 @@ describe("login", () => {
       "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated: false }),
       "POST /api/v1/auth/login": () =>
         json(
-          { code: "invalid_credentials", message: "The username or password is incorrect.", field: null, request_id: "r1" },
+          {
+            code: "invalid_credentials",
+            message: "The username or password is incorrect.",
+            field: null,
+            request_id: "r1",
+          },
           401,
         ),
     });
@@ -84,7 +95,9 @@ describe("login", () => {
     await userEvent.type(await screen.findByLabelText("Username"), "owner");
     await userEvent.type(screen.getByLabelText("Password"), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The username or password is incorrect.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The username or password is incorrect.",
+    );
   });
 });
 
@@ -106,7 +119,8 @@ describe("setup", () => {
   it("creates the owner and enters the app", async () => {
     let done = false;
     const fetchMock = stubApi({
-      "GET /api/v1/auth/status": () => json(done ? AUTHED : { setup_required: true, authenticated: false }),
+      "GET /api/v1/auth/status": () =>
+        json(done ? AUTHED : { setup_required: true, authenticated: false }),
       "POST /api/v1/auth/setup": () => {
         done = true;
         return json(SESSION, 201);
@@ -147,7 +161,9 @@ describe("logout", () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe("/login");
     });
-    const logoutCall = fetchMock.mock.calls.find(([url]) => (url as string).endsWith("/auth/logout"));
+    const logoutCall = fetchMock.mock.calls.find(([url]) =>
+      (url as string).endsWith("/auth/logout"),
+    );
     expect(logoutCall?.[1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-synthetic-token" });
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });

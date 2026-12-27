@@ -29,7 +29,11 @@ function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: Ma
             <LineChart data={points} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
               <CartesianGrid stroke="#e6e6e6" vertical={false} />
               <XAxis dataKey="date" tick={{ fill: "#666666", fontSize: 12 }} minTickGap={32} />
-              <YAxis tick={{ fill: "#666666", fontSize: 12 }} width={56} domain={["auto", "auto"]} />
+              <YAxis
+                tick={{ fill: "#666666", fontSize: 12 }}
+                width={56}
+                domain={["auto", "auto"]}
+              />
               <Tooltip
                 formatter={(_value, _name, item) => {
                   const raw = (item.payload as Point | undefined)?.raw;

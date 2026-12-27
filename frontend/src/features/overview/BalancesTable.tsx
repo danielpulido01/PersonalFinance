@@ -101,9 +101,7 @@ export function BalancesTable({
                 <tr key={`${item.account_id}-${item.currency}`}>
                   <th scope="row">
                     {item.account_label}
-                    {!item.included_in_total && (
-                      <span className="muted"> (not in total)</span>
-                    )}
+                    {!item.included_in_total && <span className="muted"> (not in total)</span>}
                   </th>
                   <td className="num">
                     <Amount

@@ -67,7 +67,13 @@ export interface ReviewTotals {
 }
 
 export function reviewTotals(rows: readonly StagedRow[], choices: Choices): ReviewTotals {
-  const totals: ReviewTotals = { accept: 0, skip: 0, reject: 0, undecided: 0, acceptedByCurrency: [] };
+  const totals: ReviewTotals = {
+    accept: 0,
+    skip: 0,
+    reject: 0,
+    undecided: 0,
+    acceptedByCurrency: [],
+  };
   const amounts = new Map<string, string[]>();
   for (const row of rows) {
     if (!(row.status in ALLOWED_ACTIONS)) continue;

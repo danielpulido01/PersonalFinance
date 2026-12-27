@@ -98,9 +98,12 @@ export function CashFlowTrend({
   return (
     <section className="card card-wide" aria-labelledby="cf-title">
       <h2 id="cf-title">Monthly cash flow</h2>
-      <form className="inline-form range-filter" onSubmit={(e) => {
+      <form
+        className="inline-form range-filter"
+        onSubmit={(e) => {
           e.preventDefault();
-        }}>
+        }}
+      >
         <label>
           From{" "}
           <input
