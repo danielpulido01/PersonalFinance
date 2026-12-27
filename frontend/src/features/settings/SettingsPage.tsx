@@ -1,10 +1,8 @@
 import { useState, type SyntheticEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
+import { useResetOnAuthChange } from "../../api/auth";
 import { ApiError } from "../../api/client";
-import { AUTH_STATUS_KEY } from "../../api/auth";
 import {
-  isTerminal,
   useImportProfiles,
   useJob,
   usePurge,
@@ -26,8 +24,7 @@ function when(value: string | null | undefined): string {
 }
 
 function JobStatus({ job }: { job: JobRead }) {
-  const live = useJob(isTerminal(job.state) ? null : job.id);
-  const current = live.data ?? job;
+  const current = useJob(job);
   return (
     <p className="muted" role="status">
       Job {current.state}
@@ -243,7 +240,7 @@ function Backups({ overview }: { overview: SettingsOverview }) {
 
 function Purge({ overview }: { overview: SettingsOverview }) {
   const purge = usePurge();
-  const queryClient = useQueryClient();
+  const reset = useResetOnAuthChange();
   const navigate = useNavigate();
   const [phrase, setPhrase] = useState("");
   const [password, setPassword] = useState("");
@@ -259,10 +256,7 @@ function Purge({ overview }: { overview: SettingsOverview }) {
       {
         onSuccess: () => {
           setPassword("");
-          queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
-          void queryClient
-            .invalidateQueries({ queryKey: AUTH_STATUS_KEY })
-            .then(() => navigate("/setup", { replace: true }));
+          void reset().then(() => navigate("/setup", { replace: true }));
         },
       },
     );

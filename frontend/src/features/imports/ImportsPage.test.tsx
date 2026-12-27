@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createQueryClient } from "../../api/queryClient";
+import { needsPolling } from "../../api/queries/imports";
 import { json, stubApi, type Handler } from "../../test/fetchStub";
-import { needsPolling } from "./api";
+import { createTestQueryClient } from "../../test/queryClient";
 import { buildDecisions, reviewTotals } from "./decisions";
 import {
   ACCOUNT,
@@ -28,7 +28,7 @@ function renderPage(path = "/imports") {
     initialEntries: [path],
   });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

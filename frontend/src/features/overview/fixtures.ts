@@ -1,5 +1,5 @@
 // SYNTHETIC test data only: fictional accounts and amounts, not anyone's finances.
-import type { Account } from "../imports/api";
+import type { Account } from "../../api/queries/accounts";
 import type {
   AccountReconciliation,
   CashFlowReport,
