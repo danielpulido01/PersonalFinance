@@ -17,8 +17,8 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.finance.inputs import AccountRef, FinanceSnapshot, PostingRow
-from app.ledger.enums import EntryStatus
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
+from app.ledger.queries import counted_postings
 from app.market_data.fx_store import to_observation
 from app.market_data.models import FxRate
 
@@ -39,16 +39,10 @@ def load_snapshot(
     }
     original = aliased(JournalEntry)
     stmt = (
-        select(Posting, JournalEntry, original.type, Category.flow_group)
-        .join(JournalEntry, JournalEntry.id == Posting.entry_id)
+        counted_postings(workspace_id, through=end)
+        .add_columns(JournalEntry, original.type, Category.flow_group)
         .outerjoin(original, original.id == JournalEntry.reversal_of)
         .outerjoin(Category, Category.id == Posting.category_id)
-        .where(
-            Posting.workspace_id == workspace_id,
-            JournalEntry.workspace_id == workspace_id,
-            JournalEntry.status.in_([EntryStatus.POSTED, EntryStatus.REVERSED]),
-            JournalEntry.effective_date <= end,
-        )
         .order_by(JournalEntry.effective_date, Posting.id)
     )
     if start is not None:

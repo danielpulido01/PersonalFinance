@@ -38,7 +38,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -51,6 +51,7 @@ from app.ingestion.enums import (
     can_transition,
 )
 from app.ingestion.models import ImportBatch, StagedRow
+from app.ledger import queries
 from app.ledger.domain import LedgerError
 from app.ledger.enums import AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
@@ -257,59 +258,6 @@ def has_statement_balances(balances: dict[str, Any]) -> bool:
     return "opening" in balances and "closing" in balances
 
 
-# --------------------------------------------------------------------------- ledger queries
-
-
-def ledger_balance(
-    session: Session,
-    workspace_id: uuid.UUID,
-    account_id: uuid.UUID,
-    *,
-    on_or_before: date | None = None,
-    before: date | None = None,
-) -> Decimal:
-    """Native ledger balance of an account (posted + reversed entries, so corrections net)."""
-    stmt = (
-        select(func.coalesce(func.sum(Posting.signed_amount_native), 0))
-        .join(
-            JournalEntry,
-            (JournalEntry.workspace_id == Posting.workspace_id)
-            & (JournalEntry.id == Posting.entry_id),
-        )
-        .where(
-            Posting.workspace_id == workspace_id,
-            Posting.account_id == account_id,
-            JournalEntry.status.in_([EntryStatus.POSTED, EntryStatus.REVERSED]),
-        )
-    )
-    if on_or_before is not None:
-        stmt = stmt.where(JournalEntry.effective_date <= on_or_before)
-    if before is not None:
-        stmt = stmt.where(JournalEntry.effective_date < before)
-    return Decimal(session.scalar(stmt) or 0)
-
-
-def _has_history_before(
-    session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID, day: date
-) -> bool:
-    found = session.scalar(
-        select(Posting.id)
-        .join(
-            JournalEntry,
-            (JournalEntry.workspace_id == Posting.workspace_id)
-            & (JournalEntry.id == Posting.entry_id),
-        )
-        .where(
-            Posting.workspace_id == workspace_id,
-            Posting.account_id == account_id,
-            JournalEntry.status.in_([EntryStatus.POSTED, EntryStatus.REVERSED]),
-            JournalEntry.effective_date < day,
-        )
-        .limit(1)
-    )
-    return found is not None
-
-
 # --------------------------------------------------------------------------- batch reconciliation
 
 
@@ -375,13 +323,13 @@ def compute_batch_reconciliation(session: Session, batch: ImportBatch) -> Statem
     if approved and batch.account_id is not None and inputs.opening is not None:
         if inputs.period_start is None or inputs.period_end is None:
             ledger_missing = "statement_period"
-        elif inputs.opening != 0 and not _has_history_before(
+        elif inputs.opening != 0 and not queries.has_history_before(
             session, batch.workspace_id, batch.account_id, inputs.period_start
         ):
             ledger_missing = "opening_anchor"
         else:
-            ledger_closing = ledger_balance(
-                session, batch.workspace_id, batch.account_id, on_or_before=inputs.period_end
+            ledger_closing = queries.balance(
+                session, batch.workspace_id, batch.account_id, through=inputs.period_end
             )
     return reconcile_statement(
         opening=inputs.opening,
@@ -488,7 +436,7 @@ def anchor_opening_balance(
     if inputs.period_start is None:
         return AnchorOutcome()
     ws = batch.workspace_id
-    if _has_history_before(session, ws, batch.account_id, inputs.period_start):
+    if queries.has_history_before(session, ws, batch.account_id, inputs.period_start):
         return AnchorOutcome()
     stale = current_opening_anchor(session, ws, batch.account_id)
     if inputs.opening is None:
@@ -651,9 +599,9 @@ def account_reconciliation(
     checkpoints = []
     for snap in snaps:
         if snap.kind == "opening":
-            ledger = ledger_balance(session, workspace_id, account.id, before=snap.as_of_date)
+            ledger = queries.balance(session, workspace_id, account.id, before=snap.as_of_date)
         else:
-            ledger = ledger_balance(session, workspace_id, account.id, on_or_before=snap.as_of_date)
+            ledger = queries.balance(session, workspace_id, account.id, through=snap.as_of_date)
         diff = snap.signed_amount_native - ledger
         checkpoints.append(
             Checkpoint(
@@ -698,7 +646,7 @@ def account_reconciliation(
         account_id=account.id,
         currency=account.currency,
         status=status,
-        ledger_balance=ledger_balance(session, workspace_id, account.id),
+        ledger_balance=queries.balance(session, workspace_id, account.id),
         last_reconciled_date=max(reconciled_dates) if reconciled_dates else None,
         checkpoints=tuple(checkpoints),
         statements=statements,
