@@ -11,7 +11,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 from app.ledger.domain import (
@@ -276,6 +276,9 @@ def test_grouped_sums_preserved_and_cancelled_by_reversal(journal: list[Resolved
 @settings(max_examples=200, deadline=None)
 @given(_amounts, _rates)
 def test_symmetric_cross_currency_lines_never_need_rounding(amount: Decimal, r: Decimal) -> None:
+    # Sub-cent book amounts are rejected on purpose (`book_amount_zero`, see the test below);
+    # this property is about rounding symmetry, so keep each line at least one book cent.
+    assume(amount * 1000 / r >= Decimal("0.01"))
     rate = FxRateInfo(uuid.uuid4(), "USD", "CRC", DAY, r)
     draft = DraftEntry(
         effective_date=DAY,
@@ -286,3 +289,18 @@ def test_symmetric_cross_currency_lines_never_need_rounding(amount: Decimal, r: 
     )
     resolved = resolve_postings(draft, accounts=BY_ID, rates={rate.id: rate}, book=BOOK)
     assert book_imbalance(resolved) == 0
+
+
+def test_sub_cent_cross_currency_posting_is_rejected_not_rounded_to_zero() -> None:
+    # 10 CRC at 2000 CRC/USD is 0.005 USD, which rounds (half-even) to 0.00 in book currency.
+    rate = FxRateInfo(uuid.uuid4(), "USD", "CRC", DAY, Decimal("2000"))
+    draft = DraftEntry(
+        effective_date=DAY,
+        postings=(
+            DraftPosting(_id("expense"), Decimal("10"), "CRC", fx_rate_id=rate.id),
+            DraftPosting(_id("cash_crc"), Decimal("-10"), "CRC", fx_rate_id=rate.id),
+        ),
+    )
+    with pytest.raises(LedgerError) as exc:
+        resolve_postings(draft, accounts=BY_ID, rates={rate.id: rate}, book=BOOK)
+    assert _code(exc) == "book_amount_zero"

@@ -5,7 +5,6 @@ import {
   useCreateAccount,
   useImportProfiles,
   useUploadImport,
-  useWorkspace,
   type ImportCreated,
 } from "./api";
 
@@ -104,8 +103,7 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
 /** Wizard steps 1-2: choose account and import profile, then upload the statement file. */
 export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCreated) => void }) {
   const accounts = useAccounts();
-  const workspace = useWorkspace();
-  const profiles = useImportProfiles(workspace.data?.id);
+  const profiles = useImportProfiles();
   const upload = useUploadImport();
   const [accountId, setAccountId] = useState("");
   const [profileId, setProfileId] = useState("");
@@ -171,10 +169,10 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
 
       <form aria-label="Upload statement" onSubmit={onSubmit}>
         <h3>2. Import profile and file</h3>
-        {(profiles.isPending || workspace.isPending) && <p className="muted">Loading profiles…</p>}
-        {(profiles.isError || workspace.isError) && (
+        {profiles.isPending && <p className="muted">Loading profiles…</p>}
+        {profiles.isError && (
           <p role="alert" className="error">
-            Could not load import profiles: {errorText(profiles.error ?? workspace.error)}
+            Could not load import profiles: {errorText(profiles.error)}
           </p>
         )}
         {profiles.isSuccess && profiles.data.length === 0 && (

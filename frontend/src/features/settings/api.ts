@@ -24,14 +24,9 @@ export function useSettingsOverview() {
 export function useImportProfiles() {
   return useQuery({
     queryKey: [KEY, "import-profiles"],
-    queryFn: async () => {
-      const workspace = await api.get<Workspace>("/workspace");
-      // TODO(WI-03): drop the header once import profiles use the session workspace.
-      return api.get<ImportProfile[]>("/import-profiles", {
-        query: { latest_only: true },
-        headers: { "X-Workspace-ID": workspace.id },
-      });
-    },
+    // The server scopes import profiles to the session's workspace.
+    queryFn: () =>
+      api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
   });
 }
 

@@ -70,15 +70,12 @@ export function useCreateAccount() {
   });
 }
 
-export function useImportProfiles(workspaceId: string | undefined) {
+/** Latest import profiles of the session's workspace (scoped server-side). */
+export function useImportProfiles() {
   return useQuery({
-    queryKey: [KEY, "profiles", workspaceId],
-    enabled: workspaceId !== undefined,
+    queryKey: [KEY, "profiles"],
     queryFn: () =>
-      api.get<ImportProfile[]>("/import-profiles", {
-        query: { latest_only: true },
-        headers: { "X-Workspace-ID": workspaceId ?? "" },
-      }),
+      api.get<ImportProfile[]>("/import-profiles", { query: { latest_only: true } }),
   });
 }
 

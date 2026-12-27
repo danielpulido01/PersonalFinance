@@ -66,8 +66,7 @@ def test_performance_harness_smoke(
     loaded: tuple[TestClient, Settings], demo_session_factory: sessionmaker[Session]
 ) -> None:
     client, settings = loaded
-    workspace = client.get("/api/v1/workspace").json()["id"]
-    profiles = client.get("/api/v1/import-profiles", headers={"X-Workspace-ID": workspace}).json()
+    profiles = client.get("/api/v1/import-profiles").json()
     profile = next(p["id"] for p in profiles if p["name"] == "Demo USD credit card (CSV)")
     account = client.post(
         "/api/v1/accounts",

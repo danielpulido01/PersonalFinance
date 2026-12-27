@@ -12734,16 +12734,6 @@
               "title": "Latest Only",
               "type": "boolean"
             }
-          },
-          {
-            "in": "header",
-            "name": "X-Workspace-ID",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "X-Workspace-Id",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -12820,18 +12810,6 @@
       "post": {
         "description": "Store a new immutable version (``latest + 1``; 1 for a new name).",
         "operationId": "createImportProfileVersion",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Workspace-ID",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "X-Workspace-Id",
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -12921,16 +12899,6 @@
             "schema": {
               "format": "uuid",
               "title": "Profile Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-Workspace-ID",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "X-Workspace-Id",
               "type": "string"
             }
           }
