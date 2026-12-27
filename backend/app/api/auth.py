@@ -38,6 +38,7 @@ from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import AppError
 from app.core.models import Workspace
+from app.core.timezones import TimeZoneName
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -54,6 +55,9 @@ class SetupRequest(BaseModel):
     password: SecretStr = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
     workspace_name: str = Field(min_length=1, max_length=100)
     home_currency: Literal["USD", "CRC"] = "USD"
+    timezone: TimeZoneName | None = Field(
+        default=None, description='IANA time zone that decides "today"; UTC when omitted.'
+    )
 
 
 class LoginRequest(BaseModel):
@@ -123,6 +127,7 @@ def post_setup(
                 password=body.password.get_secret_value(),
                 workspace_name=body.workspace_name,
                 home_currency=body.home_currency,
+                timezone=body.timezone or "UTC",
             )
             issued = issue_session(db, owner, settings)
             workspace = db.get_one(Workspace, owner.workspace_id)

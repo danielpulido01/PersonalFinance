@@ -131,6 +131,20 @@ def test_csrf_required_for_unsafe_methods(pg_client: TestClient) -> None:
     assert forged.status_code == 403
 
 
+@pytest.mark.parametrize("part", ["header", "header and cookie"])
+def test_non_ascii_csrf_token_is_rejected(pg_client: TestClient, part: str) -> None:
+    _setup(pg_client)
+    token = "tok\u00e9n".encode("latin-1")
+    headers: dict[str, str | bytes] = {"X-CSRF-Token": token}
+    if part == "header and cookie":
+        session = pg_client.cookies.get("wi_session") or ""
+        pg_client.cookies.clear()
+        headers["Cookie"] = f"wi_session={session}; wi_csrf=".encode() + token
+    response = pg_client.post(f"{V1}/auth/logout", headers=headers)  # type: ignore[arg-type]
+    assert response.status_code == 403, response.text
+    assert response.json()["code"] == "csrf_failed"
+
+
 def test_logout_revokes_server_side_session(
     pg_client: TestClient, session_factory: sessionmaker[Session]
 ) -> None:

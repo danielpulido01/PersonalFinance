@@ -53,6 +53,7 @@ def setup_owner(
     password: str,
     workspace_name: str,
     home_currency: str,
+    timezone: str = "UTC",
 ) -> OwnerAccount:
     """Create the owner and their workspace (first run only; flushes, caller commits).
 
@@ -62,7 +63,11 @@ def setup_owner(
     if owner_exists(session):
         raise OwnerExistsError
     workspace = create_workspace(
-        session, name=workspace_name, home_currency=home_currency, actor="owner"
+        session,
+        name=workspace_name,
+        home_currency=home_currency,
+        timezone=timezone,
+        actor="owner",
     )
     owner = OwnerAccount(
         username=username,
