@@ -6,9 +6,6 @@ All routes sit behind the authenticated ``api_v1`` router; the workspace comes f
 
 from __future__ import annotations
 
-import base64
-import binascii
-import json
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Any
@@ -23,6 +20,7 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
+from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountStatus, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, JournalEntry, Posting
@@ -243,25 +241,8 @@ class EntryRead(BaseModel):
         )
 
 
-class EntryPage(BaseModel):
-    items: list[EntryRead]
-    next_cursor: str | None = Field(description="Opaque; pass as `cursor` for the next page.")
-
-
-def _encode_cursor(e: JournalEntry) -> str:
-    raw = json.dumps({"d": e.effective_date.isoformat(), "id": str(e.id)}).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> tuple[date, uuid.UUID]:
-    try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-        data = json.loads(raw)
-        return date.fromisoformat(data["d"]), uuid.UUID(data["id"])
-    except (binascii.Error, ValueError, KeyError, TypeError):
-        raise AppError(
-            "invalid_cursor", "The pagination cursor is invalid.", status_code=422, field="cursor"
-        ) from None
+class EntryPage(Page[EntryRead]):
+    pass
 
 
 def _reversed_by(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
@@ -305,11 +286,11 @@ def list_transactions(
             conds.append(p.currency == currency)
         stmt = stmt.where(exists().where(and_(*conds)))
     if cursor:
-        c_date, c_id = _decode_cursor(cursor)
+        after = decode_cursor(cursor, DateIdCursor)
         stmt = stmt.where(
             or_(
-                JournalEntry.effective_date < c_date,
-                and_(JournalEntry.effective_date == c_date, JournalEntry.id < c_id),
+                JournalEntry.effective_date < after.d,
+                and_(JournalEntry.effective_date == after.d, JournalEntry.id < after.id),
             )
         )
     stmt = (
@@ -318,11 +299,13 @@ def list_transactions(
         .options(selectinload(JournalEntry.postings))
     )
     with db.begin():
-        rows: list[JournalEntry] = list(db.scalars(stmt))
-        page, more = rows[:limit], len(rows) > limit
+        page, last = split_page(db.scalars(stmt).all(), limit)
         rev = _reversed_by(db, [e.id for e in page])
         items = [EntryRead.of(e, rev.get(e.id)) for e in page]
-    return EntryPage(items=items, next_cursor=_encode_cursor(page[-1]) if more else None)
+        next_cursor = (
+            encode_cursor(DateIdCursor(d=last.effective_date, id=last.id)) if last else None
+        )
+    return EntryPage(items=items, next_cursor=next_cursor)
 
 
 class PostingIn(BaseModel):

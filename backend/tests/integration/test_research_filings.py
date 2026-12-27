@@ -344,6 +344,7 @@ def test_search_cursor_pagination(api: TestClient) -> None:
     assert other_query.status_code == 422 and other_query.json()["code"] == "invalid_cursor"
     garbage = api.get(f"{V1}/search", params={"q": "tungsten", "cursor": "garbage"})
     assert garbage.status_code == 422
+    assert garbage.json()["message"] == "The cursor is invalid for this query."
 
 
 def test_injection_text_is_inert_data(api: TestClient) -> None:
