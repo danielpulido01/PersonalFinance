@@ -546,7 +546,7 @@ def _parse_broker(
     rows = broker_staging.staged_broker_rows(batch, result, blob_ref)
     batch.counters = {
         **preserved,
-        "broker": broker_staging.broker_snapshot(result, required_sections),
+        "broker": broker_staging.broker_report(result, required_sections).model_dump(mode="json"),
     }
     lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
     for alias in lanes:
