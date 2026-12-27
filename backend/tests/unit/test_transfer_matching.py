@@ -9,7 +9,7 @@ from decimal import Decimal
 import pytest
 
 from app.ledger.enums import AccountSubtype, TransferKind
-from app.ledger.transfers import (
+from app.ledger.transfer_matching import (
     TransferLeg,
     business_days_between,
     calendar_span,

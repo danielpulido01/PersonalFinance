@@ -27,9 +27,9 @@ Runs in the caller's transaction (blueprint section 4, step 6; section 7 ``POST
 5. ``validated|review_required -> approved -> posted``; counters record accepted/skipped/
    rejected. Rejected/skipped/invalid rows stay visible with their status.
 6. (WI-08) Propose internal transfer candidates for the new events
-   (:func:`app.ledger.transfers.propose_transfers`; the owner confirms each one) and reconcile
-   the reported balances: ``posted -> reconciled|discrepancy``, or still ``posted`` when they
-   cannot be verified.
+   (:func:`app.ledger.transfer_proposals.propose_transfers`; the owner confirms each one) and
+   reconcile the reported balances: ``posted -> reconciled|discrepancy``, or still ``posted``
+   when they cannot be verified.
 
 The procedure is the same for every import. The steps that depend on the kind of import (lock,
 duplicate check, posting, reconciliation) come from a
@@ -71,7 +71,8 @@ from app.ingestion.review import (
     review_changed,
 )
 from app.ingestion.staging import lock_batch
-from app.ledger.transfers import DEFAULT_WINDOW_BUSINESS_DAYS, propose_transfers
+from app.ledger.transfer_matching import DEFAULT_WINDOW_BUSINESS_DAYS
+from app.ledger.transfer_proposals import propose_transfers
 
 ALLOWED_ACTIONS: dict[StagedRowStatus, frozenset[str]] = {
     StagedRowStatus.VALID: frozenset({"accept", "reject"}),

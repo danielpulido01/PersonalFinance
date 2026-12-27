@@ -1,6 +1,6 @@
 """``/api/v1/transfers``: internal transfer candidates and owner decisions.
 
-Candidates are proposed when imports are approved (:mod:`app.ledger.transfers`). Nothing is
+Candidates are proposed when imports are approved (:mod:`app.ledger.transfer_proposals`). Nothing is
 confirmed automatically: ``POST /transfers/{id}/confirm`` re-points both legs through
 reversal + replacement (no deletion); ``POST /transfers/{id}/reject`` dismisses a candidate.
 """
