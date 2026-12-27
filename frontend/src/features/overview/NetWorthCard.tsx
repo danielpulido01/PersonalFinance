@@ -1,7 +1,30 @@
+import { CoverageFloor } from "../../components/Mosaic";
+import type { CoverageTile } from "../../components/mosaicTiles";
 import { errorText } from "./errors";
 import { accountLabels, describeMissing } from "./missing";
+import { reasonLabel } from "./format";
 import { ReasonBadge, Skeleton, TotalValue } from "./parts";
-import type { NetWorthReport } from "./api";
+import type { NetWorthItem, NetWorthReport } from "./api";
+
+const MISSING_QUALITY: ReadonlySet<string> = new Set([
+  "missing_fx",
+  "missing_opening_balance",
+  "market_value_unavailable",
+]);
+
+function toTile(item: NetWorthItem): CoverageTile {
+  const state =
+    item.reporting_value === null || MISSING_QUALITY.has(item.quality)
+      ? "missing"
+      : item.quality === "ok"
+        ? "known"
+        : "check";
+  return {
+    id: `${item.account_id}-${item.currency}`,
+    label: `${item.account_label}: ${state === "known" ? "known" : reasonLabel(item.reason || item.quality)}`,
+    state,
+  };
+}
 
 /**
  * Net worth as of a date. A partial report is labeled "Partial" with its missing inputs and is
@@ -18,7 +41,7 @@ export function NetWorthCard({
 }) {
   if (isPending) {
     return (
-      <section className="card" aria-labelledby="nw-title">
+      <section className="card card-lead" aria-labelledby="nw-title">
         <h2 id="nw-title">Net worth</h2>
         <Skeleton label="Loading net worth" />
       </section>
@@ -26,7 +49,7 @@ export function NetWorthCard({
   }
   if (error || !report) {
     return (
-      <section className="card" aria-labelledby="nw-title">
+      <section className="card card-lead" aria-labelledby="nw-title">
         <h2 id="nw-title">Net worth</h2>
         <p role="alert" className="error">
           Net worth could not be loaded: {errorText(error)}
@@ -40,7 +63,7 @@ export function NetWorthCard({
   const labels = accountLabels(report);
   return (
     <section
-      className={`card ${partial ? "card-partial" : "card-complete"}`}
+      className={`card card-lead ${partial ? "card-partial" : "card-complete"}`}
       aria-labelledby="nw-title"
       data-status={partial ? "partial" : "complete"}
     >
@@ -57,7 +80,8 @@ export function NetWorthCard({
       {report.items.length === 0 && (
         <p className="muted">No balances yet. Import a statement to see net worth.</p>
       )}
-      <dl className="counters">
+      <CoverageFloor tiles={report.items.map(toTile)} noun="balances" />
+      <dl className="counters counters-row">
         <dt>Assets</dt>
         <dd>
           <TotalValue total={report.totals.assets} currency={currency} />
@@ -76,7 +100,7 @@ export function NetWorthCard({
         </dd>
       </dl>
       {report.missing_inputs.length > 0 && (
-        <details open={partial}>
+        <details>
           <summary>Missing inputs ({report.missing_inputs.length})</summary>
           <ul className="missing-inputs">
             {report.missing_inputs.map((m, i) => (

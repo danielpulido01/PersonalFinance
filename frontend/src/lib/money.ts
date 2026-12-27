@@ -37,6 +37,20 @@ export function formatMoney(
   return currency ? `${text} ${currency}` : text;
 }
 
+/**
+ * Round a decimal string half away from zero for display (BigInt only). A nonzero value that would
+ * round to zero is returned unchanged, so it is never shown as 0. Other input is returned as is.
+ */
+export function roundForDisplay(value: DecimalString, digits = 2): DecimalString {
+  const scaled = toScaled(value);
+  if (scaled === null || scaled.scale <= digits) return value;
+  const factor = 10n ** BigInt(scaled.scale - digits);
+  const magnitude = scaled.units < 0n ? -scaled.units : scaled.units;
+  const rounded = (magnitude + factor / 2n) / factor;
+  if (rounded === 0n) return value;
+  return fromScaled({ units: scaled.units < 0n ? -rounded : rounded, scale: digits });
+}
+
 /** True when the decimal string is negative (and not zero). */
 export function isNegative(value: DecimalString): boolean {
   const match = DECIMAL_RE.exec(value.trim());

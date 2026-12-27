@@ -80,52 +80,58 @@ export function BalancesTable({
         );
         if (items.length === 0) return null;
         return (
-          <table className="data-table balances" key={g.title}>
-            <caption>{g.title}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col" className="num">
-                  Balance
-                </th>
-                <th scope="col" className="num">
-                  In {currency}
-                </th>
-                <th scope="col">Source / as-of dates</th>
-                <th scope="col">Quality</th>
-                <th scope="col">Reconciliation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <tr key={`${item.account_id}-${item.currency}`}>
-                  <th scope="row">
-                    {item.account_label}
-                    {!item.included_in_total && <span className="muted"> (not in total)</span>}
+          <div className="table-scroll" key={g.title}>
+            <table className="data-table balances">
+              <caption>{g.title}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Account</th>
+                  <th scope="col" className="num">
+                    Balance
                   </th>
-                  <td className="num">
-                    <Amount
-                      value={item.native_balance}
-                      currency={item.currency}
-                      reason={item.reason}
-                    />
-                  </td>
-                  <td className="num">
-                    <Amount value={item.reporting_value} currency={currency} reason={item.reason} />
-                  </td>
-                  <td>
-                    <SourceDates item={item} />
-                  </td>
-                  <td>
-                    <QualityBadge quality={item.quality} reason={item.reason} />
-                  </td>
-                  <td>
-                    <ReconStatus result={recon.get(item.account_id)} />
-                  </td>
+                  <th scope="col" className="num">
+                    In {currency}
+                  </th>
+                  <th scope="col">Source / as-of dates</th>
+                  <th scope="col">Quality</th>
+                  <th scope="col">Reconciliation</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={`${item.account_id}-${item.currency}`}>
+                    <th scope="row">
+                      {item.account_label}
+                      {!item.included_in_total && <span className="muted"> (not in total)</span>}
+                    </th>
+                    <td className="num">
+                      <Amount
+                        value={item.native_balance}
+                        currency={item.currency}
+                        reason={item.reason}
+                      />
+                    </td>
+                    <td className="num">
+                      <Amount
+                        value={item.reporting_value}
+                        currency={currency}
+                        reason={item.reason}
+                      />
+                    </td>
+                    <td>
+                      <SourceDates item={item} />
+                    </td>
+                    <td>
+                      <QualityBadge quality={item.quality} reason={item.reason} />
+                    </td>
+                    <td>
+                      <ReconStatus result={recon.get(item.account_id)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         );
       })}
     </section>

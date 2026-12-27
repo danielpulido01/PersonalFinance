@@ -7,6 +7,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { AXIS, CHART_MARGIN, GRID_COLOR } from "../../lib/chartTheme";
 import { ApiError } from "../../api/client";
 import { MACRO_SERIES, useMacroSeries, type MacroObservations } from "./api";
 import { errorText, SERIES_COLORS, toPoints, type Point } from "./format";
@@ -18,22 +19,21 @@ function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: Ma
   return (
     <figure className="macro-figure" aria-labelledby={`macro-${id}-title`}>
       <figcaption id={`macro-${id}-title`}>
-        <strong>{data.series.title}</strong> ({id}) · {units}
-        {data.series.frequency ? ` · ${data.series.frequency}` : ""}
+        <strong>{data.series.title}</strong>
+        <span className="muted">
+          {id}, {units}
+          {data.series.frequency ? `, ${data.series.frequency}` : ""}
+        </span>
       </figcaption>
       {points.length === 0 ? (
         <p>No observations stored yet.</p>
       ) : (
         <div className="macro-chart">
           <ResponsiveContainer width="100%" height={220}>
-            <LineChart data={points} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-              <CartesianGrid stroke="#e6e6e6" vertical={false} />
-              <XAxis dataKey="date" tick={{ fill: "#666666", fontSize: 12 }} minTickGap={32} />
-              <YAxis
-                tick={{ fill: "#666666", fontSize: 12 }}
-                width={56}
-                domain={["auto", "auto"]}
-              />
+            <LineChart data={points} margin={CHART_MARGIN}>
+              <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+              <XAxis dataKey="date" {...AXIS} minTickGap={32} />
+              <YAxis {...AXIS} width={56} domain={["auto", "auto"]} />
               <Tooltip
                 formatter={(_value, _name, item) => {
                   const raw = (item.payload as Point | undefined)?.raw;
@@ -62,22 +62,24 @@ function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: Ma
       )}
       <details>
         <summary>Table view ({points.length} observations)</summary>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Value ({units})</th>
-            </tr>
-          </thead>
-          <tbody>
-            {points.map((p) => (
-              <tr key={p.date}>
-                <td>{p.date}</td>
-                <td>{p.raw ?? <span className="badge badge-missing">Missing</span>}</td>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Value ({units})</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {points.map((p) => (
+                <tr key={p.date}>
+                  <td>{p.date}</td>
+                  <td>{p.raw ?? <span className="badge badge-missing">Missing</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </figure>
   );

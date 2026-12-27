@@ -42,29 +42,35 @@ function ImportProfiles() {
     <section aria-labelledby="profiles-title" className="research-panel">
       <h2 id="profiles-title">Import profiles</h2>
       {profiles.isPending && <p>Loading…</p>}
-      {profiles.isError && <p role="alert">{errorText(profiles.error)}</p>}
+      {profiles.isError && (
+        <p role="alert" className="error">
+          {errorText(profiles.error)}
+        </p>
+      )}
       {profiles.data?.length === 0 && <p className="muted">No import profiles yet.</p>}
       {profiles.data && profiles.data.length > 0 && (
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Version</th>
-              <th>Format</th>
-              <th>Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {profiles.data.map((p) => (
-              <tr key={p.id}>
-                <td>{p.name}</td>
-                <td>v{p.version}</td>
-                <td>{p.format.toUpperCase()}</td>
-                <td>{when(p.created_at)}</td>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Version</th>
+                <th scope="col">Format</th>
+                <th scope="col">Created</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {profiles.data.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>v{p.version}</td>
+                  <td>{p.format.toUpperCase()}</td>
+                  <td>{when(p.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -74,28 +80,32 @@ function Connectors({ connectors }: { connectors: ConnectorFreshness[] }) {
   return (
     <section aria-labelledby="freshness-title" className="research-panel">
       <h2 id="freshness-title">Source freshness</h2>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Source</th>
-            <th>Scope</th>
-            <th>Records</th>
-            <th>Last success</th>
-            <th>Latest data</th>
-          </tr>
-        </thead>
-        <tbody>
-          {connectors.map((c) => (
-            <tr key={c.connector}>
-              <td>{c.label}</td>
-              <td>{c.scope}</td>
-              <td>{c.records}</td>
-              <td>{when(c.last_success_at)}</td>
-              <td>{c.latest_data_date ?? "Unknown"}</td>
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Source</th>
+              <th scope="col">Scope</th>
+              <th scope="col" className="num">
+                Records
+              </th>
+              <th scope="col">Last success</th>
+              <th scope="col">Latest data</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {connectors.map((c) => (
+              <tr key={c.connector}>
+                <td>{c.label}</td>
+                <td>{c.scope}</td>
+                <td className="num">{c.records}</td>
+                <td>{when(c.last_success_at)}</td>
+                <td>{c.latest_data_date ?? "Unknown"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -105,7 +115,7 @@ function LocalAndSecrets({ overview }: { overview: SettingsOverview }) {
   return (
     <section aria-labelledby="local-title" className="research-panel">
       <h2 id="local-title">Local-only controls</h2>
-      <ul>
+      <ul className="fact-list">
         <li>Environment: {local.environment}</li>
         <li>Telemetry: {local.telemetry_enabled ? "on" : "off (no analytics or cloud logs)"}</li>
         <li>API docs: {local.api_docs_enabled ? "enabled (local development)" : "disabled"}</li>
@@ -123,29 +133,37 @@ function LocalAndSecrets({ overview }: { overview: SettingsOverview }) {
         Secrets live in the untracked <code>.env</code> file or key files outside the data and
         backup directories. They are never shown here or sent to the browser.
       </p>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Secret</th>
-            <th>Status</th>
-            <th>Environment variables</th>
-            <th>Guidance</th>
-          </tr>
-        </thead>
-        <tbody>
-          {overview.secrets.map((s) => (
-            <tr key={s.name}>
-              <td>
-                {s.name}
-                <div className="muted">{s.required_for}</div>
-              </td>
-              <td>{s.configured ? "Configured" : "Not configured"}</td>
-              <td>{s.env_vars.join(" / ")}</td>
-              <td>{s.guidance}</td>
+      <div className="table-scroll">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Secret</th>
+              <th scope="col">Status</th>
+              <th scope="col">Environment variables</th>
+              <th scope="col">Guidance</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {overview.secrets.map((s) => (
+              <tr key={s.name}>
+                <td>
+                  {s.name}
+                  <div className="muted">{s.required_for}</div>
+                </td>
+                <td>
+                  <span className={`badge ${s.configured ? "badge-ok" : "badge-missing"}`}>
+                    {s.configured ? "Configured" : "Not configured"}
+                  </span>
+                </td>
+                <td>
+                  <code>{s.env_vars.join(" / ")}</code>
+                </td>
+                <td>{s.guidance}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -164,12 +182,16 @@ function Backups({ overview }: { overview: SettingsOverview }) {
         {status.last_backup_file ? ` (${status.last_backup_file})` : ""}
       </p>
       {!status.key_configured && (
-        <p role="alert">
+        <p role="alert" className="error">
           Backups need a separate backup key ({status.key_error ?? "missing"}): set
           WI_BACKUP_KEY_FILE and WI_BACKUP_DIR (outside any web root).
         </p>
       )}
-      {!status.location_ok && <p role="alert">The backup directory overlaps a data directory.</p>}
+      {!status.location_ok && (
+        <p role="alert" className="error">
+          The backup directory overlaps a data directory.
+        </p>
+      )}
       <button
         type="button"
         disabled={!ready || backup.isPending}
@@ -179,7 +201,11 @@ function Backups({ overview }: { overview: SettingsOverview }) {
       >
         {backup.isPending ? "Starting…" : "Create encrypted backup"}
       </button>
-      {backup.isError && <p role="alert">{errorText(backup.error)}</p>}
+      {backup.isError && (
+        <p role="alert" className="error">
+          {errorText(backup.error)}
+        </p>
+      )}
       {job && <JobStatus job={job} />}
       <p className="muted">
         Restore with <code>scripts/restore.py</code> into a fresh database; keep the backup key
@@ -205,7 +231,11 @@ function Backups({ overview }: { overview: SettingsOverview }) {
       >
         Run retention now
       </button>
-      {retention.isError && <p role="alert">{errorText(retention.error)}</p>}
+      {retention.isError && (
+        <p role="alert" className="error">
+          {errorText(retention.error)}
+        </p>
+      )}
       {retention.data && <JobStatus job={retention.data} />}
     </section>
   );
@@ -239,7 +269,7 @@ function Purge({ overview }: { overview: SettingsOverview }) {
   }
 
   return (
-    <section aria-labelledby="purge-title" className="research-panel">
+    <section aria-labelledby="purge-title" className="research-panel danger-zone">
       <h2 id="purge-title">Delete all private data</h2>
       <p>
         Irreversibly deletes every private record (ledger, imports, portfolio, owner account),
@@ -253,7 +283,7 @@ function Purge({ overview }: { overview: SettingsOverview }) {
           ))}
         </ul>
       </details>
-      <form onSubmit={onSubmit}>
+      <form className="stack-form" onSubmit={onSubmit}>
         <label>
           Type <strong>{expected}</strong> to confirm{" "}
           <input
@@ -264,7 +294,6 @@ function Purge({ overview }: { overview: SettingsOverview }) {
             }}
           />
         </label>
-        <br />
         <label>
           Password{" "}
           <input
@@ -276,7 +305,6 @@ function Purge({ overview }: { overview: SettingsOverview }) {
             }}
           />
         </label>
-        <br />
         <label>
           <input
             type="checkbox"
@@ -287,12 +315,15 @@ function Purge({ overview }: { overview: SettingsOverview }) {
           />{" "}
           Also delete backup archives in the backup directory
         </label>
-        <br />
-        <button type="submit" disabled={!armed || purge.isPending}>
+        <button type="submit" className="btn-danger" disabled={!armed || purge.isPending}>
           {purge.isPending ? "Purging…" : "Permanently delete private data"}
         </button>
       </form>
-      {purge.isError && <p role="alert">{errorText(purge.error)}</p>}
+      {purge.isError && (
+        <p role="alert" className="error">
+          {errorText(purge.error)}
+        </p>
+      )}
     </section>
   );
 }
@@ -301,9 +332,15 @@ export function SettingsPage() {
   const overview = useSettingsOverview();
   return (
     <div>
-      <h1>Settings</h1>
+      <header className="page-head">
+        <h1>Settings</h1>
+      </header>
       {overview.isPending && <p>Loading…</p>}
-      {overview.isError && <p role="alert">{errorText(overview.error)}</p>}
+      {overview.isError && (
+        <p role="alert" className="error">
+          {errorText(overview.error)}
+        </p>
+      )}
       <ImportProfiles />
       {overview.data && (
         <>

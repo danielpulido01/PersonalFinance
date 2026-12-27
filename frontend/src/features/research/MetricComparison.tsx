@@ -96,49 +96,51 @@ export function MetricComparison({ issuers }: { issuers: WatchlistItem[] }) {
       {results.some((r) => r.isPending) && <p>Loading metrics…</p>}
       {results.map((r, i) =>
         r.isError ? (
-          <p role="alert" key={synced[i]?.cik ?? i}>
+          <p role="alert" className="error" key={synced[i]?.cik ?? i}>
             {synced[i]?.cik}: {errorText(r.error)}
           </p>
         ) : null,
       )}
       {loaded.length > 0 &&
         METRICS.map((m) => (
-          <table className="data-table" key={m.key} aria-label={m.label}>
-            <caption>{m.label}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Issuer</th>
-                {Array.from({ length: YEARS }, (_, i) => (
-                  <th scope="col" key={i}>
-                    {i === 0 ? "Latest fiscal year" : `Fiscal year −${i}`}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loaded.map((facts) => {
-                const { metric, values } = issuerRow(facts, m.key);
-                return (
-                  <tr key={facts.cik}>
-                    <th scope="row">
-                      {facts.name}
-                      {metric?.status === "unavailable" && (
-                        <>
-                          {" "}
-                          <span className="badge badge-missing">Unavailable</span>
-                        </>
-                      )}
+          <div className="table-scroll" key={m.key}>
+            <table className="data-table metrics" aria-label={m.label}>
+              <caption>{m.label}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Issuer</th>
+                  {Array.from({ length: YEARS }, (_, i) => (
+                    <th scope="col" key={i}>
+                      {i === 0 ? "Latest fiscal year" : `Fiscal year −${i}`}
                     </th>
-                    {Array.from({ length: YEARS }, (_, i) => (
-                      <td key={i}>
-                        <ValueCell value={values[i]} />
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {loaded.map((facts) => {
+                  const { metric, values } = issuerRow(facts, m.key);
+                  return (
+                    <tr key={facts.cik}>
+                      <th scope="row">
+                        {facts.name}
+                        {metric?.status === "unavailable" && (
+                          <>
+                            {" "}
+                            <span className="badge badge-missing">Unavailable</span>
+                          </>
+                        )}
+                      </th>
+                      {Array.from({ length: YEARS }, (_, i) => (
+                        <td key={i}>
+                          <ValueCell value={values[i]} />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ))}
     </section>
   );

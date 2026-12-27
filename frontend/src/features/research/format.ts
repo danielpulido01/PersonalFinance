@@ -1,3 +1,4 @@
+import { SERIES } from "../../lib/chartTheme";
 import { ApiError } from "../../api/client";
 import type { MacroObservations } from "./api";
 
@@ -44,14 +45,14 @@ export function isSecUrl(url: string): boolean {
 export type MacroSeriesId = "CPIAUCSL" | "FEDFUNDS" | "DGS10";
 
 /**
- * Colorblind-safe categorical slots (validated order: blue, orange, aqua). One series per
+ * Colorblind-safe categorical slots (validated order, see chartTheme). One series per
  * chart: the three FRED series have different units, so they are small multiples, never a
  * dual-axis chart. Color follows the series, not its position.
  */
 export const SERIES_COLORS: Record<MacroSeriesId, string> = {
-  CPIAUCSL: "#257de0",
-  FEDFUNDS: "#f47230",
-  DGS10: "#00b894",
+  CPIAUCSL: SERIES.petrol,
+  FEDFUNDS: SERIES.ochre,
+  DGS10: SERIES.oxide,
 };
 
 export interface Point {

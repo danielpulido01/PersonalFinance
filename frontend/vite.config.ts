@@ -8,6 +8,8 @@ const apiTarget = process.env.WI_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react()],
+  // The CSP has no font-src data:, so assets are always emitted as same-origin files.
+  build: { assetsInlineLimit: 0 },
   server: {
     host: "127.0.0.1",
     port: 5173,

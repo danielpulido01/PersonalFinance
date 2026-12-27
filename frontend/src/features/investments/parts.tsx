@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { roundForDisplay } from "../../lib/money";
 import { formatPercent } from "../overview/format";
 import { Amount } from "../overview/parts";
 import type { PerformanceMetric } from "./api";
@@ -26,7 +27,12 @@ export function MetricValue({
   if (metric.status !== "available" || metric.value === null) {
     return <NotAvailable reason={metric.reason} />;
   }
-  if (kind === "ratio") return <span className="amount">{formatPercent(metric.value)}</span>;
+  if (kind === "ratio")
+    return (
+      <span className="amount" title={`Exact: ${formatPercent(metric.value)}`}>
+        {formatPercent(roundForDisplay(metric.value, 4))}
+      </span>
+    );
   return <Amount value={metric.value} currency={currency ?? null} />;
 }
 
@@ -41,7 +47,7 @@ export function CoverageLabel({
   return (
     <p className="muted coverage-label" data-coverage={status}>
       {status === "complete" ? (
-        <span className="badge">Complete coverage</span>
+        <span className="badge badge-ok">Complete coverage</span>
       ) : (
         <span className="badge badge-partial">Partial coverage</span>
       )}
@@ -51,14 +57,14 @@ export function CoverageLabel({
 }
 
 export function Badges({ labels }: { labels: string[] }) {
-  if (labels.length === 0) return <span className="badge">OK</span>;
+  if (labels.length === 0) return <span className="badge badge-ok">OK</span>;
   return (
-    <>
+    <span className="badge-list">
       {labels.map((l) => (
         <span key={l} className="badge badge-missing reason-badge">
           {l}
         </span>
       ))}
-    </>
+    </span>
   );
 }

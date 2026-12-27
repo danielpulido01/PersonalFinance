@@ -29,7 +29,12 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.waitForLoadState("networkidle");
   // Charts animate in; give them a moment so the capture is stable.
   await page.waitForTimeout(800);
+  // Grow the viewport to the page so the sticky rail and approval bar sit where they belong.
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: 1440, height: Math.max(900, height) });
+  await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
 }
 
 test("documentation screenshots (synthetic demo)", async ({ page }) => {

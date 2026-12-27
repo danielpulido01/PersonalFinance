@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { AXIS, CHART_MARGIN, GRID_COLOR, SERIES, ZERO_LINE_COLOR } from "../../lib/chartTheme";
 import { errorText } from "../overview/errors";
 import { formatPercent } from "../overview/format";
 import { Amount, Skeleton } from "../overview/parts";
@@ -15,8 +16,8 @@ import type { PerformanceReport } from "./api";
 import { growthPoints, methodLabel, portfolioReason, type GrowthPoint } from "./format";
 import { CoverageLabel, MetricValue, NotAvailable } from "./parts";
 
-/** Single series, so one hue (dataviz reference slot 1) and no legend; the title names it. */
-export const PERFORMANCE_COLOR = "#257de0";
+/** Single series, so one hue and no legend; the title names it. */
+const PERFORMANCE_COLOR = SERIES.petrol;
 
 function ValuePoint({
   point,
@@ -62,58 +63,60 @@ export function FlowsGainCard({
         <CoverageLabel status={report.status}>
           {f.unknown > 0 ? `${f.unknown} of ${f.count} external flows have no known amount` : ""}
         </CoverageLabel>
-        <table className="data-table" aria-label="Net flows versus gain">
-          <tbody>
-            <tr>
-              <th scope="row">Start value ({report.start})</th>
-              <td className="num">
-                <ValuePoint point={report.start_value} currency={c} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Contributions</th>
-              <td className="num">
-                <Amount
-                  value={f.contributions}
-                  currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
-                />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Withdrawals</th>
-              <td className="num">
-                <Amount
-                  value={f.withdrawals}
-                  currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
-                />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Net external flows</th>
-              <td className="num">
-                <Amount
-                  value={f.net_external_flows}
-                  currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
-                />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">End value ({report.end})</th>
-              <td className="num">
-                <ValuePoint point={report.end_value} currency={c} />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">Absolute gain</th>
-              <td className="num">
-                <MetricValue metric={report.absolute_gain} kind="money" currency={c} />
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="data-table statement" aria-label="Net flows versus gain">
+            <tbody>
+              <tr>
+                <th scope="row">Start value ({report.start})</th>
+                <td className="num">
+                  <ValuePoint point={report.start_value} currency={c} />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Contributions</th>
+                <td className="num">
+                  <Amount
+                    value={f.contributions}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Withdrawals</th>
+                <td className="num">
+                  <Amount
+                    value={f.withdrawals}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Net external flows</th>
+                <td className="num">
+                  <Amount
+                    value={f.net_external_flows}
+                    currency={c}
+                    reason={portfolioReason("external_flow_unknown")}
+                  />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">End value ({report.end})</th>
+                <td className="num">
+                  <ValuePoint point={report.end_value} currency={c} />
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Absolute gain</th>
+                <td className="num">
+                  <MetricValue metric={report.absolute_gain} kind="money" currency={c} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p className="muted">
           Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept
           in the portfolio, fees and currency effects; dividends and reinvestment are internal, not
@@ -123,7 +126,7 @@ export function FlowsGainCard({
     );
   }
   return (
-    <section className="card" aria-labelledby="flows-title">
+    <section className="card card-flows" aria-labelledby="flows-title">
       <h2 id="flows-title">Net flows vs gain</h2>
       {body}
     </section>
@@ -177,7 +180,7 @@ export function PerformanceCard({
         <p className="muted">
           {report.start} to {report.end} in {report.report_currency} · flows counted at end of day
         </p>
-        <dl className="counters">
+        <dl className="counters counters-row">
           <dt>
             Time-weighted return <span className="badge">Method: TWR</span>
           </dt>
@@ -203,11 +206,11 @@ export function PerformanceCard({
             </figcaption>
             <div className="trend-chart">
               <ResponsiveContainer width="100%" height={240}>
-                <LineChart data={points} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-                  <CartesianGrid stroke="#e7e7e7" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fill: "#666666", fontSize: 12 }} minTickGap={24} />
-                  <YAxis unit="%" tick={{ fill: "#666666", fontSize: 12 }} width={64} />
-                  <ReferenceLine y={0} stroke="#999999" />
+                <LineChart data={points} margin={CHART_MARGIN}>
+                  <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+                  <XAxis dataKey="date" {...AXIS} minTickGap={24} />
+                  <YAxis unit="%" {...AXIS} width={64} />
+                  <ReferenceLine y={0} stroke={ZERO_LINE_COLOR} />
                   <Tooltip content={<GrowthTooltip />} />
                   <Line
                     type="linear"
@@ -215,7 +218,7 @@ export function PerformanceCard({
                     name="Cumulative TWR"
                     stroke={PERFORMANCE_COLOR}
                     strokeWidth={2}
-                    dot={{ r: 4 }}
+                    dot={{ r: 3 }}
                     activeDot={{ r: 5 }}
                     isAnimationActive={false}
                   />
@@ -224,46 +227,48 @@ export function PerformanceCard({
             </div>
             <details>
               <summary>Table view ({twr.subperiods.length} sub-periods)</summary>
-              <table className="data-table" aria-label="TWR sub-periods">
-                <thead>
-                  <tr>
-                    <th scope="col">From</th>
-                    <th scope="col">To</th>
-                    <th scope="col" className="num">
-                      Start value
-                    </th>
-                    <th scope="col" className="num">
-                      End value
-                    </th>
-                    <th scope="col" className="num">
-                      Flow at end
-                    </th>
-                    <th scope="col" className="num">
-                      Return
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {twr.subperiods.map((s) => (
-                    <tr key={`${s.start}-${s.end}`}>
-                      <td>{s.start}</td>
-                      <td>{s.end}</td>
-                      <td className="num">
-                        <Amount value={s.start_value} currency={report.report_currency} />
-                      </td>
-                      <td className="num">
-                        <Amount value={s.end_value} currency={report.report_currency} />
-                      </td>
-                      <td className="num">
-                        <Amount value={s.flow_at_end} currency={report.report_currency} />
-                      </td>
-                      <td className="num">
-                        {s.period_return !== null ? formatPercent(s.period_return) : "—"}
-                      </td>
+              <div className="table-scroll">
+                <table className="data-table" aria-label="TWR sub-periods">
+                  <thead>
+                    <tr>
+                      <th scope="col">From</th>
+                      <th scope="col">To</th>
+                      <th scope="col" className="num">
+                        Start value
+                      </th>
+                      <th scope="col" className="num">
+                        End value
+                      </th>
+                      <th scope="col" className="num">
+                        Flow at end
+                      </th>
+                      <th scope="col" className="num">
+                        Return
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {twr.subperiods.map((s) => (
+                      <tr key={`${s.start}-${s.end}`}>
+                        <td>{s.start}</td>
+                        <td>{s.end}</td>
+                        <td className="num">
+                          <Amount value={s.start_value} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          <Amount value={s.end_value} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          <Amount value={s.flow_at_end} currency={report.report_currency} />
+                        </td>
+                        <td className="num">
+                          {s.period_return !== null ? formatPercent(s.period_return) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </details>
           </figure>
         ) : (
@@ -277,7 +282,7 @@ export function PerformanceCard({
     );
   }
   return (
-    <section className="card card-wide" aria-labelledby="perf-title">
+    <section className="card card-perf" aria-labelledby="perf-title">
       <h2 id="perf-title">Performance</h2>
       {report && !isPending && !error ? <CoverageLabel status={report.status} /> : null}
       {body}

@@ -1,7 +1,7 @@
+import { Icon } from "../../components/Icon";
 import type { DataQualityAlert } from "./alerts";
 
 const SEVERITY_LABEL = { critical: "Action needed", warning: "Warning" } as const;
-const SEVERITY_ICON = { critical: "⛔", warning: "⚠" } as const;
 
 export function DataQualityAlerts({
   alerts,
@@ -13,7 +13,7 @@ export function DataQualityAlerts({
   reconciliationFailed: boolean;
 }) {
   return (
-    <section className="card card-wide" aria-labelledby="dq-title">
+    <section className="card card-side" aria-labelledby="dq-title">
       <h2 id="dq-title">Data quality</h2>
       {alerts.length === 0 && !loading && (
         <p className="success">No data-quality issues found in the loaded reports.</p>
@@ -25,8 +25,13 @@ export function DataQualityAlerts({
       <ul className="alerts">
         {alerts.map((a) => (
           <li key={a.id} className={`alert alert-${a.severity}`} data-alert={a.id}>
-            <span aria-hidden="true">{SEVERITY_ICON[a.severity]}</span>{" "}
-            <strong>{SEVERITY_LABEL[a.severity]}:</strong> {a.title}
+            <p className="alert-title">
+              <Icon name={a.severity} />
+              <span>
+                <span className="visually-hidden">{SEVERITY_LABEL[a.severity]}: </span>
+                {a.title}
+              </span>
+            </p>
             {a.details.length > 0 && (
               <ul>
                 {a.details.map((d) => (
