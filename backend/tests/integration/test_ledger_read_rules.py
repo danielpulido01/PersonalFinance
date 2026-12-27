@@ -31,8 +31,10 @@ from app.core.errors import AppError
 from app.core.workspaces import create_workspace
 from app.finance.networth import net_worth_report
 from app.finance.repository import load_snapshot
+from app.ingestion.account_reconciliation import account_reconciliation
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
+from app.ingestion.reconciliation import compute_batch_reconciliation, current_opening_anchor
 from app.intelligence.categorization.service import (
     ReviewFilters,
     ReviewItem,
@@ -52,11 +54,6 @@ from app.ledger.enums import (
     TransferMatchStatus,
 )
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, TransferMatch
-from app.ledger.reconciliation import (
-    account_reconciliation,
-    compute_batch_reconciliation,
-    current_opening_anchor,
-)
 from app.ledger.service import (
     create_account,
     post_entry,
