@@ -27,6 +27,7 @@ from sqlalchemy import Table, case, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.errors import AppError
 from app.research.edgar.cik import (
     COMPANY_TICKERS_URL,
     companyfacts_url,
@@ -59,23 +60,32 @@ logger = logging.getLogger("app.research.edgar")
 #: MVP watchlist bound (blueprint 5.3: watchlist only, avoid whole-market crawling).
 MAX_WATCHLIST = 25
 _INSERT_CHUNK = 1000
+_NOT_AT_SEC = "SEC has no such issuer."
 ISSUER_TABLE: Table = Issuer.__table__  # type: ignore[assignment]
 
 
-class NotOnWatchlistError(Exception):
-    code = "not_on_watchlist"
+class NotOnWatchlistError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "not_on_watchlist", "Add the issuer to the watchlist first.", status_code=409
+        )
 
 
-class WatchlistFullError(Exception):
-    code = "watchlist_full"
+class WatchlistFullError(AppError):
+    def __init__(self) -> None:
+        super().__init__("watchlist_full", "The watchlist is full.", status_code=409)
 
 
-class IssuerNotFoundError(Exception):
-    code = "issuer_not_found"
+class IssuerNotFoundError(AppError):
+    """The default message is for readers of synced data; other callers say what is missing."""
+
+    def __init__(self, message: str = "The issuer has not been synced.") -> None:
+        super().__init__("issuer_not_found", message, status_code=404)
 
 
-class TickerNotFoundError(Exception):
-    code = "ticker_not_found"
+class TickerNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__("ticker_not_found", "Unknown ticker.", status_code=404)
 
 
 @dataclass(frozen=True)
@@ -160,10 +170,10 @@ def _fetch(
     try:
         sub_doc, sub_src = client.get_json(submissions_url(cik))
     except EdgarNotFoundError:
-        raise IssuerNotFoundError from None
+        raise IssuerNotFoundError(_NOT_AT_SEC) from None
     submissions = parse_submissions(sub_doc)
     if submissions.cik != cik:
-        raise IssuerNotFoundError
+        raise IssuerNotFoundError(_NOT_AT_SEC)
     try:
         facts_doc, facts_src = client.get_json(companyfacts_url(cik))
     except EdgarNotFoundError:  # issuers without XBRL financial data

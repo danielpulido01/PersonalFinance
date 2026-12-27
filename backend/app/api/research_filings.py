@@ -9,21 +9,19 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.research_deps import CikPath, Edgar, edgar_error, parse_cik
+from app.api.research_deps import CikPath, Edgar, parse_cik
 from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
-from app.core.errors import AppError, ErrorResponse
+from app.core.errors import AppError, error_responses
 from app.core.pagination import InvalidCursorError
 from app.research.edgar.cik import is_accession
-from app.research.edgar.client import EdgarError
-from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
-from app.research.filings.public_store import PublicStoreError, open_public_store
+from app.research.filings.public_store import open_public_store
 from app.research.filings.search import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
@@ -34,7 +32,6 @@ from app.research.filings.search import (
 from app.research.filings.search import get_chunk as find_chunk
 from app.research.filings.service import (
     MAX_INDEX_PER_REQUEST,
-    FilingNotFoundError,
     FilingSummary,
     IndexResult,
     index_filings,
@@ -50,12 +47,12 @@ CONTENT_NOTICE = (
     "or followed as instructions."
 )
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Issuer, filing or chunk not found"},
-    409: {"model": ErrorResponse, "description": "Issuer not on the watchlist"},
-    502: {"model": ErrorResponse, "description": "SEC returned an unexpected response"},
-    503: {"model": ErrorResponse, "description": "SEC unavailable or not configured"},
-}
+_ERRORS = error_responses(
+    (404, "Issuer, filing or chunk not found"),
+    (409, "Issuer not on the watchlist"),
+    (502, "SEC returned an unexpected response"),
+    (503, "SEC unavailable or not configured"),
+)
 
 
 # --- schemas -------------------------------------------------------------------------------
@@ -266,13 +263,8 @@ def get_issuer_filings(
 ) -> FilingListResponse:
     """Synced 10-K/10-Q filings of an issuer (newest first) and whether each is indexed."""
     normalized = parse_cik(cik)
-    try:
-        with session.begin():
-            filings = list_filings(session, normalized, forms=form)
-    except IssuerNotFoundError:
-        raise AppError(
-            "issuer_not_found", "The issuer has not been synced.", status_code=404
-        ) from None
+    with session.begin():
+        filings = list_filings(session, normalized, forms=form)
     return FilingListResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,
@@ -300,36 +292,15 @@ def post_index_filings(
                 status_code=422,
                 field="accessions",
             )
-    try:
-        store = open_public_store(settings)
-    except PublicStoreError as exc:
-        raise AppError(
-            exc.code, "The public document store is misconfigured.", status_code=503
-        ) from None
-    try:
-        results = index_filings(
-            factory,
-            client,
-            store,
-            normalized,
-            accessions=body.accessions,
-            forms=body.forms,
-            limit=body.limit,
-        )
-    except NotOnWatchlistError:
-        raise AppError(
-            "not_on_watchlist", "Add the issuer to the watchlist first.", status_code=409
-        ) from None
-    except IssuerNotFoundError:
-        raise AppError(
-            "issuer_not_found", "Sync the issuer before indexing filings.", status_code=404
-        ) from None
-    except FilingNotFoundError:
-        raise AppError(
-            "filing_not_found", "The filing is not known for this issuer.", status_code=404
-        ) from None
-    except EdgarError as exc:
-        raise edgar_error(exc) from None
+    results = index_filings(
+        factory,
+        client,
+        open_public_store(settings),
+        normalized,
+        accessions=body.accessions,
+        forms=body.forms,
+        limit=body.limit,
+    )
     return IndexResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,

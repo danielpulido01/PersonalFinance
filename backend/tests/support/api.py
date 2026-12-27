@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx2 import Response
 from pydantic import SecretStr
 
 from app.auth.deps import AuthContext, require_auth
@@ -68,3 +69,11 @@ def api_client(settings: Settings, workspace_id: uuid.UUID | None = None) -> Tes
     app = create_app(settings)
     login_as(app, workspace_id)
     return client_for(app)
+
+
+def error_of(response: Response) -> tuple[int, str, str, str | None]:
+    """``(status, code, message, field)`` of an error response, checking the common body shape."""
+    body = response.json()
+    assert set(body) == {"code", "message", "field", "request_id"}, body
+    assert body["request_id"] == response.headers["x-request-id"]
+    return response.status_code, body["code"], body["message"], body["field"]
