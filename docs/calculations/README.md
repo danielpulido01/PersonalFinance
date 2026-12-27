@@ -178,6 +178,10 @@ with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S0
 * Research (`app/research/assistant/calculations.py`): differences, growth rates and ratios over
   cited XBRL facts or FRED observations, computed with `Decimal`, units normalized
   (e.g. millions). The model never computes a number.
+* Percent change (`app/research/percent_change.py`, shared by the assistant and the macro API's
+  `yoy_pct_change`): `(later - earlier) / |earlier| x 100`. The absolute base makes the sign follow
+  the direction of the move when the base is negative, e.g. a yield spread: -2 to -1 is +50 %, -1 to
+  -2 is -100 %. A zero or missing base gives `null`, never zero.
 
 ## Known approximations and gaps
 
