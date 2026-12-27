@@ -45,6 +45,7 @@ from app.ledger.models import JournalEntry
 from app.ledger.service import create_account, post_entry, reverse_entry
 from app.main import create_app
 from app.research.models import Issuer, MacroSeries
+from tests.support.api import make_settings
 from tests.support.db import create_database, upgrade_head
 from tests.support.imports import BLOB_KEY, card_csv, card_rows, drain, make_profile
 from tests.support.ledger_db import DAY, build_chart
@@ -81,8 +82,6 @@ def _settings(url: str, root: Path, pg_exec: list[str], **kw: object) -> Setting
     if not key_file.exists():
         write_key_file(key_file)
     values: dict[str, object] = {
-        "env": "test",
-        "log_level": "WARNING",
         "database_url": SecretStr(url),
         "blob_dir": root / "blobs",
         "public_blob_dir": root / "public",
@@ -94,7 +93,7 @@ def _settings(url: str, root: Path, pg_exec: list[str], **kw: object) -> Setting
         "model_artifact_dir": root / "models",
         **kw,
     }
-    return Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
+    return make_settings(**values)
 
 
 @pytest.fixture

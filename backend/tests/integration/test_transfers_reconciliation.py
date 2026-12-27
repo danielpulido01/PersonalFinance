@@ -12,10 +12,8 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -25,7 +23,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.db import transaction
-from app.core.models import Workspace
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
 from app.ingestion.models import ImportBatch
 from app.ledger.enums import AccountSubtype, AccountType, EntryStatus, EntryType
@@ -34,11 +31,9 @@ from app.ledger.service import create_account
 from app.market_data.models import FxRate, PriceKind
 from tests.support import reconciliation_fixtures as fx
 from tests.support.imports import (
-    api_client,
     card_csv,
     card_rows,
     drain,
-    import_settings,
     make_profile,
     upload,
 )
@@ -46,27 +41,6 @@ from tests.support.ingestion_fixtures import crc_checking_csv, crc_closing
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
-
-
-@pytest.fixture(scope="module")
-def blob_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("blobs-wi08")
-
-
-@pytest.fixture
-def settings_db(postgres_url: str, blob_dir: Path) -> Settings:
-    return import_settings(postgres_url, blob_dir)
-
-
-@pytest.fixture
-def ws(new_workspace: Workspace) -> uuid.UUID:
-    return new_workspace.id
-
-
-@pytest.fixture
-def api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
-    with api_client(settings_db, ws) as client:
-        yield client
 
 
 def _tag() -> str:

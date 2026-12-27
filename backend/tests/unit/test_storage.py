@@ -31,12 +31,13 @@ from app.core.storage import (
     open_blob_store,
     write_key_file,
 )
+from tests.support.api import make_settings
 
 PAYLOAD = b"date,description,amount\n2026-01-02,SYNTHETIC COFFEE,-3.50\n"
 
 
 def _settings(tmp_path: Path, **kw: object) -> Settings:
-    return Settings(_env_file=None, blob_dir=tmp_path / "blobs", **kw)  # type: ignore[call-arg, arg-type]
+    return make_settings(blob_dir=tmp_path / "blobs", **kw)
 
 
 @pytest.fixture

@@ -7,7 +7,6 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -16,6 +15,7 @@ from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.workspaces import create_workspace
 from app.main import create_app
+from tests.support.api import make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -31,13 +31,7 @@ SETUP = {
 
 
 def _settings(postgres_url: str, **kw: object) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
-        **kw,  # type: ignore[arg-type]
-    )
+    return make_settings(database_url=postgres_url, **kw)
 
 
 @pytest.fixture(autouse=True)

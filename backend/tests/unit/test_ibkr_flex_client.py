@@ -15,7 +15,6 @@ import pytest
 import respx
 from pydantic import SecretStr
 
-from app.core.config import Settings
 from app.core.logging import configure_logging
 from app.ingestion.ibkr_flex_client import (
     FlexAttemptsExhaustedError,
@@ -31,6 +30,7 @@ from app.ingestion.ibkr_flex_client import (
     load_flex_credentials,
 )
 from tests.support import ibkr_fixtures as statements
+from tests.support.api import make_settings
 from tests.support.ibkr_flex_ws_fixtures import (
     BASE_URL,
     CREDENTIALS,
@@ -289,7 +289,7 @@ def test_unpinned_base_url_is_rejected(url: str) -> None:
 
 def test_settings_reject_non_ibkr_hosts() -> None:
     with pytest.raises(ValueError):
-        Settings(_env_file=None, ibkr_flex_allowed_hosts="evil.example.com")  # type: ignore[call-arg]
+        make_settings(ibkr_flex_allowed_hosts="evil.example.com")
 
 
 # --------------------------------------------------------------------------- rate limiter
@@ -310,15 +310,11 @@ def test_rate_limiter_one_per_second_ten_per_minute(fake_time: FakeTime) -> None
 # --------------------------------------------------------------------------- credentials
 
 
-def _settings(**kwargs: object) -> Settings:
-    return Settings(_env_file=None, env="test", **kwargs)  # type: ignore[arg-type,call-arg]
-
-
 def test_credentials_from_file_preferred(tmp_path: Path) -> None:
     token_file = tmp_path / "flex.token"
     token_file.write_text(f"  {FAKE_TOKEN}\n", encoding="utf-8")
     creds = load_flex_credentials(
-        _settings(
+        make_settings(
             ibkr_flex_token_file=token_file,
             ibkr_flex_token=SecretStr("OTHERSYNTHETICTOKEN"),
             ibkr_flex_query_id=SecretStr(FAKE_QUERY_ID),
@@ -340,7 +336,7 @@ def test_credentials_from_file_preferred(tmp_path: Path) -> None:
 )
 def test_not_configured(kwargs: dict[str, object]) -> None:
     with pytest.raises(FlexNotConfiguredError):
-        load_flex_credentials(_settings(**kwargs))
+        load_flex_credentials(make_settings(**kwargs))
 
 
 # --------------------------------------------------------------------------- redaction
@@ -389,10 +385,10 @@ def test_no_token_in_captured_logs_or_errors(
 
 
 def test_build_from_settings(tmp_path: Path) -> None:
-    settings = _settings(
+    settings = make_settings(
         ibkr_flex_token=SecretStr(FAKE_TOKEN), ibkr_flex_query_id=SecretStr(FAKE_QUERY_ID)
     )
     with build_flex_client(settings) as built:
         assert built.max_attempts == settings.ibkr_flex_max_attempts
     with pytest.raises(FlexNotConfiguredError):
-        build_flex_client(_settings())
+        build_flex_client(make_settings())

@@ -6,10 +6,8 @@ Fixtures come from ``tests/support/ibkr_fixtures.py`` (invented account, symbols
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,7 +17,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.db import transaction
-from app.core.models import Workspace
 from app.ingestion.examples import IBKR_FLEX
 from app.ingestion.models import SourceEvent
 from app.ingestion.profile_service import create_profile_version
@@ -36,31 +33,10 @@ from app.portfolio.models import (
     PositionSnapshot,
 )
 from tests.support import ibkr_fixtures as fx
-from tests.support.imports import api_client, drain, import_settings
+from tests.support.imports import drain
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
-
-
-@pytest.fixture(scope="module")
-def blob_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("broker-blobs")
-
-
-@pytest.fixture
-def settings_db(postgres_url: str, blob_dir: Path) -> Settings:
-    return import_settings(postgres_url, blob_dir)
-
-
-@pytest.fixture
-def api(settings_db: Settings, new_workspace: Workspace) -> Iterator[TestClient]:
-    with api_client(settings_db, new_workspace.id) as client:
-        yield client
-
-
-@pytest.fixture
-def ws(new_workspace: Workspace) -> uuid.UUID:
-    return new_workspace.id
 
 
 @pytest.fixture

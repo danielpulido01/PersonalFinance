@@ -12,9 +12,7 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from pydantic import SecretStr
 
-from app.core.config import Settings
 from app.research.filings.chunking import ChunkConfig, chunk_document
 from app.research.filings.extract import (
     EXTRACTOR_VERSION,
@@ -42,6 +40,7 @@ from app.research.filings.search import (
     parse_headline,
 )
 from tests.support import filing_fixtures as ff
+from tests.support.api import make_settings
 
 # --- extraction ----------------------------------------------------------------------------
 
@@ -206,22 +205,15 @@ def test_public_store_is_content_addressed(tmp_path: Path) -> None:
             store.get(bad)
 
 
-def _settings(**kw: object) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        database_url=SecretStr("postgresql+psycopg://x:y@127.0.0.1:1/unused"),
-        **kw,  # type: ignore[arg-type]
-    )
-
-
 def test_public_store_must_be_separate_from_private_blobs(tmp_path: Path) -> None:
-    assert _settings().public_blob_dir != _settings().blob_dir
-    ok = open_public_store(_settings(blob_dir=tmp_path / "blobs", public_blob_dir=tmp_path / "p"))
+    assert make_settings().public_blob_dir != make_settings().blob_dir
+    ok = open_public_store(
+        make_settings(blob_dir=tmp_path / "blobs", public_blob_dir=tmp_path / "p")
+    )
     assert ok.root == tmp_path / "p"
     for public in (tmp_path / "blobs", tmp_path / "blobs" / "public", tmp_path):
         with pytest.raises(PublicStoreLocationError):
-            open_public_store(_settings(blob_dir=tmp_path / "blobs", public_blob_dir=public))
+            open_public_store(make_settings(blob_dir=tmp_path / "blobs", public_blob_dir=public))
 
 
 # --- search helpers ------------------------------------------------------------------------
