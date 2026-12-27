@@ -18,7 +18,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import error_responses
-from app.intelligence.categorization import service
+from app.intelligence.categorization import categories, rules
+from app.intelligence.categorization.categories import category_path
 from app.intelligence.models import CategoryRule
 from app.ledger.enums import FlowGroup
 from app.ledger.models import Category
@@ -48,7 +49,7 @@ def _category_reads(categories: list[Category]) -> list[CategoryRead]:
             id=c.id,
             parent_id=c.parent_id,
             name=c.name,
-            path=service.category_path(c, by_id),
+            path=category_path(c, by_id),
             flow_group=c.flow_group,
             active=c.active,
         )
@@ -82,7 +83,7 @@ def list_categories(
 ) -> list[CategoryRead]:
     """The category tree (flat, sorted by path); the default tree is seeded on first use."""
     with db.begin():
-        reads = _category_reads(service.load_categories(db, workspace.id))
+        reads = _category_reads(categories.load_categories(db, workspace.id))
     return [c for c in reads if include_inactive or c.active]
 
 
@@ -93,10 +94,10 @@ def create_category(
     body: CategoryCreate, workspace: CurrentWorkspace, db: DbSession
 ) -> CategoryRead:
     with db.begin():
-        created = service.create_category(
+        created = categories.create_category(
             db, workspace.id, name=body.name, parent_id=body.parent_id, flow_group=body.flow_group
         )
-        reads = _category_reads(service.load_categories(db, workspace.id))
+        reads = _category_reads(categories.load_categories(db, workspace.id))
     return next(c for c in reads if c.id == created.id)
 
 
@@ -106,8 +107,10 @@ def update_category(
 ) -> CategoryRead:
     """Rename or (de)activate. Categories are never deleted: past postings reference them."""
     with db.begin():
-        service.update_category(db, workspace.id, category_id, name=body.name, active=body.active)
-        reads = _category_reads(service.load_categories(db, workspace.id))
+        categories.update_category(
+            db, workspace.id, category_id, name=body.name, active=body.active
+        )
+        reads = _category_reads(categories.load_categories(db, workspace.id))
     return next(c for c in reads if c.id == category_id)
 
 
@@ -144,8 +147,8 @@ class RuleBody(BaseModel):
     direction: Literal["inflow", "outflow"] | None = None
     active: bool = True
 
-    def to_input(self) -> service.RuleInput:
-        return service.RuleInput(
+    def to_input(self) -> rules.RuleInput:
+        return rules.RuleInput(
             name=self.name,
             category_id=self.category_id,
             keywords=self.keywords,
@@ -197,7 +200,7 @@ class RuleRead(BaseModel):
 def list_rules(workspace: CurrentWorkspace, db: DbSession) -> list[RuleRead]:
     """All rules in evaluation order (priority, then name)."""
     with db.begin():
-        return [RuleRead.of(r) for r in service.list_rules(db, workspace.id)]
+        return [RuleRead.of(r) for r in rules.list_rules(db, workspace.id)]
 
 
 @rules_router.post(
@@ -205,13 +208,13 @@ def list_rules(workspace: CurrentWorkspace, db: DbSession) -> list[RuleRead]:
 )
 def create_rule(body: RuleBody, workspace: CurrentWorkspace, db: DbSession) -> RuleRead:
     with db.begin():
-        return RuleRead.of(service.create_rule(db, workspace.id, body.to_input()))
+        return RuleRead.of(rules.create_rule(db, workspace.id, body.to_input()))
 
 
 @rules_router.get("/{rule_id}", operation_id="getCategoryRule", responses=_ERRORS)
 def get_rule(rule_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> RuleRead:
     with db.begin():
-        return RuleRead.of(service.get_rule(db, workspace.id, rule_id))
+        return RuleRead.of(rules.get_rule(db, workspace.id, rule_id))
 
 
 @rules_router.put("/{rule_id}", operation_id="updateCategoryRule", responses=_ERRORS)
@@ -220,7 +223,7 @@ def update_rule(
 ) -> RuleRead:
     """Replace the rule definition; the version increases (409 if ``version`` is stale)."""
     with db.begin():
-        rule = service.update_rule(
+        rule = rules.update_rule(
             db, workspace.id, rule_id, body.to_input(), expected_version=body.version
         )
         return RuleRead.of(rule)
@@ -236,5 +239,5 @@ def deactivate_rule(
     """Deactivate (soft delete) a rule; suggestions stop using it immediately."""
     with db.begin():
         return RuleRead.of(
-            service.deactivate_rule(db, workspace.id, rule_id, expected_version=version)
+            rules.deactivate_rule(db, workspace.id, rule_id, expected_version=version)
         )

@@ -3,7 +3,7 @@
 Order: active user rules by ``(priority, name, id)``, first match wins; then the built-in
 keyword map. A suggestion always carries a human-readable ``reason`` naming the rule (and its
 version) or keyword that fired. Rules only *suggest*: applying a category is a separate,
-confirmed step, and manual labels are never replaced by rules (see ``service``).
+confirmed step, and manual labels are never replaced by rules (see ``categorizing``).
 """
 
 from __future__ import annotations

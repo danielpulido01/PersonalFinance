@@ -1,6 +1,6 @@
 """Default category tree and built-in keyword map (synthetic-safe, generic words only).
 
-Each workspace gets the tree once (``service.ensure_categories``).
+Each workspace gets the tree once (``categories.ensure_categories``).
 Categories are referenced here by ``"Root/Child"`` paths; the owner can rename, add or
 deactivate categories afterwards (keywords pointing to inactive/renamed ones are skipped).
 """

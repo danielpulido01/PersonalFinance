@@ -38,11 +38,8 @@ from app.ingestion.staging import (
     classify_staged,
     lock_account_imports,
 )
-from app.intelligence.categorization.service import (
-    counter_account_for,
-    record_feedback,
-    stored_suggestion,
-)
+from app.intelligence.categorization.ledger_mapping import counter_account_for, record_feedback
+from app.intelligence.categorization.suggestions import stored_suggestion
 from app.ledger.accounts import suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account, Category

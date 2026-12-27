@@ -34,7 +34,7 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Workspace
 from app.core.workspaces import create_workspace
-from app.intelligence.categorization.service import ensure_categories
+from app.intelligence.categorization.categories import ensure_categories
 from app.ledger.accounts import create_account, suspense_account, transfer_clearing_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryType, FlowGroup
