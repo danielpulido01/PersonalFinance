@@ -79,7 +79,8 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 | Account balance (per currency) | `sum(postings with effective_date <= as_of)`, posted and reversed entries both counted so corrections net out |
 | Opening anchor | cash-like accounts (checking, savings, cash, card, loan, broker cash) need a booked opening balance on or before `as_of`; without it the movement sum is shown but `reporting_value = null` (`missing_opening_balance`) and the total is partial |
 | Converted balance | native balance x reference rate as of `as_of` |
-| Brokerage | `broker_security` carrying accounts are never added at cost. With a market value source their value is replaced by market value; without it the item is `market_value_unavailable` and the total partial. Broker cash counts once |
+| Brokerage | `broker_security` carrying accounts are never added at cost. The holdings of the portfolio valuation (below) replace it, summed per account and price currency (`app/portfolio/market_values.py`). A holding without a price is listed in `missing_inputs`, never 0: the item is `market_value_unavailable` and the total partial. An account whose holdings were all sold is 0. Broker cash counts once, at its ledger balance |
+| Stale price | the last price is used, the item is `stale_price` and the total partial. The holdings report stays `complete` in that case and only flags the line |
 | Suspense | included so the total matches the ledger, flagged `unreconciled` (report partial) |
 | Transfer clearing | included, labeled `in_transit` |
 | Debts | sum of signed liability balances (<= 0 when owed) |
@@ -213,7 +214,6 @@ with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S0
   and analytics realized P&L can differ by the commissions.
 * Corporate actions (splits, spin-offs, in-kind transfers) are not supported; they block the
   affected instrument instead of being guessed.
-* The `GET /finance/net-worth` endpoint does not yet receive valuation market values for
-  brokerage security accounts, so with holdings it reports them as `market_value_unavailable` and
-  the total as partial (TODO(WI-16) in `app/api/finance.py`); the Investments page shows the
-  valued holdings.
+* Net worth and the holdings report can pick a different FX rate in one rare case: when the newest
+  stored rate is unusable (a buy without its sell), net worth goes back to any older rate and labels
+  it stale, while the valuation only looks 31 days further back and may report the rate missing.

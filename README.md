@@ -104,10 +104,8 @@ How the evaluation works: [docs/evaluation/README.md](docs/evaluation/README.md)
 
 * **Single local owner**, loopback only. No password reset, no multi-user or hosted mode, no
   HTTPS setup (see the [threat model](docs/threat-model/threat-model.md)).
-* **Net worth and brokerage**: `GET /finance/net-worth` (Overview) does not yet take portfolio
-  market values, so with holdings it reports the security account as "no market value" and the
-  net worth as partial; the Investments page shows the valued holdings. Overview balances are as
-  of today, so demo FX rates (last one 2026-03-31) show as stale there.
+* **Net worth and brokerage**: Overview balances are as of today, so demo prices and FX rates
+  (they end on 2026-03-31) show as stale there and the net worth is labeled partial.
 * **Transfers** are confirmed through the API; there is no dedicated transfer review screen yet.
 * **Research benchmark**: 3 known failures from 52/53-week fiscal-year labels (N05, N06, C05).
   Research and filing sync run inside the request (not queued). No pgvector/semantic search.
