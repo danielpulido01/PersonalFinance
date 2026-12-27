@@ -21,7 +21,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
-from app.core.models import Workspace
 from app.ingestion import ibkr_sync
 from app.ingestion.enums import SourceType
 from app.ingestion.ibkr_flex_client import FlexRateLimiter, IbkrFlexClient, build_flex_client
@@ -29,6 +28,7 @@ from app.ingestion.models import ImportBatch, SourceFile, StagedRow
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from tests.support import ibkr_fixtures as statements
+from tests.support.api import api_client
 from tests.support.ibkr_flex_ws_fixtures import (
     FAKE_QUERY_ID,
     FAKE_TOKEN,
@@ -40,7 +40,7 @@ from tests.support.ibkr_flex_ws_fixtures import (
     send_success,
     token_expired,
 )
-from tests.support.imports import api_client, drain, import_settings
+from tests.support.imports import drain
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -60,19 +60,9 @@ class _FakeTime:
         self.now += seconds
 
 
-@pytest.fixture(scope="module")
-def blob_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("ibkr-blobs")
-
-
 @pytest.fixture
-def plain_settings(postgres_url: str, blob_dir: Path) -> Settings:
-    return import_settings(postgres_url, blob_dir)
-
-
-@pytest.fixture
-def flex_settings(plain_settings: Settings) -> Settings:
-    return plain_settings.model_copy(
+def flex_settings(settings_db: Settings) -> Settings:
+    return settings_db.model_copy(
         update={
             "ibkr_flex_token": SecretStr(FAKE_TOKEN),
             "ibkr_flex_query_id": SecretStr(FAKE_QUERY_ID),
@@ -95,19 +85,14 @@ def fake_time(monkeypatch: pytest.MonkeyPatch) -> _FakeTime:
 
 
 @pytest.fixture
-def ws(new_workspace: Workspace) -> uuid.UUID:
-    return new_workspace.id
-
-
-@pytest.fixture
 def api(flex_settings: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
     with api_client(flex_settings, ws) as client:
         yield client
 
 
 @pytest.fixture
-def manual_api(plain_settings: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
-    with api_client(plain_settings, ws) as client:
+def manual_api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
+    with api_client(settings_db, ws) as client:
         yield client
 
 
@@ -357,7 +342,7 @@ def test_unknown_sync_is_404(api: TestClient) -> None:
 def test_manual_upload_fallback_without_credentials(
     manual_api: TestClient,
     session_factory: sessionmaker[Session],
-    plain_settings: Settings,
+    settings_db: Settings,
 ) -> None:
     created = manual_api.post(
         f"{V1}/imports/ibkr-flex",
@@ -365,7 +350,7 @@ def test_manual_upload_fallback_without_credentials(
     )
     assert created.status_code == 201, created.text
     assert created.json()["reimport"] is False
-    drain(session_factory, plain_settings)
+    drain(session_factory, settings_db)
     imported = manual_api.get(f"{V1}/imports/{created.json()['id']}").json()
     assert imported["status"] == "review_required"
     with session_factory() as s:
@@ -386,14 +371,14 @@ def test_manual_upload_fallback_without_credentials(
 
 
 def test_manual_upload_malformed_xml_marks_batch_failed(
-    manual_api: TestClient, session_factory: sessionmaker[Session], plain_settings: Settings
+    manual_api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings
 ) -> None:
     created = manual_api.post(
         f"{V1}/imports/ibkr-flex",
         files={"file": ("statement.xml", statements.malformed(), "application/xml")},
     )
     assert created.status_code == 201
-    drain(session_factory, plain_settings)
+    drain(session_factory, settings_db)
     imported = manual_api.get(f"{V1}/imports/{created.json()['id']}").json()
     assert imported["status"] == "failed"
     assert imported["file_error"] == "malformed_xml"

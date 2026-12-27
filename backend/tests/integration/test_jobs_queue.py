@@ -9,7 +9,6 @@ from __future__ import annotations
 import threading
 import uuid
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
@@ -25,11 +24,10 @@ from app.jobs import queue, runner
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.jobs.registry import JobContext, JobRegistry, PermanentJobError, RetryableJobError
+from tests.support.api import api_client
 from tests.support.imports import (
-    api_client,
     card_csv,
     card_rows,
-    import_settings,
     make_account,
     make_profile,
     upload,
@@ -45,10 +43,8 @@ def job_type() -> str:
 
 
 @pytest.fixture
-def settings_db(postgres_url: str, tmp_path: Path) -> Settings:
-    return import_settings(postgres_url, tmp_path / "blobs").model_copy(
-        update={"worker_lease_seconds": LEASE}
-    )
+def settings_db(settings_db: Settings) -> Settings:
+    return settings_db.model_copy(update={"worker_lease_seconds": LEASE})
 
 
 def _enqueue(

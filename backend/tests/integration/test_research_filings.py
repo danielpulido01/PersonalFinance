@@ -16,14 +16,10 @@ import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
-from app.main import create_app
 from app.research.edgar.cik import companyfacts_url, filing_url, submissions_url
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
 from app.research.filings.extract import extract_document
@@ -39,6 +35,7 @@ from app.research.models import (
 )
 from tests.support import filing_fixtures as ff
 from tests.support import sec_fixtures as fx
+from tests.support.api import api_client, make_settings
 
 pytestmark = pytest.mark.integration
 
@@ -69,11 +66,8 @@ def _clean(session_factory: sessionmaker[Session]) -> Iterator[None]:
 
 
 def _settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
-    return Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
+    return make_settings(
+        database_url=postgres_url,
         sec_requests_per_second=10,
         sec_cache_ttl_seconds=0,
         blob_dir=tmp_path / "private-blobs",
@@ -84,17 +78,7 @@ def _settings(postgres_url: str, tmp_path: Path, **kw: Any) -> Settings:
 
 def _client(settings: Settings) -> TestClient:
     assert settings.fred_api_key is None  # no provider/model keys at all
-    app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=uuid.uuid4(),
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
+    return api_client(settings)
 
 
 @pytest.fixture

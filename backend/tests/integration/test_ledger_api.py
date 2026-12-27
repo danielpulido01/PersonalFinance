@@ -6,57 +6,26 @@ an owner of the test's workspace so the workspace is still resolved server-side.
 
 from __future__ import annotations
 
-import uuid
-from collections.abc import Iterator
 from datetime import date
 from decimal import Decimal
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
 from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
 from app.core.workspaces import create_workspace
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.service import post_entry
-from app.main import create_app
+from tests.support.api import api_client
 from tests.support.ledger_db import Chart, build_chart
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
-
-
-def _client(postgres_url: str, workspace_id: uuid.UUID) -> TestClient:
-    settings = Settings(
-        _env_file=None,  # type: ignore[call-arg]
-        env="test",
-        log_level="WARNING",
-        database_url=SecretStr(postgres_url),
-    )
-    app = create_app(settings)
-    now = utcnow()
-    app.dependency_overrides[require_auth] = lambda: AuthContext(
-        owner_id=uuid.uuid4(),
-        username="synthetic-owner",
-        workspace_id=workspace_id,
-        session_id=uuid.uuid4(),
-        idle_expires_at=now,
-        absolute_expires_at=now,
-    )
-    return TestClient(app, raise_server_exceptions=False, headers={"Origin": "http://testserver"})
-
-
-@pytest.fixture
-def api(postgres_url: str, new_workspace: Workspace) -> Iterator[TestClient]:
-    with _client(postgres_url, new_workspace.id) as client:
-        yield client
 
 
 @pytest.fixture
@@ -258,12 +227,12 @@ def test_correction_endpoint_is_idempotent_and_audited(
 
 
 def test_corrections_are_workspace_scoped(
-    api: TestClient, chart: Chart, session_factory: sessionmaker[Session], postgres_url: str
+    api: TestClient, chart: Chart, session_factory: sessionmaker[Session], settings_db: Settings
 ) -> None:
     entry_id = _entry(session_factory, chart, "expense", "card", "5.00", "2026-02-02")
     with session_factory() as s, s.begin():
         other_ws = create_workspace(s, name="Synthetic other workspace").id
-    with _client(postgres_url, other_ws) as intruder:
+    with api_client(settings_db, other_ws) as intruder:
         response = intruder.post(
             f"{V1}/transactions/{entry_id}/corrections",
             json={"reason_code": "duplicate"},

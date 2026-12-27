@@ -10,7 +10,6 @@ from typing import Any
 import openpyxl
 import pytest
 
-from app.core.config import Settings
 from app.ingestion.adapters import CsvAdapter, XlsxAdapter
 from app.ingestion.adapters import xlsx_adapter as xlsx_module
 from app.ingestion.errors import FileErrorCode, ImportFileError
@@ -23,6 +22,7 @@ from app.ingestion.file_validation import (
     validate_upload,
 )
 from tests.support import ingestion_fixtures as fx
+from tests.support.api import make_settings
 
 CRC_XLSX = example_ref("Synthetic CRC checking (XLSX)")
 CARD = example_ref("Synthetic USD credit card (CSV)")
@@ -36,9 +36,9 @@ def _reject(code: FileErrorCode, data: bytes, filename: str, **kw: Any) -> None:
 
 def test_default_size_cap_is_15_mb_and_configurable() -> None:
     assert DEFAULT_MAX_FILE_BYTES == 15 * 1024 * 1024
-    settings = Settings(_env_file=None, import_max_file_bytes=1024)  # type: ignore[call-arg]
+    settings = make_settings(import_max_file_bytes=1024)
     assert settings.import_max_file_bytes == 1024
-    assert Settings(_env_file=None).import_max_file_bytes == DEFAULT_MAX_FILE_BYTES  # type: ignore[call-arg]
+    assert make_settings().import_max_file_bytes == DEFAULT_MAX_FILE_BYTES
 
 
 def test_valid_uploads_pass_with_digest() -> None:
