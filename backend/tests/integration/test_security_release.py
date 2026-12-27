@@ -287,6 +287,8 @@ def test_outbound_payloads_carry_no_private_data(stack: Stack) -> None:
     assert requests, "no outbound research requests were recorded"
     hosts = {r.url.host for r in requests}
     assert hosts <= {"data.sec.gov", "www.sec.gov", "api.stlouisfed.org"}, hosts
+    # Both clients went through the recorder (the fixture patches each of them).
+    assert "api.stlouisfed.org" in hosts and hosts & {"data.sec.gov", "www.sec.gov"}, hosts
     for request in requests:
         assert request.method == "GET" and not request.content
         outbound = str(request.url) + json.dumps(dict(request.headers))
