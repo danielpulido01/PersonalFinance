@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from app.market_data.fx import FxObservation
+from app.market_data.fx import DEFAULT_STALE_AFTER_DAYS, FxObservation
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,5 +70,5 @@ class FinanceSnapshot:
     accounts: dict[uuid.UUID, AccountRef]
     postings: tuple[PostingRow, ...]
     fx: tuple[FxObservation, ...] = ()
-    stale_after_days: int = 5
+    stale_after_days: int = DEFAULT_STALE_AFTER_DAYS
     extra_manifest: dict[str, str] = field(default_factory=dict)

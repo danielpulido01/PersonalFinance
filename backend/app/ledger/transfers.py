@@ -65,6 +65,7 @@ from app.ledger.service import (
     transfer_clearing_account,
 )
 from app.market_data.fx import USD_CRC, executed_conversion
+from app.market_data.fx_store import latest_stored_reference
 from app.market_data.models import FxRate, PriceKind
 
 DEFAULT_WINDOW_BUSINESS_DAYS: Final = 3
@@ -362,24 +363,12 @@ def _eligible_events(workspace_id: uuid.UUID) -> Any:
 
 def reference_usd_crc_rate(session: Session, day: date) -> Decimal | None:
     """Latest recorded reference/mid USD/CRC rate (CRC per USD) within the lookback window."""
-    row = session.execute(
-        select(FxRate.base_currency, FxRate.rate)
-        .where(
-            or_(
-                (FxRate.base_currency == "USD") & (FxRate.quote_currency == "CRC"),
-                (FxRate.base_currency == "CRC") & (FxRate.quote_currency == "USD"),
-            ),
-            FxRate.price_kind.in_([PriceKind.REFERENCE, PriceKind.MID]),
-            FxRate.rate_date <= day,
-            FxRate.rate_date >= day - timedelta(days=REFERENCE_RATE_LOOKBACK_DAYS),
-        )
-        .order_by(FxRate.rate_date.desc(), FxRate.revision.desc(), FxRate.id)
-        .limit(1)
-    ).first()
+    row = latest_stored_reference(
+        session, USD_CRC, day, since=day - timedelta(days=REFERENCE_RATE_LOOKBACK_DAYS)
+    )
     if row is None:
         return None
-    base, rate = row
-    return rate if base == "USD" else Decimal(1) / rate
+    return row.rate if row.base_currency == USD_CRC.base else Decimal(1) / row.rate
 
 
 def propose_transfers(

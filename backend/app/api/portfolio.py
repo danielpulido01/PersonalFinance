@@ -21,10 +21,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.auth.deps import AppSettings, CurrentWorkspace
+from app.core.config import Settings
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import SUPPORTED_CURRENCIES, DecimalStr, MoneyStr
 from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
+from app.market_data.staleness import StalenessPolicy
 from app.portfolio.models import ValuationItem, ValuationRun
 from app.portfolio.valuation import Comparison, ValuationLine, ValuationResult
 from app.portfolio.valuation_service import compute_valuation, persist_valuation
@@ -197,6 +199,16 @@ def _check_currency(currency: str) -> None:
         )
 
 
+def staleness_policy(
+    settings: Settings, price_days: int | None, fx_days: int | None
+) -> StalenessPolicy:
+    """The request's limits; the defaults where it gives none."""
+    return StalenessPolicy(
+        price_days=DEFAULT_PRICE_STALE_AFTER_DAYS if price_days is None else price_days,
+        fx_days=settings.fx_stale_after_days if fx_days is None else fx_days,
+    )
+
+
 @router.get("/holdings", operation_id="getHoldings")
 def get_holdings(
     db: DbSession,
@@ -214,12 +226,7 @@ def get_holdings(
             workspace.id,
             as_of,
             currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if price_stale_after_days is None
-            else price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if fx_stale_after_days is None
-            else fx_stale_after_days,
+            stale=staleness_policy(settings, price_stale_after_days, fx_stale_after_days),
         )
     return _holdings(result)
 
@@ -235,12 +242,7 @@ def create_valuation(
             workspace.id,
             body.as_of,
             body.currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if body.price_stale_after_days is None
-            else body.price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if body.fx_stale_after_days is None
-            else body.fx_stale_after_days,
+            stale=staleness_policy(settings, body.price_stale_after_days, body.fx_stale_after_days),
         )
         persisted = persist_valuation(db, workspace.id, result)
         run_id = persisted.run.id

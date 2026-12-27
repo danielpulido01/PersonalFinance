@@ -509,6 +509,9 @@ def test_missing_fx_gives_partial_holdings(
     assert all(i["quality_reason"] == "fx_missing" for i in crc["items"])
     sec = next(i for i in crc["items"] if i["kind"] == "security")
     assert sec["native_value"] == "500.00000000"  # known in USD, never 0 in CRC
-    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "1971-03-31"} in crc["missing_inputs"]
+    (missing,) = [m for m in crc["missing_inputs"] if m["kind"] == "fx"]
+    # Another test may have stored a later rate, so either reason is right here.
+    assert missing.pop("reason") in {"no_observation", "only_future_observations"}
+    assert missing == {"kind": "fx", "pair": "USD/CRC", "as_of": "1971-03-31"}
     usd = _holdings(api, "USD", date(1971, 3, 31))
     assert usd["status"] == "complete" and usd["total"] == "1100.00000000"

@@ -62,7 +62,9 @@ from app.ledger.service import (
     opening_balance_draft,
     post_opening_balance,
 )
-from app.market_data.models import FxRate, PriceKind
+from app.market_data.fx import CurrencyPair
+from app.market_data.fx_store import latest_stored_reference
+from app.market_data.models import FxRate
 
 STATEMENT_BALANCES_KEY: Final = "statement_balances"
 RECONCILIATION_KEY: Final = "reconciliation"
@@ -349,8 +351,8 @@ def _anchor_rate(
     """FX rate (``currency`` <-> book) that may book an anchor dated ``day``.
 
     The approval's recorded rate when it is for this pair and dated on/before ``day``; otherwise
-    the latest recorded reference/mid rate on or before ``day`` (either orientation, newest
-    revision). ``None`` when no such rate is recorded.
+    the latest recorded reference rate, or else mid rate, on or before ``day`` (either
+    orientation). ``None`` when no such rate is recorded.
     """
     pair = {currency, book}
     if preferred is not None:
@@ -361,22 +363,8 @@ def _anchor_rate(
             and {rate.base_currency, rate.quote_currency} == pair
         ):
             return preferred
-    return session.scalar(
-        select(FxRate.id)
-        .where(
-            ((FxRate.base_currency == currency) & (FxRate.quote_currency == book))
-            | ((FxRate.base_currency == book) & (FxRate.quote_currency == currency)),
-            FxRate.rate_date <= day,
-            FxRate.price_kind.in_([PriceKind.REFERENCE, PriceKind.MID]),
-        )
-        .order_by(
-            FxRate.rate_date.desc(),
-            (FxRate.base_currency == currency).desc(),
-            FxRate.revision.desc(),
-            FxRate.source,
-        )
-        .limit(1)
-    )
+    latest = latest_stored_reference(session, CurrencyPair(currency, book), day)
+    return latest.id if latest is not None else None
 
 
 def current_opening_anchor(

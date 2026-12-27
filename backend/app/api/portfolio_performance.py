@@ -16,11 +16,11 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
+from app.api.portfolio import staleness_policy
 from app.auth.deps import AppSettings, CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError
 from app.core.money import SUPPORTED_CURRENCIES, DecimalStr, MoneyStr, decimal_to_str
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
 from app.portfolio.analytics.fifo import FIFO_DISCLOSURE
 from app.portfolio.analytics.performance import PerformanceResult
 from app.portfolio.analytics.service import compute_portfolio_performance
@@ -385,11 +385,6 @@ def get_performance(
             start,
             end,
             currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if price_stale_after_days is None
-            else price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if fx_stale_after_days is None
-            else fx_stale_after_days,
+            stale=staleness_policy(settings, price_stale_after_days, fx_stale_after_days),
         )
     return to_read(result)

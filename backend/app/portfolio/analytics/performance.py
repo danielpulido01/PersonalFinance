@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 from app.core.money import decimal_to_str
 from app.market_data.fx import FxObservation
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.analytics.allocation import AllocationResult, compute_allocation
 from app.portfolio.analytics.common import CALCULATION_VERSION
 from app.portfolio.analytics.fifo import (
@@ -71,7 +72,7 @@ class PerformanceInputs:
     trades: Sequence[TradeInput]
     fx: Sequence[FxObservation]
     blocked_from: Mapping[Key, date] = field(default_factory=dict)
-    fx_stale_after_days: int = 5
+    stale: StalenessPolicy = DEFAULT_STALENESS
     #: The period has more flow dates than the gatherer values: exact TWR is not attempted.
     flow_dates_over_limit: bool = False
 
@@ -143,7 +144,9 @@ def value_point(result: ValuationResult, *, require_fresh: bool) -> ValuePoint:
     return ValuePoint(result.as_of, result.total)
 
 
-def _missing(inputs: PerformanceInputs, flows: Sequence[ExternalFlow]) -> list[dict[str, Any]]:
+def _missing(
+    inputs: PerformanceInputs, flows: Sequence[ExternalFlow], fifo: FifoResult
+) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for label, val in (("start", inputs.start_valuation), ("end", inputs.end_valuation)):
         for m in val.missing_inputs:
@@ -156,8 +159,11 @@ def _missing(inputs: PerformanceInputs, flows: Sequence[ExternalFlow]) -> list[d
                     "entry_id": str(f.entry_id),
                     "date": f.flow_date.isoformat(),
                     "reason": f.reason,
+                    **({"fx_reason": f.fx_missing_reason} if f.fx_missing_reason else {}),
                 }
             )
+    for day, pair, reason in fifo.fx_missing:
+        out.append({"kind": "trade_fx", "pair": pair, "date": day.isoformat(), "reason": reason})
     return out
 
 
@@ -167,7 +173,7 @@ def manifest_hash(inputs: PerformanceInputs) -> str:
         "start": inputs.start.isoformat(),
         "end": inputs.end.isoformat(),
         "reporting_currency": inputs.reporting_currency,
-        "fx_stale_after_days": inputs.fx_stale_after_days,
+        "fx_stale_after_days": inputs.stale.fx_days,
         "valuations": sorted(
             [d.isoformat(), v.input_manifest_hash]
             for d, v in [
@@ -221,7 +227,7 @@ def compute_performance(inputs: PerformanceInputs) -> PerformanceResult:
         [e for e in inputs.entries if inputs.start < e.effective_date <= inputs.end],
         inputs.reporting_currency,
         inputs.fx,
-        fx_stale_after_days=inputs.fx_stale_after_days,
+        fx_stale_after_days=inputs.stale.fx_days,
     )
     start_point = value_point(inputs.start_valuation, require_fresh=False)
     end_point = value_point(inputs.end_valuation, require_fresh=False)
@@ -241,7 +247,6 @@ def compute_performance(inputs: PerformanceInputs) -> PerformanceResult:
         inputs.reporting_currency,
         inputs.fx,
         blocked_from=inputs.blocked_from,
-        fx_stale_after_days=inputs.fx_stale_after_days,
         end=inputs.end,
     )
     return PerformanceResult(
@@ -261,6 +266,6 @@ def compute_performance(inputs: PerformanceInputs) -> PerformanceResult:
         realized=realized_pnl(fifo, inputs.start, inputs.end),
         unrealized=unrealized_pnl(fifo, inputs.end_valuation.lines),
         fifo=fifo,
-        missing_inputs=tuple(_missing(inputs, flows)),
+        missing_inputs=tuple(_missing(inputs, flows, fifo)),
         input_manifest_hash=manifest_hash(inputs),
     )
