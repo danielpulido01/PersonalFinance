@@ -19,7 +19,6 @@ answer or the raw cited evidence (never an invented answer).
 
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Sequence
 from decimal import Decimal
@@ -40,7 +39,6 @@ _FALL_RE = re.compile(
     r"dropp?(?:ed|s|ing)?|down|lower|shr[ai]nk(?:s|ing)?|shrunk|"
     r"contract(?:ed|ion)|reduc(?:e|ed|es|tion|ing)|plung(?:e|ed|es))\b"
 )
-MAX_LIMITATION_CHARS = 400
 
 
 class GroundingError(ValueError):
@@ -131,13 +129,11 @@ def check_claims(claims: Sequence[Claim], packet: EvidencePacket) -> None:
 def parse_model_answer(raw: str, packet: EvidencePacket) -> tuple[list[Claim], list[str]]:
     """Validate strict JSON model output; return grounded claims and limitations."""
     try:
-        data = json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        raise GroundingError("model output is not valid JSON") from None
-    try:
-        answer = ModelAnswer.model_validate(data)
+        answer = ModelAnswer.model_validate_json(raw)
     except ValidationError as exc:
         first = exc.errors()[0]
+        if first["type"] == "json_invalid":
+            raise GroundingError("model output is not valid JSON") from None
         loc = ".".join(str(p) for p in first.get("loc", ()))
         raise GroundingError(f"model output does not match the schema ({loc})") from None
     if answer.as_of_date is not None and answer.as_of_date != packet.parsed.as_of:
@@ -156,10 +152,9 @@ def parse_model_answer(raw: str, packet: EvidencePacket) -> tuple[list[Claim], l
     check_claims(claims, packet)
     limitations: list[str] = []
     for item in answer.limitations:
-        item = item.strip()
         if not item:
             continue
-        if _UNSAFE_RE.search(item) or len(item) > MAX_LIMITATION_CHARS:
-            raise GroundingError("model limitation contains links/markup or is too long")
+        if _UNSAFE_RE.search(item):
+            raise GroundingError("model limitation contains links or markup")
         limitations.append(item)
     return claims, limitations

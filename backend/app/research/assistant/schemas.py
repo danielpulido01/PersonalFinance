@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.core.money import DecimalStr
 
@@ -26,6 +26,7 @@ RunStatus = Literal["answered", "evidence_only", "abstained"]
 PUBLIC_SCOPE: Scope = "public_research"
 SOURCE_ID_PATTERN = r"^S[0-9]{1,3}$"
 CALCULATION_ID_PATTERN = r"^K[0-9]{1,3}$"
+MAX_LIMITATION_CHARS = 400
 
 
 class ParsedQuestion(BaseModel):
@@ -131,6 +132,9 @@ class ResearchAnswer(BaseModel):
 
 
 # --- strict model output contract (blueprint 8, step 4) ------------------------------------
+# The provider generates the schema sent to the model from these classes, so the model is told
+# the limits validation enforces. No field has a default: a default would make it optional in
+# that schema. Docstrings here are sent to the model, and changes need a new PROMPT_VERSION.
 
 
 class ModelClaim(BaseModel):
@@ -138,42 +142,19 @@ class ModelClaim(BaseModel):
 
     text: str = Field(min_length=1, max_length=600)
     source_ids: list[str] = Field(min_length=1, max_length=8)
-    calculation_ids: list[str] = Field(default_factory=list, max_length=8)
+    calculation_ids: list[str] = Field(max_length=8)
 
 
 class ModelAnswer(BaseModel):
-    """``{claims:[{text, source_ids, calculation_ids}], limitations, as_of_date}``."""
+    """An answer built only from the supplied evidence."""
 
     model_config = ConfigDict(extra="forbid")
 
     claims: list[ModelClaim] = Field(max_length=10)
-    limitations: list[str] = Field(default_factory=list, max_length=10)
-    as_of_date: date | None = None
-
-
-#: JSON schema sent as the structured-output format (validated again with ``ModelAnswer``).
-MODEL_OUTPUT_SCHEMA: dict[str, object] = {
-    "type": "object",
-    "properties": {
-        "claims": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string"},
-                    "source_ids": {"type": "array", "items": {"type": "string"}},
-                    "calculation_ids": {"type": "array", "items": {"type": "string"}},
-                },
-                "required": ["text", "source_ids", "calculation_ids"],
-                "additionalProperties": False,
-            },
-        },
-        "limitations": {"type": "array", "items": {"type": "string"}},
-        "as_of_date": {"type": "string"},
-    },
-    "required": ["claims", "limitations", "as_of_date"],
-    "additionalProperties": False,
-}
+    limitations: list[
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=MAX_LIMITATION_CHARS)]
+    ] = Field(max_length=10)
+    as_of_date: date | None
 
 
 class CitationRead(BaseModel):

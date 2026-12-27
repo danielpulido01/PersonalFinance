@@ -42,8 +42,8 @@ from app.research.assistant.prompt import (
 from app.research.assistant.provider import LLMProvider, ProviderError
 from app.research.assistant.redact import PRIVATE_PLACEHOLDER, redact_question
 from app.research.assistant.schemas import (
-    MODEL_OUTPUT_SCHEMA,
     CitationRead,
+    ModelAnswer,
     ModelInfo,
     ParsedQuestion,
     ResearchAnswer,
@@ -166,7 +166,7 @@ def _with_model(
         )
     try:
         response = provider.generate(
-            system=SYSTEM_PROMPT, user_content=user_content, schema=MODEL_OUTPUT_SCHEMA
+            system=SYSTEM_PROMPT, user_content=user_content, output_model=ModelAnswer
         )
     except ProviderError as exc:
         info.rejected_reason = exc.code

@@ -326,6 +326,7 @@ def _approve_broker(
     decisions: Sequence[RowDecision],
     fx_rate_id: uuid.UUID | None,
     actor: str,
+    transfer_window_business_days: int,
 ) -> ApprovalResult:
     """IBKR batches: map broker activity to the ledger (:mod:`app.portfolio.broker_import`)."""
     rows = _rows(session, batch)
@@ -371,6 +372,18 @@ def _approve_broker(
         session, batch.workspace_id, "import_batch.approved", "import_batch", batch.id, actor=actor
     )
     session.flush()
+    # Deposits and withdrawals may match bank rows imported before; the owner confirms each one.
+    propose_transfers(
+        session,
+        batch.workspace_id,
+        [
+            uuid.UUID(row.normalized["source_event_id"])
+            for row in rows
+            if row.status == StagedRowStatus.POSTED
+        ],
+        window_business_days=transfer_window_business_days,
+        actor="system",
+    )
     return _stored_result(batch, replayed=False)
 
 
@@ -423,6 +436,7 @@ def approve_import(
             decisions=decisions,
             fx_rate_id=fx_rate_id,
             actor=actor,
+            transfer_window_business_days=transfer_window_business_days,
         )
     if batch.account_id is None:  # pragma: no cover - statement batches always have one
         raise _err("import_not_ready", "This import has no account.", status=409)

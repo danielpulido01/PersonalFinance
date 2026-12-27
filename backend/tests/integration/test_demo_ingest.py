@@ -82,7 +82,9 @@ def test_demo_ingest_is_complete_and_idempotent(
 
     transfers = api.get(f"{V1}/transfers").json()
     items = transfers["items"] if isinstance(transfers, dict) else transfers
-    assert len(items) >= expected["card_payment_transfers"]
+    broker = [t for t in items if t["inflow"]["account_subtype"] == "broker_cash"]
+    assert len(broker) == 1  # the contribution, proposed as the README walkthrough says
+    assert len(items) >= expected["card_payment_transfers"] + len(broker)
 
     holdings = api.get(
         f"{V1}/portfolio/holdings", params={"as_of": MANIFEST["period"]["end"], "currency": "USD"}

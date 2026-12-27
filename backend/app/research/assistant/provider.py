@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
 from app.core.config import Settings
 
@@ -45,7 +45,7 @@ class LLMProvider(Protocol):
     max_output_tokens: int
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse: ...
 
 
@@ -75,9 +75,12 @@ class AnthropicProvider:
         )
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse:
         anthropic = self._anthropic
+        # ``messages.parse`` would validate before the token usage can be read, so a rejected
+        # answer would not count toward the daily budget. Only the schema is generated here.
+        schema = anthropic.transform_schema(output_model.model_json_schema())
         output_config: Any = {
             "effort": self._effort,
             "format": {"type": "json_schema", "schema": schema},
