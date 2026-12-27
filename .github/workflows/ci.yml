@@ -23,7 +23,7 @@ jobs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
       # HEAD is the PR merge commit or the squash commit on main: its first parent is the base.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: classify
@@ -52,8 +52,8 @@ jobs:
       # Docker is available on ubuntu runners; integration tests must not silently skip.
       WI_REQUIRE_DOCKER: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no major-version tags since v8
         with:
           version: "0.14.0"
           enable-cache: true
@@ -90,16 +90,19 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Generated API types are up to date
+        run: pnpm gen:api && git diff --exit-code -- src/api/schema.d.ts
+      - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test --run
@@ -118,8 +121,8 @@ jobs:
     env:
       WI_REQUIRE_DOCKER: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no major-version tags since v8
         with:
           version: "0.14.0"
           enable-cache: true
@@ -133,7 +136,7 @@ jobs:
         run: >-
           uv run pytest -q tests/integration/test_research_benchmark.py
           tests/integration/test_performance_smoke.py tests/integration/test_demo_ingest.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: research-benchmark-results
@@ -149,16 +152,16 @@ jobs:
       ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
       && needs.changes.outputs.docs_only != 'true' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # no major-version tags since v8
         with:
           version: "0.14.0"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm
@@ -171,7 +174,7 @@ jobs:
         working-directory: frontend
       - name: E2E smoke (synthetic demo)
         run: bash scripts/e2e_stack.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -185,7 +188,7 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install gitleaks
@@ -207,6 +210,6 @@ jobs:
       ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
       && needs.changes.outputs.docs_only != 'true' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Compose up, health check, down -v
         run: bash scripts/compose_smoke.sh
