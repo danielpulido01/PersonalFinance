@@ -10,10 +10,12 @@ Flow for one filing (``index_filings``):
 4. Extract canonical text + sections and chunk them (deterministic, versioned).
 5. In one transaction (filing row locked ``FOR UPDATE``): insert the ``filing_revision``
    (unique per accession + content hash), insert the chunks for the current index version
-   unless they already exist, and point ``filing.content_hash`` at the newest content.
+   unless they already exist, and point ``filing.content_hash`` at the content seen last.
 
 Re-indexing unchanged content is a no-op (``unchanged``). New content adds a new revision; old
-revisions and chunks are kept (citations may reference them) and search uses the newest one.
+revisions and chunks are kept (citations may reference them) and search uses the current one
+(``search.current_revision_ids``). When a filing returns to content that is already stored, that
+revision becomes current again and keeps its original ``fetched_at`` (its provenance).
 
 TODO(WI-05): run indexing as a background job instead of inside the request.
 """
@@ -37,6 +39,7 @@ from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG, ChunkConfig, chunk_document
 from app.research.filings.extract import extract_document
 from app.research.filings.public_store import PublicBlobStore
+from app.research.filings.search import current_revision_ids
 from app.research.models import Chunk, Filing, FilingRevision, Issuer, Watchlist
 
 logger = logging.getLogger("app.research.filings")
@@ -95,25 +98,20 @@ def _indexable(f: Filing) -> bool:
 def current_revisions(
     session: Session, accessions: Sequence[str], index_version: str
 ) -> dict[str, tuple[FilingRevision, int]]:
-    """Newest revision (with chunks of ``index_version``) per accession, plus its chunk count."""
+    """Current revision (with chunks of ``index_version``) per accession, plus its chunk count."""
     if not accessions:
         return {}
-    counts = (
-        select(Chunk.filing_revision_id, func.count().label("n"))
-        .where(Chunk.index_version == index_version)
-        .group_by(Chunk.filing_revision_id)
-        .subquery()
-    )
     rows = session.execute(
-        select(FilingRevision, counts.c.n)
-        .join(counts, counts.c.filing_revision_id == FilingRevision.id)
-        .where(FilingRevision.accession.in_(list(accessions)))
-        .order_by(FilingRevision.accession, FilingRevision.fetched_at.desc(), FilingRevision.id)
+        select(FilingRevision, func.count())
+        .join(Chunk, Chunk.filing_revision_id == FilingRevision.id)
+        .where(
+            Chunk.index_version == index_version,
+            FilingRevision.accession.in_(list(accessions)),
+            FilingRevision.id.in_(current_revision_ids(index_version)),
+        )
+        .group_by(FilingRevision.id)
     ).all()
-    found: dict[str, tuple[FilingRevision, int]] = {}
-    for rev, n in rows:
-        found.setdefault(rev.accession, (rev, int(n)))
-    return found
+    return {rev.accession: (rev, n) for rev, n in rows}
 
 
 def list_filings(
@@ -260,13 +258,16 @@ def store_indexed_document(
         ]
         for i in range(0, len(rows), _INSERT_BATCH):
             session.execute(insert(Chunk).values(rows[i : i + _INSERT_BATCH]))
-    newest = session.execute(
-        select(FilingRevision.content_hash)
-        .where(FilingRevision.accession == locked.accession)
-        .order_by(FilingRevision.fetched_at.desc(), FilingRevision.id)
-        .limit(1)
-    ).scalar_one()
-    locked.content_hash = newest
+    # Fetches run outside the transaction, so an older one may arrive after a newer download.
+    # ``validated_at`` is when the source last confirmed this body, also for known content.
+    last_download = session.scalar(
+        select(FilingRevision.fetched_at).where(
+            FilingRevision.accession == locked.accession,
+            FilingRevision.content_hash == locked.content_hash,
+        )
+    )
+    if last_download is None or fetch.validated_at >= last_download:
+        locked.content_hash = fetch.content_sha256
     sections = tuple(dict.fromkeys(c.section for c in chunks if c.section))
     return IndexResult(
         accession=locked.accession,
