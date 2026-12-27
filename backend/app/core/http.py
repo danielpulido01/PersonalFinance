@@ -19,7 +19,7 @@ from collections import deque
 from collections.abc import Callable, Collection
 from urllib.parse import urlsplit
 
-import httpx
+import httpx2
 
 _DIGITS_RE = re.compile(r"[0-9]{1,18}")
 _DELAY_RE = re.compile(r"[0-9]{1,18}(\.[0-9]{1,18})?")
@@ -59,7 +59,7 @@ def check_url(url: str, allowed_hosts: Collection[str]) -> None:
         raise UrlNotAllowedError()
 
 
-def read_capped(response: httpx.Response, max_bytes: int) -> bytes:
+def read_capped(response: httpx2.Response, max_bytes: int) -> bytes:
     """Read a streamed body, raising :class:`ResponseTooLargeError` as soon as it is too large.
 
     A larger ``Content-Length`` is refused before anything is read. The count is of decoded
@@ -78,7 +78,7 @@ def read_capped(response: httpx.Response, max_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
-def retry_after_seconds(response: httpx.Response) -> float | None:
+def retry_after_seconds(response: httpx2.Response) -> float | None:
     """The ``Retry-After`` delay, or ``None`` when absent or not a plain number of seconds (the
     HTTP-date form is not supported: callers fall back to their own backoff)."""
     raw = response.headers.get("Retry-After", "").strip()

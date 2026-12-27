@@ -1,4 +1,4 @@
-"""httpx client for SEC EDGAR (public JSON only).
+"""httpx2 client for SEC EDGAR (public JSON only).
 
 Guarantees (blueprint 5.3 and the section 9 egress allowlist):
 
@@ -27,7 +27,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import urljoin
 
-import httpx
+import httpx2
 from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
 from app.core.http import (
@@ -166,7 +166,7 @@ class EdgarClient:
         max_backoff_seconds: float = 60.0,
         timeout_seconds: float = 30.0,
         clock: Callable[[], datetime] = utcnow,
-        transport: httpx.BaseTransport | None = None,
+        transport: httpx2.BaseTransport | None = None,
     ) -> None:
         self.user_agent = validate_user_agent(user_agent)
         self._cache = cache
@@ -176,7 +176,7 @@ class EdgarClient:
         self._backoff_base = backoff_base_seconds
         self._max_backoff = max_backoff_seconds
         self._clock = clock
-        self._http = httpx.Client(
+        self._http = httpx2.Client(
             transport=transport,
             follow_redirects=False,
             timeout=timeout_seconds,
@@ -293,7 +293,7 @@ class EdgarClient:
             },
         )
 
-    def _send(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
+    def _send(self, url: str, headers: dict[str, str]) -> tuple[httpx2.Response, bytes]:
         """GET with rate limiting, bounded retries and allowlisted manual redirects.
 
         Returns the (closed) final response and its body; the body is read only for a 200.
@@ -301,7 +301,7 @@ class EdgarClient:
         target = url
         redirects = 0
 
-        def attempt() -> tuple[httpx.Response, bytes]:
+        def attempt() -> tuple[httpx2.Response, bytes]:
             # Redirects do not count as attempts, and a retry goes to the last redirect target.
             nonlocal target, redirects
             while True:
@@ -333,7 +333,7 @@ class EdgarClient:
         except _RetryableError:
             raise EdgarUnavailableError("sec_unavailable") from None
 
-    def _request(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
+    def _request(self, url: str, headers: dict[str, str]) -> tuple[httpx2.Response, bytes]:
         """One rate-limited request; :class:`_RetryableError` when it may be tried again."""
         self._limiter.acquire()
         body = b""
@@ -347,7 +347,7 @@ class EdgarClient:
                 response.close()
         except ResponseTooLargeError:
             raise EdgarHttpError(413) from None
-        except (httpx.TransportError, httpx.DecodingError) as exc:
+        except (httpx2.TransportError, httpx2.DecodingError) as exc:
             # A body that broke off mid-read or does not decompress is retried like a lost request.
             logger.warning(
                 "sec_transport_error", extra={"url": url, "exc_type": type(exc).__name__}

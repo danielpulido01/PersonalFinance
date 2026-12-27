@@ -10,7 +10,7 @@ import logging
 import traceback
 from collections.abc import Iterator
 
-import httpx
+import httpx2
 import pytest
 import respx
 
@@ -94,8 +94,8 @@ def test_try_again_codes_inside_a_200_are_retried(
 ) -> None:
     respx.get(SEND_URL).mock(
         side_effect=[
-            httpx.Response(200, content=error(code)),
-            httpx.Response(200, content=send_success()),
+            httpx2.Response(200, content=error(code)),
+            httpx2.Response(200, content=send_success()),
         ]
     )
     assert client.send_request() == REFERENCE_CODE
@@ -107,8 +107,8 @@ def test_try_again_codes_inside_a_200_are_retried(
 def test_retry_after_is_ignored(client: IbkrFlexClient, fake: FakeTime, status: int) -> None:
     respx.get(SEND_URL).mock(
         side_effect=[
-            httpx.Response(status, headers={"Retry-After": "45"}),
-            httpx.Response(200, content=send_success()),
+            httpx2.Response(status, headers={"Retry-After": "45"}),
+            httpx2.Response(200, content=send_success()),
         ]
     )
     client.send_request()
@@ -116,12 +116,12 @@ def test_retry_after_is_ignored(client: IbkrFlexClient, fake: FakeTime, status: 
 
 
 @respx.mock
-@pytest.mark.parametrize("fault", [httpx.ConnectError, httpx.ReadTimeout, httpx.ReadError])
+@pytest.mark.parametrize("fault", [httpx2.ConnectError, httpx2.ReadTimeout, httpx2.ReadError])
 def test_connection_errors_are_retried(
-    client: IbkrFlexClient, fake: FakeTime, fault: type[httpx.TransportError]
+    client: IbkrFlexClient, fake: FakeTime, fault: type[httpx2.TransportError]
 ) -> None:
     respx.get(SEND_URL).mock(
-        side_effect=[fault("synthetic"), httpx.Response(200, content=send_success())]
+        side_effect=[fault("synthetic"), httpx2.Response(200, content=send_success())]
     )
     assert client.send_request() == REFERENCE_CODE
     assert fake.sleeps == [2.0]
@@ -191,7 +191,7 @@ def test_size_limit_is_not_retried(client: IbkrFlexClient, declared: bool) -> No
 
     headers = {"Content-Length": "100000"} if declared else {}
     route = respx.get(SEND_URL).mock(
-        side_effect=lambda _r: httpx.Response(200, headers=headers, content=chunks())
+        side_effect=lambda _r: httpx2.Response(200, headers=headers, content=chunks())
     )
     with pytest.raises(FlexResponseError) as info:
         client.send_request()
@@ -214,8 +214,8 @@ def test_rate_limit_exact_waits(fake: FakeTime) -> None:
 # --- secrets
 
 
-def _leaky(request: httpx.Request) -> httpx.Response:
-    raise httpx.ConnectError(f"synthetic failure for {request.url}", request=request)
+def _leaky(request: httpx2.Request) -> httpx2.Response:
+    raise httpx2.ConnectError(f"synthetic failure for {request.url}", request=request)
 
 
 @respx.mock
@@ -223,12 +223,12 @@ def _leaky(request: httpx.Request) -> httpx.Response:
     "reply",
     [
         _leaky,
-        lambda _r: httpx.Response(503),
-        lambda _r: httpx.Response(403),
-        lambda _r: httpx.Response(302, headers={"Location": f"https://evil.example/{FAKE_TOKEN}"}),
-        lambda _r: httpx.Response(200, content=error("1015", f"bad token {FAKE_TOKEN}")),
-        lambda _r: httpx.Response(200, content=f"<not xml {FAKE_TOKEN}".encode()),
-        lambda _r: httpx.Response(200, content=b"x" * 6000),
+        lambda _r: httpx2.Response(503),
+        lambda _r: httpx2.Response(403),
+        lambda _r: httpx2.Response(302, headers={"Location": f"https://evil.example/{FAKE_TOKEN}"}),
+        lambda _r: httpx2.Response(200, content=error("1015", f"bad token {FAKE_TOKEN}")),
+        lambda _r: httpx2.Response(200, content=f"<not xml {FAKE_TOKEN}".encode()),
+        lambda _r: httpx2.Response(200, content=b"x" * 6000),
     ],
     ids=["transport", "503", "403", "redirect", "code", "malformed", "too-large"],
 )

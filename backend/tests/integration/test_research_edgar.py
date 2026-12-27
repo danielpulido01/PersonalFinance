@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -68,10 +68,10 @@ def _json(doc: Any) -> bytes:
 
 
 def _conditional(body: bytes, etag: str) -> Any:
-    def respond(request: httpx.Request) -> httpx.Response:
+    def respond(request: httpx2.Request) -> httpx2.Response:
         if request.headers.get("If-None-Match") == etag:
-            return httpx.Response(304)
-        return httpx.Response(200, content=body, headers={"ETag": etag})
+            return httpx2.Response(304)
+        return httpx2.Response(200, content=body, headers={"ETag": etag})
 
     return respond
 
@@ -182,8 +182,8 @@ def test_filing_first_seen_in_facts_gets_primary_document_url_later(
     with respx.mock() as mock:
         subs = mock.get(submissions_url(fx.WIDGETS_CIK))
         subs.side_effect = [
-            httpx.Response(200, content=_json(partial), headers={"ETag": '"a"'}),
-            httpx.Response(200, content=_json(full), headers={"ETag": '"b"'}),
+            httpx2.Response(200, content=_json(partial), headers={"ETag": '"a"'}),
+            httpx2.Response(200, content=_json(full), headers={"ETag": '"b"'}),
         ]
         mock.get(companyfacts_url(fx.WIDGETS_CIK)).respond(
             200, content=fx.load(f"companyfacts_CIK{fx.WIDGETS_CIK}.json")
@@ -229,8 +229,8 @@ def test_amendments_never_overwrite_original_facts(
         )
         facts_route = mock.get(companyfacts_url(fx.WIDGETS_CIK))
         facts_route.side_effect = [
-            httpx.Response(200, content=_json(before), headers={"ETag": '"a"'}),
-            httpx.Response(200, content=_json(full), headers={"ETag": '"b"'}),
+            httpx2.Response(200, content=_json(before), headers={"ETag": '"a"'}),
+            httpx2.Response(200, content=_json(full), headers={"ETag": '"b"'}),
         ]
         assert api.post(f"{V1}/issuers/{fx.WIDGETS_CIK}/sync").status_code == 200
         later = api.post(f"{V1}/issuers/{fx.WIDGETS_CIK}/sync").json()

@@ -7,7 +7,7 @@ import time
 from collections.abc import Iterator
 from itertools import pairwise
 
-import httpx
+import httpx2
 import pytest
 
 from app.core.http import (
@@ -74,10 +74,10 @@ def test_read_capped_stops_at_the_limit() -> None:
             yield b"x" * 10
 
     with pytest.raises(ResponseTooLargeError):
-        read_capped(httpx.Response(200, content=chunks()), 25)
+        read_capped(httpx2.Response(200, content=chunks()), 25)
     assert pulled == 3
-    assert read_capped(httpx.Response(200, content=b"x" * 25), 25) == b"x" * 25
-    assert read_capped(httpx.Response(200, content=b""), 0) == b""
+    assert read_capped(httpx2.Response(200, content=b"x" * 25), 25) == b"x" * 25
+    assert read_capped(httpx2.Response(200, content=b""), 0) == b""
 
 
 def test_read_capped_refuses_a_large_declared_size_without_reading() -> None:
@@ -85,7 +85,7 @@ def test_read_capped_refuses_a_large_declared_size_without_reading() -> None:
         raise AssertionError("the body was read")
         yield b""
 
-    response = httpx.Response(200, headers={"Content-Length": "26"}, content=unread())
+    response = httpx2.Response(200, headers={"Content-Length": "26"}, content=unread())
     with pytest.raises(ResponseTooLargeError):
         read_capped(response, 25)
 
@@ -109,7 +109,7 @@ def test_read_capped_refuses_a_large_declared_size_without_reading() -> None:
 )
 def test_retry_after_seconds(header: str | None, seconds: float | None) -> None:
     headers = {} if header is None else {"Retry-After": header.encode("latin-1")}
-    assert retry_after_seconds(httpx.Response(429, headers=headers)) == seconds
+    assert retry_after_seconds(httpx2.Response(429, headers=headers)) == seconds
 
 
 def test_exponential_backoff() -> None:

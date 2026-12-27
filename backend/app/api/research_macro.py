@@ -13,7 +13,7 @@ import datetime as dt
 from collections.abc import Iterator
 from typing import Annotated, Any, Literal, Self
 
-import httpx
+import httpx2
 from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -61,7 +61,7 @@ def get_fred_client(settings: AppSettings) -> Iterator[FredClient]:
             status_code=503,
         )
     transport = replay_transport(settings.public_replay_dir)
-    http = httpx.Client(transport=transport, timeout=15.0) if transport is not None else None
+    http = httpx2.Client(transport=transport, timeout=15.0) if transport is not None else None
     try:
         with FredClient(settings.fred_api_key, http=http) as client:
             yield client
