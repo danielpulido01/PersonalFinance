@@ -252,7 +252,8 @@ export interface paths {
         };
         /**
          * Get Net Worth
-         * @description Balances, debts and net worth as of ``as_of`` (default today), converted as of then.
+         * @description Balances, holdings at market value, debts and net worth as of ``as_of`` (default today),
+         *     converted as of then. Holdings without a price are listed in ``missing_inputs``.
          */
         get: operations["getNetWorthReport"];
         put?: never;
@@ -1351,7 +1352,7 @@ export interface components {
         ApproveIn: {
             /**
              * Accept Suggestions
-             * @description Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).
+             * @description Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense). No effect on broker reports.
              * @default false
              */
             accept_suggestions: boolean;
@@ -1942,7 +1943,7 @@ export interface components {
             action: "accept" | "skip" | "reject";
             /**
              * Category Id
-             * @description Confirmed category for an accepted row (books its income/expense leg).
+             * @description Confirmed category for an accepted row (books its income/expense leg). No effect on broker reports, whose events have no category.
              */
             category_id?: string | null;
             /** Row Number */
@@ -2200,7 +2201,10 @@ export interface components {
             form: string;
             /** Tag */
             tag: string;
-            /** Value */
+            /**
+             * Value
+             * @example 1234.56
+             */
             value: string;
         };
         /** FeedbackRead */
@@ -2712,6 +2716,11 @@ export interface components {
             /** File Error */
             file_error: string | null;
             /**
+             * File Error Message
+             * @description Text for `file_error`, naming the missing or repeated columns when known.
+             */
+            file_error_message?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -2882,6 +2891,11 @@ export interface components {
             /** File Error */
             file_error: string | null;
             /**
+             * File Error Message
+             * @description Text for `file_error`, naming the missing or repeated columns when known.
+             */
+            file_error_message?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -2977,8 +2991,10 @@ export interface components {
          * @description Import batch lifecycle.
          *
          *     ``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.
-         *     ``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal
-         *     state for files that cannot be parsed/validated at all. A re-run is a new batch revision.
+         *     A file with errors, duplicates or report issues goes straight from ``uploaded`` to
+         *     ``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``
+         *     is the terminal state for files that cannot be parsed/validated at all. A re-run is a new
+         *     batch revision.
          * @enum {string}
          */
         ImportStage: "uploaded" | "validated" | "review_required" | "approved" | "posted" | "reconciled" | "discrepancy" | "failed";
@@ -3476,14 +3492,26 @@ export interface components {
             /** Date */
             date?: string | null;
             /**
+             * Instrument Id
+             * @description The holding, for kind market_value.
+             */
+            instrument_id?: string | null;
+            /**
              * Kind
              * @description fx_rate / opening_balance / market_value / classification
              */
             kind: string;
+            /**
+             * Price Date
+             * @description Date of a stale price.
+             */
+            price_date?: string | null;
             /** Rate Date */
             rate_date?: string | null;
             /** Reason */
             reason: string;
+            /** Symbol */
+            symbol?: string | null;
         };
         /** ModelInfo */
         ModelInfo: {
@@ -3541,7 +3569,7 @@ export interface components {
             movement_sum: string;
             /**
              * Native Balance
-             * @description Ledger-signed balance (or market value) in ``currency``; null if unknown.
+             * @description Ledger-signed balance (or market value) in ``currency``; null if unknown. With some holdings unpriced it is the value of the priced ones.
              */
             native_balance: string | null;
             /** Opening Anchor Date */
@@ -3550,7 +3578,10 @@ export interface components {
             opening_anchor_entry_id?: string | null;
             /** Posting Count */
             posting_count: number;
-            /** Price Date */
+            /**
+             * Price Date
+             * @description Date of the oldest price in the market value.
+             */
             price_date?: string | null;
             /** Price Ids */
             price_ids?: string[];
@@ -3872,7 +3903,7 @@ export interface components {
          * Quality
          * @enum {string}
          */
-        Quality: "ok" | "stale_fx" | "missing_fx" | "missing_opening_balance" | "market_value_unavailable" | "unreconciled" | "in_transit";
+        Quality: "ok" | "stale_fx" | "missing_fx" | "missing_opening_balance" | "market_value_unavailable" | "stale_price" | "unreconciled" | "in_transit";
         /**
          * RateBasis
          * @description Published reference rates vs rates realized by an executed conversion.

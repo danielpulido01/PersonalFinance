@@ -10,11 +10,12 @@ from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 import respx
 from pydantic import SecretStr
 
+from app.core.http import exponential_backoff
 from app.core.logging import configure_logging
 from app.ingestion.ibkr_flex_client import (
     FlexAttemptsExhaustedError,
@@ -25,7 +26,6 @@ from app.ingestion.ibkr_flex_client import (
     FlexResponseError,
     FlexTokenError,
     IbkrFlexClient,
-    backoff_delay,
     build_flex_client,
     load_flex_credentials,
 )
@@ -86,8 +86,8 @@ def client(fake_time: FakeTime) -> Iterator[IbkrFlexClient]:
         yield c
 
 
-def xml(body: bytes, status: int = 200) -> httpx.Response:
-    return httpx.Response(status, content=body, headers={"Content-Type": "text/xml"})
+def xml(body: bytes, status: int = 200) -> httpx2.Response:
+    return httpx2.Response(status, content=body, headers={"Content-Type": "text/xml"})
 
 
 # --------------------------------------------------------------------------- happy paths
@@ -135,16 +135,16 @@ def test_pending_then_success_backs_off(client: IbkrFlexClient, fake_time: FakeT
     assert statement.period_end == TO
     assert get.call_count == 3
     # Exponential backoff between polls (2 s, 4 s), plus rate-limiter waits (>= 1 s spacing).
-    assert backoff_delay(1, base=2, cap=60) in fake_time.sleeps
-    assert backoff_delay(2, base=2, cap=60) in fake_time.sleeps
+    assert exponential_backoff(1, base=2, cap=60) in fake_time.sleeps
+    assert exponential_backoff(2, base=2, cap=60) in fake_time.sleeps
 
 
 @respx.mock
 def test_transient_http_errors_are_retried(client: IbkrFlexClient) -> None:
     respx.get(SEND_URL).mock(
         side_effect=[
-            httpx.Response(503),
-            httpx.ConnectError("synthetic connect failure"),
+            httpx2.Response(503),
+            httpx2.ConnectError("synthetic connect failure"),
             xml(send_success()),
         ]
     )
@@ -171,7 +171,7 @@ def test_rate_limited_response_retries_then_exhausts(client: IbkrFlexClient) -> 
     send = respx.get(SEND_URL).mock(
         side_effect=[
             xml(rate_limited()),
-            httpx.Response(429),
+            httpx2.Response(429),
             xml(rate_limited()),
             xml(rate_limited()),
         ]
@@ -252,7 +252,7 @@ def test_malformed_statement_xml(client: IbkrFlexClient) -> None:
 @respx.mock
 def test_redirect_is_refused(client: IbkrFlexClient) -> None:
     respx.get(SEND_URL).mock(
-        return_value=httpx.Response(302, headers={"Location": "https://evil.example.com/x"})
+        return_value=httpx2.Response(302, headers={"Location": "https://evil.example.com/x"})
     )
     evil = respx.get("https://evil.example.com/x").mock(return_value=xml(send_success()))
     with pytest.raises(FlexPermanentError) as info:
@@ -344,13 +344,13 @@ def test_not_configured(kwargs: dict[str, object]) -> None:
 
 def _run_all_scenarios(client: IbkrFlexClient) -> list[str]:
     messages: list[str] = []
-    scenarios: list[tuple[list[httpx.Response | Exception], list[httpx.Response]]] = [
+    scenarios: list[tuple[list[httpx2.Response | Exception], list[httpx2.Response]]] = [
         ([xml(send_success())], [xml(pending()), xml(statements.success())]),
         ([xml(token_expired())], []),
         ([xml(MALFORMED)], []),
-        ([httpx.ConnectError(f"connect to {SEND_URL}?t={FAKE_TOKEN}")] * 4, []),
+        ([httpx2.ConnectError(f"connect to {SEND_URL}?t={FAKE_TOKEN}")] * 4, []),
         ([xml(send_success())], [xml(pending())] * 4),
-        ([httpx.Response(302, headers={"Location": "https://evil.example.com"})], []),
+        ([httpx2.Response(302, headers={"Location": "https://evil.example.com"})], []),
     ]
     for send_side, get_side in scenarios:
         with respx.mock:
@@ -373,8 +373,8 @@ def test_no_token_in_captured_logs_or_errors(
     finally:
         configure_logging("WARNING", json_output=True)
     out = capsys.readouterr().out
-    assert caplog.records, "expected the client/httpx to log"
-    assert any(r.name == "httpx" for r in caplog.records)  # httpx logs full URLs...
+    assert caplog.records, "expected the client/httpx2 to log"
+    assert any(r.name == "httpx2" for r in caplog.records)  # httpx2 logs full URLs...
     captured = caplog.text + "\n".join(json.dumps(r.__dict__, default=str) for r in caplog.records)
     for secret in (FAKE_TOKEN, FAKE_QUERY_ID, REFERENCE_CODE):
         assert secret not in captured  # ...but the query values are masked

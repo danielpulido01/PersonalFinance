@@ -10,12 +10,13 @@ from typing import Any
 import openpyxl
 import pytest
 
-from app.ingestion.adapters import CsvAdapter, XlsxAdapter, adapter_for
+from app.ingestion.adapters import CsvAdapter, IbkrFlexXmlAdapter, XlsxAdapter, adapter_for
 from app.ingestion.contracts import ImportAdapter, ImportResult
-from app.ingestion.errors import FileErrorCode, ImportFileError, RowErrorCode
 from app.ingestion.examples import CRC_CHECKING, USD_CARD, example_ref
+from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES
 from app.ingestion.fingerprint import row_fingerprint
-from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef
+from app.ingestion.profiles import ImportProfileConfig, ImportProfileRef, ProfileFormat
+from app.tabular.errors import FileErrorCode, ImportFileError, RowErrorCode
 from tests.support import ingestion_fixtures as fx
 
 CRC_CSV = example_ref("Synthetic CRC checking (CSV)")
@@ -398,3 +399,10 @@ def test_xlsx_formula_with_cached_value_uses_the_cached_value() -> None:
     result = XlsxAdapter().parse(io.BytesIO(patched), _ref(USD_CARD, format="xlsx"))
     assert result.is_clean
     assert result.typed_events[0].amount == Decimal("-5")
+
+
+@pytest.mark.parametrize("fmt", ["csv", "xlsx", "ibkr_flex_xml"])
+def test_adapter_for_uses_the_given_size_limit(fmt: ProfileFormat) -> None:
+    adapter = adapter_for(fmt, max_bytes=DEFAULT_MAX_FILE_BYTES + 1)
+    assert isinstance(adapter, CsvAdapter | XlsxAdapter | IbkrFlexXmlAdapter)
+    assert adapter.max_bytes == DEFAULT_MAX_FILE_BYTES + 1

@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app import __version__
+from app.api.errors import register_domain_errors
 from app.api.router import API_V1_PREFIX, api_v1, public_api
 from app.auth.ratelimit import LoginRateLimiter
 from app.core.config import Settings, get_settings
@@ -48,6 +49,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.login_max_failures, settings.login_window_seconds
     )
     register_error_handlers(app)
+    register_domain_errors(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(public_api)
     app.include_router(api_v1)

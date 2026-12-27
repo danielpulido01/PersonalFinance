@@ -18,7 +18,7 @@ from app.research.assistant.provider import (
     build_provider,
     llm_configured,
 )
-from app.research.assistant.schemas import MODEL_OUTPUT_SCHEMA
+from app.research.assistant.schemas import MAX_LIMITATION_CHARS, ModelAnswer
 from tests.support.api import make_settings
 
 FAKE_KEY = "sk-ant-synthetic-test-key-000000"
@@ -72,7 +72,7 @@ def test_request_shape_is_one_structured_call_without_tools() -> None:
         return httpx2.Response(200, json=_message('{"claims": []}'))
 
     result = _provider(handler).generate(
-        system="SYSTEM", user_content="PUBLIC EVIDENCE", schema=MODEL_OUTPUT_SCHEMA
+        system="SYSTEM", user_content="PUBLIC EVIDENCE", output_model=ModelAnswer
     )
     assert (result.text, result.stop_reason) == ('{"claims": []}', "end_turn")
     assert (result.input_tokens, result.output_tokens) == (321, 45)
@@ -87,9 +87,47 @@ def test_request_shape_is_one_structured_call_without_tools() -> None:
     assert body["max_tokens"] == 1234
     assert body["system"] == "SYSTEM"
     assert body["messages"] == [{"role": "user", "content": "PUBLIC EVIDENCE"}]
-    assert body["output_config"]["format"] == {"type": "json_schema", "schema": MODEL_OUTPUT_SCHEMA}
+    assert body["output_config"]["format"]["type"] == "json_schema"
     assert "tools" not in body and "tool_choice" not in body and "mcp_servers" not in body
     assert FAKE_KEY not in request.content.decode()
+
+
+def _sent_schema() -> dict[str, Any]:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(json.loads(request.content))
+        return httpx2.Response(200, json=_message('{"claims": []}'))
+
+    _provider(handler).generate(system="s", user_content="u", output_model=ModelAnswer)
+    schema: dict[str, Any] = seen[0]["output_config"]["format"]["schema"]
+    return schema
+
+
+def test_sent_schema_states_the_limits_validation_enforces() -> None:
+    answer = _sent_schema()
+    claim = answer["$defs"]["ModelClaim"]
+    assert answer["properties"]["claims"]["items"] == {"$ref": "#/$defs/ModelClaim"}
+
+    # Unsupported limits reach the model as text in the descriptions.
+    assert "maxItems: 10" in answer["properties"]["claims"]["description"]
+    limitations = answer["properties"]["limitations"]
+    assert "maxItems: 10" in limitations["description"]
+    assert f"maxLength: {MAX_LIMITATION_CHARS}" in limitations["items"]["description"]
+    assert "maxLength: 600" in claim["properties"]["text"]["description"]
+    assert claim["properties"]["source_ids"]["minItems"] == 1
+    assert "maxItems: 8" in claim["properties"]["source_ids"]["description"]
+    assert "maxItems: 8" in claim["properties"]["calculation_ids"]["description"]
+
+    as_of = answer["properties"]["as_of_date"]["anyOf"]
+    assert as_of == [{"type": "string", "format": "date"}, {"type": "null"}]
+
+
+def test_sent_schema_requires_every_field_and_forbids_extras() -> None:
+    answer = _sent_schema()
+    for schema in (answer, answer["$defs"]["ModelClaim"]):
+        assert sorted(schema["required"]) == sorted(schema["properties"])
+        assert schema["additionalProperties"] is False
 
 
 @pytest.mark.parametrize(
@@ -107,7 +145,7 @@ def test_http_errors_become_safe_codes(status: int, code: str) -> None:
         )
 
     with pytest.raises(ProviderError) as info:
-        _provider(handler).generate(system="s", user_content="u", schema=MODEL_OUTPUT_SCHEMA)
+        _provider(handler).generate(system="s", user_content="u", output_model=ModelAnswer)
     assert info.value.code == code
     assert calls == 1  # max_retries=0: no retries beyond the budget
 
@@ -121,7 +159,7 @@ def test_timeout_and_connection_errors() -> None:
 
     for handler, code in ((timeout, "llm_timeout"), (unreachable, "llm_unreachable")):
         with pytest.raises(ProviderError) as info:
-            _provider(handler).generate(system="s", user_content="u", schema=MODEL_OUTPUT_SCHEMA)
+            _provider(handler).generate(system="s", user_content="u", output_model=ModelAnswer)
         assert info.value.code == code
 
 
@@ -136,5 +174,5 @@ def test_retry_budget_is_respected() -> None:
         return httpx2.Response(200, json=_message('{"claims": []}'))
 
     provider = _provider(handler, max_retries=1)
-    result = provider.generate(system="s", user_content="u", schema=MODEL_OUTPUT_SCHEMA)
+    result = provider.generate(system="s", user_content="u", output_model=ModelAnswer)
     assert calls == 2 and result.text == '{"claims": []}'

@@ -16,15 +16,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any, Final
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.backup.retention import retention_until_for
 from app.core.config import Settings
 from app.core.storage import StorageError, open_blob_store
-from app.ingestion.errors import ImportFileError
 from app.ingestion.ibkr_flex_client import (
     FlexError,
     FlexStatement,
@@ -32,16 +31,15 @@ from app.ingestion.ibkr_flex_client import (
     build_flex_client,
 )
 from app.ingestion.ibkr_staging import stage_ibkr_xml
-from app.jobs.enums import JobState
 from app.jobs.models import Job
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue_exclusive
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
+from app.tabular.errors import ImportFileError
 
 SYNC_JOB_TYPE: Final = "ibkr.flex_sync"
 #: IBKR Flex serves at most 365 days per request; import longer histories in bounded periods.
 MAX_SYNC_DAYS: Final = 365
 SYNC_MAX_ATTEMPTS: Final = 3
-ACTIVE_STATES: Final = frozenset({JobState.QUEUED, JobState.RUNNING})
 
 #: Builds the client for a job (tests replace it to inject a transport/sleep).
 ClientFactory = Callable[[Settings], IbkrFlexClient]
@@ -73,34 +71,18 @@ def parse_period(resource_id: str | None) -> tuple[date, date]:
         raise PermanentJobError("job_missing_resource") from None
 
 
-def active_sync(session: Session, workspace_id: uuid.UUID) -> Job | None:
-    return session.scalars(
-        select(Job)
-        .where(
-            Job.workspace_id == workspace_id,
-            Job.job_type == SYNC_JOB_TYPE,
-            Job.state.in_(ACTIVE_STATES),
-        )
-        .order_by(Job.created_at.desc())
-    ).first()
-
-
 def request_sync(
     session: Session, workspace_id: uuid.UUID, *, from_date: date, to_date: date
 ) -> tuple[Job, bool]:
-    """Enqueue a sync for the period, or return the workspace's active one (``created=False``).
+    """Enqueue a sync for the period, or return the workspace's active one (``reused=True``).
 
     The caller validates the period and that credentials are configured.
     """
-    existing = active_sync(session, workspace_id)
-    if existing is not None:
-        return existing, False
-    return enqueue(
+    return enqueue_exclusive(
         session,
         job_type=SYNC_JOB_TYPE,
-        idempotency_key=f"{SYNC_JOB_TYPE}:{workspace_id}:{uuid.uuid4()}",
-        resource_id=period_resource(from_date, to_date),
         workspace_id=workspace_id,
+        resource_id=period_resource(from_date, to_date),
         max_attempts=SYNC_MAX_ATTEMPTS,
     )
 
@@ -155,6 +137,7 @@ def ibkr_sync_job(session: Session, ctx: JobContext) -> None:
             data=statement.data,
             store=store,
             max_bytes=ctx.settings.import_max_file_bytes,
+            retention_until=retention_until_for(ctx.settings, datetime.now(UTC).date()),
             actor="worker",
             sync=coverage(ctx.job_id, requested, statement),
         )

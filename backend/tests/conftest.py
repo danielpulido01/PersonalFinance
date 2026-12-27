@@ -19,6 +19,7 @@ import os
 from collections.abc import Iterator
 from typing import Any
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -32,6 +33,11 @@ from app.core.workspaces import create_workspace
 from app.main import create_app
 from tests.support.api import make_settings
 from tests.support.db import upgrade_head
+
+# respx only knows ``httpx``: let it mock ``httpx2`` instead, with the same classes the app uses.
+# This raises if anything imported above (the app included) still imports ``httpx``. respx's own
+# pytest plugin would, so it is switched off in ``pyproject.toml``.
+httpx2.alias_httpx()
 
 POSTGRES_IMAGE = "postgres:17-alpine"
 # The running session container (set by ``postgres_url``), for tests that exec into it.

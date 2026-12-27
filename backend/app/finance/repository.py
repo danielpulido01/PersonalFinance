@@ -11,16 +11,17 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from app.finance.inputs import AccountRef, FinanceSnapshot, PostingRow
-from app.ledger.enums import EntryStatus
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
-from app.market_data.fx_store import to_observation
-from app.market_data.models import FxRate
+from app.ledger.queries import counted_postings
+from app.market_data.fx import DEFAULT_STALE_AFTER_DAYS
+from app.market_data.fx_store import FxWindow, load_reference_fx
 
 
 def load_snapshot(
@@ -31,24 +32,20 @@ def load_snapshot(
     end: date,
     report_currency: str,
     start: date | None = None,
-    stale_after_days: int = 5,
+    stale_after_days: int = DEFAULT_STALE_AFTER_DAYS,
+    extra_currencies: Iterable[str] = (),
 ) -> FinanceSnapshot:
+    """``extra_currencies``: load their rates too, although no posting may use them."""
     accounts = {
         a.id: AccountRef(a.id, a.label, str(a.type), a.subtype, a.currency)
         for a in session.scalars(select(Account).where(Account.workspace_id == workspace_id))
     }
     original = aliased(JournalEntry)
     stmt = (
-        select(Posting, JournalEntry, original.type, Category.flow_group)
-        .join(JournalEntry, JournalEntry.id == Posting.entry_id)
+        counted_postings(workspace_id, through=end)
+        .add_columns(JournalEntry, original.type, Category.flow_group)
         .outerjoin(original, original.id == JournalEntry.reversal_of)
         .outerjoin(Category, Category.id == Posting.category_id)
-        .where(
-            Posting.workspace_id == workspace_id,
-            JournalEntry.workspace_id == workspace_id,
-            JournalEntry.status.in_([EntryStatus.POSTED, EntryStatus.REVERSED]),
-            JournalEntry.effective_date <= end,
-        )
         .order_by(JournalEntry.effective_date, Posting.id)
     )
     if start is not None:
@@ -66,7 +63,7 @@ def load_snapshot(
             sources[entry_id].add(event_id)
 
     postings: list[PostingRow] = []
-    currencies = {report_currency, book_currency}
+    currencies = {report_currency, book_currency, *extra_currencies}
     for posting, entry, original_type, flow_group in rows:
         links = set(sources.get(entry.id, set()))
         if entry.source_event_id is not None:
@@ -93,28 +90,12 @@ def load_snapshot(
             )
         )
 
-    others = sorted(currencies - {report_currency})
-    fx_rows: list[FxRate] = []
-    if others:
-        pair_filters = [
-            or_(
-                and_(FxRate.base_currency == c, FxRate.quote_currency == report_currency),
-                and_(FxRate.base_currency == report_currency, FxRate.quote_currency == c),
-            )
-            for c in others
-        ]
-        fx_rows = list(
-            session.scalars(
-                select(FxRate)
-                .where(or_(*pair_filters), FxRate.rate_date <= end)
-                .order_by(FxRate.rate_date, FxRate.id)
-            )
-        )
+    fx = load_reference_fx(session, currencies, report_currency, end, window=FxWindow.ALL_HISTORY)
     return FinanceSnapshot(
         workspace_id=workspace_id,
         book_currency=book_currency,
         accounts=accounts,
         postings=tuple(postings),
-        fx=tuple(to_observation(r) for r in fx_rows),
+        fx=tuple(fx),
         stale_after_days=stale_after_days,
     )

@@ -7,8 +7,6 @@ parsing runs in the worker (``GET /jobs/{id}`` for its status). Nothing is poste
 
 from __future__ import annotations
 
-import base64
-import binascii
 import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -20,25 +18,36 @@ from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
 from app.api.reconciliation import ReconciliationRead
-from app.auth.deps import AppSettings, CurrentWorkspace
+from app.auth.deps import CurrentWorkspace
 from app.backup.retention import retention_until_for
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
+from app.core.pagination import (
+    InvalidCursorError,
+    Page,
+    decode_raw_cursor,
+    encode_raw_cursor,
+    split_page,
+)
+from app.core.scoped import get_scoped
 from app.core.storage import StorageError, open_blob_store
 from app.ingestion.approval import (
     ApprovalResult,
     ReviewChangedError,
-    RowDecision,
     approve_import,
     refresh_review,
 )
+from app.ingestion.batch_source import RowDecision
+from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 from app.ledger.reconciliation import compute_batch_reconciliation
 from app.portfolio.broker_import import is_broker_batch
+from app.tabular.errors import FileErrorCode, file_error_message
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -111,6 +120,10 @@ class ImportRead(BaseModel):
     parser_version: str
     created_at: datetime
     file_error: str | None
+    file_error_message: str | None = Field(
+        default=None,
+        description="Text for `file_error`, naming the missing or repeated columns when known.",
+    )
     period_start: date | None
     period_end: date | None
     counters: ImportCounters
@@ -143,6 +156,13 @@ class ImportSummary(BaseModel):
     counters: ImportCounters
     reconciliation_status: ReconciliationStatus
     job: JobRead | None
+
+
+def _file_error_message(counters: dict[str, Any]) -> str | None:
+    code = counters.get("file_error")
+    if code is None:
+        return None
+    return file_error_message(FileErrorCode(code), counters.get("file_error_detail"))
 
 
 def _counters(batch: ImportBatch) -> ImportCounters:
@@ -204,7 +224,7 @@ def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRe
     return ImportReconciliationRead(**fields, items=items)
 
 
-def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
+def import_fields(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
     """Response fields; ``detail=False`` (history list) skips duplicates and reconciliation."""
     job = parse_job_for(db, batch)
     c = batch.counters
@@ -217,6 +237,7 @@ def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str
         "parser_version": batch.parser_version,
         "created_at": batch.created_at,
         "file_error": c.get("file_error"),
+        "file_error_message": _file_error_message(c),
         "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
@@ -227,14 +248,7 @@ def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str
 
 
 def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
-    batch = db.scalars(
-        select(ImportBatch).where(
-            ImportBatch.workspace_id == workspace_id, ImportBatch.id == batch_id
-        )
-    ).first()
-    if batch is None:
-        raise AppError("not_found", "The import was not found.", status_code=404)
-    return batch
+    return get_scoped(db, ImportBatch, batch_id, workspace_id, message="The import was not found.")
 
 
 @router.post(
@@ -283,7 +297,7 @@ def create_import_route(
             max_bytes=settings.import_max_file_bytes,
             retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
-        out = ImportCreated(**_read(db, created.batch), reimport=not created.created)
+        out = ImportCreated(**import_fields(db, created.batch), reimport=not created.created)
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return out
@@ -304,7 +318,7 @@ def list_imports(
     with db.begin():
         out = []
         for batch in db.scalars(stmt):
-            detail = _read(db, batch, detail=False)
+            detail = import_fields(db, batch, detail=False)
             out.append(
                 ImportSummary(
                     **{k: v for k, v in detail.items() if k in ImportSummary.model_fields},
@@ -318,7 +332,7 @@ def list_imports(
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
     """Status, validation counters, duplicate candidates and statement reconciliation."""
     with db.begin():
-        return ImportRead(**_read(db, _get_batch(db, workspace.id, import_id)))
+        return ImportRead(**import_fields(db, _get_batch(db, workspace.id, import_id)))
 
 
 def uid_or_none(value: str | None) -> uuid.UUID | None:
@@ -348,14 +362,18 @@ class MatchedEventRead(BaseModel):
     def of(cls, e: SourceEvent) -> MatchedEventRead:
         p = e.canonical_payload
         value_date = p.get("value_date")
+        amount, description = p.get("amount"), p.get("description")
+        if e.event_type == "broker_trade":  # shown like the staged row of a trade
+            amount = p["proceeds"]
+            description = trade_description(p["side"], Decimal(p["quantity"]), p["instrument_key"])
         return cls(
             id=e.id,
             import_batch_id=e.import_batch_id,
             booked_date=e.booked_date,
             value_date=date.fromisoformat(value_date) if value_date else None,
-            amount=Decimal(p["amount"]) if p.get("amount") is not None else None,
+            amount=Decimal(amount) if amount is not None else None,
             currency=p.get("currency"),
-            description=p.get("description"),
+            description=description,
             reference=p.get("reference"),
             external_id=e.external_id,
             occurrence=e.occurrence,
@@ -457,25 +475,22 @@ def _matched_events(
     return {e.id: e for e in events}
 
 
-class StagedRowPage(BaseModel):
-    items: list[StagedRowRead]
-    next_cursor: str | None = Field(description="Opaque; pass as `cursor` for the next page.")
+class StagedRowPage(Page[StagedRowRead]):
+    pass
 
 
 def _encode_cursor(row_number: int) -> str:
-    return base64.urlsafe_b64encode(f"r{row_number}".encode()).decode().rstrip("=")
+    return encode_raw_cursor(f"r{row_number}")
 
 
 def _decode_cursor(cursor: str) -> int:
+    raw = decode_raw_cursor(cursor)
     try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)).decode()
         if not raw.startswith("r"):
             raise ValueError
         return int(raw[1:])
-    except (binascii.Error, ValueError, UnicodeDecodeError):
-        raise AppError(
-            "invalid_cursor", "The pagination cursor is invalid.", status_code=422, field="cursor"
-        ) from None
+    except ValueError:
+        raise InvalidCursorError from None
 
 
 @router.get("/{import_id}/rows", operation_id="listImportRows", responses=_ERRORS)
@@ -497,12 +512,12 @@ def list_import_rows(
             stmt = stmt.where(StagedRow.status == row_status)
         if cursor:
             stmt = stmt.where(StagedRow.row_number > _decode_cursor(cursor))
-        rows = list(db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)))
-        page, more = rows[:limit], len(rows) > limit
+        rows = db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)).all()
+        page, last = split_page(rows, limit)
         events = _matched_events(db, workspace.id, page)
         return StagedRowPage(
             items=[StagedRowRead.of(r, events) for r in page],
-            next_cursor=_encode_cursor(page[-1].row_number) if more else None,
+            next_cursor=_encode_cursor(last.row_number) if last else None,
         )
 
 
@@ -513,7 +528,8 @@ class DecisionIn(BaseModel):
     action: Literal["accept", "skip", "reject"]
     category_id: uuid.UUID | None = Field(
         default=None,
-        description="Confirmed category for an accepted row (books its income/expense leg).",
+        description="Confirmed category for an accepted row (books its income/expense leg)."
+        " No effect on broker reports, whose events have no category.",
     )
 
 
@@ -536,7 +552,8 @@ class ApproveIn(BaseModel):
     accept_suggestions: bool = Field(
         default=False,
         description="Confirm the stored rule/keyword suggestion of accepted rows without an"
-        " explicit category (otherwise they stay in review/suspense).",
+        " explicit category (otherwise they stay in review/suspense). No effect on broker"
+        " reports.",
     )
 
 

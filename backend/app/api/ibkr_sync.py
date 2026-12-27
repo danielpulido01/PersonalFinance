@@ -19,13 +19,14 @@ from fastapi import APIRouter, File, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.api.imports import ImportCreated, _read
+from app.api.imports import ImportCreated, import_fields
 from app.api.jobs import JobRead
-from app.auth.deps import AppSettings, CurrentWorkspace
+from app.auth.deps import CurrentWorkspace
+from app.backup.retention import retention_until_for
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError, ErrorResponse
 from app.core.storage import StorageError, open_blob_store
-from app.ingestion.errors import ImportFileError
 from app.ingestion.ibkr_flex_client import flex_configured
 from app.ingestion.ibkr_staging import stage_ibkr_xml, validate_ibkr_xml_upload
 from app.ingestion.ibkr_sync import (
@@ -39,7 +40,9 @@ from app.ingestion.ibkr_sync import (
 from app.ingestion.models import ImportBatch
 from app.ingestion.staging import file_error
 from app.jobs.models import Job
+from app.jobs.queue import get_job
 from app.jobs.registry import PermanentJobError
+from app.tabular.errors import ImportFileError
 
 sync_router = APIRouter(prefix="/sync", tags=["sync"])
 upload_router = APIRouter(prefix="/imports", tags=["imports"])
@@ -139,11 +142,9 @@ def start_ibkr_sync(
             status_code=409,
         )
     with db.begin():
-        job, created = request_sync(
-            db, workspace.id, from_date=body.from_date, to_date=body.to_date
-        )
-        out = _sync_read(db, job, reused=not created)
-    if not created:
+        job, reused = request_sync(db, workspace.id, from_date=body.from_date, to_date=body.to_date)
+        out = _sync_read(db, job, reused=reused)
+    if reused:
         response.status_code = status.HTTP_200_OK
     return out
 
@@ -155,13 +156,7 @@ def start_ibkr_sync(
 )
 def get_ibkr_sync(job_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> IbkrSyncRead:
     with db.begin():
-        job = db.scalars(
-            select(Job).where(
-                Job.id == job_id,
-                Job.workspace_id == workspace.id,
-                Job.job_type == SYNC_JOB_TYPE,
-            )
-        ).first()
+        job = get_job(db, job_id, workspace_id=workspace.id, job_type=SYNC_JOB_TYPE)
         if job is None:
             raise AppError("not_found", "The sync was not found.", status_code=404)
         return _sync_read(db, job)
@@ -204,8 +199,9 @@ def upload_ibkr_flex_xml(
             data=data,
             store=store,
             max_bytes=settings.import_max_file_bytes,
+            retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
-        out = ImportCreated(**_read(db, created.batch), reimport=not created.created)
+        out = ImportCreated(**import_fields(db, created.batch), reimport=not created.created)
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return out

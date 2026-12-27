@@ -14,11 +14,14 @@
 * **Conversion:** native balance x reference rate as of ``as_of`` (latest observation on or
   before; stale labeled; missing -> null + reason, never zero).
 * **Brokerage:** security carrying accounts (``broker_security``) are never added at ledger
-  carrying value. When a :class:`MarketValueSource` supplies market values for the account
-  they replace it; otherwise the item is ``market_value_unavailable`` and the total partial.
-  Broker cash is a normal cash account and is counted once. TODO(WI-16): plug the valuation
-  service in as a ``MarketValueSource`` (and reuse ``_balances`` for carrying value there
-  instead of rescanning postings per marked account).
+  carrying value. The holdings supplied by a :class:`MarketValueSource` (the portfolio
+  valuation, :mod:`app.portfolio.market_values`) replace it, as one item per account and price
+  currency. A holding without a price is a ``market_value`` missing input and never 0: the item
+  keeps the sum of the priced ones, or null without any, and is ``market_value_unavailable``. A
+  stale price is used and labeled ``stale_price``. Both make the total partial.
+  An account the source has no holding for is worth 0 when its carrying value is 0 too (all
+  was sold); otherwise its cost is unexplained and it is ``market_value_unavailable``.
+  Broker cash is a normal cash account and is counted once, at its ledger balance.
 * **Suspense** balances (uncategorized counter legs) are included so the total stays
   consistent with the ledger, but flagged ``unreconciled`` and make the report partial.
   **Transfer clearing** balances (money in transit between confirmed legs) are included and
@@ -73,25 +76,35 @@ CASH_SUBTYPES = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class MarketValue:
-    """Marked-to-market value of a brokerage security account (from WI-16 valuations)."""
+    """Market value of one holding in a brokerage security account.
+
+    ``value`` is ``None`` when the holding has no usable price; ``reason`` then says why.
+    """
 
     account_id: uuid.UUID
-    value: Decimal
+    value: Decimal | None
     currency: str
-    price_date: date
+    price_date: date | None = None
     price_ids: tuple[uuid.UUID, ...] = ()
     stale: bool = False
+    instrument_id: uuid.UUID | None = None
+    symbol: str | None = None
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.value is None) != (self.reason is not None):
+            raise ValueError("a market value needs either a value or a reason")
 
 
 class MarketValueSource(Protocol):
-    def market_values(self, as_of: date) -> Sequence[MarketValue]: ...
-
-
-class NoMarketValues:
-    """Default until WI-16 valuations exist: no market values known."""
+    @property
+    def manifest_hash(self) -> str:
+        """Identifies the inputs behind the values (part of the report's manifest)."""
+        ...
 
     def market_values(self, as_of: date) -> Sequence[MarketValue]:
-        return ()
+        """Every holding on ``as_of``, including those without a price."""
+        ...
 
 
 class NetWorthItem(BaseModel):
@@ -104,7 +117,8 @@ class NetWorthItem(BaseModel):
     )
     currency: str
     native_balance: DecimalStr | None = Field(
-        description="Ledger-signed balance (or market value) in ``currency``; null if unknown."
+        description="Ledger-signed balance (or market value) in ``currency``; null if unknown. "
+        "With some holdings unpriced it is the value of the priced ones."
     )
     movement_sum: DecimalStr = Field(description="Sum of ledger postings through as_of.")
     carrying_value: DecimalStr | None = Field(
@@ -121,7 +135,9 @@ class NetWorthItem(BaseModel):
     rate_ids: list[uuid.UUID]
     rate_date: date | None = None
     price_ids: list[uuid.UUID] = Field(default_factory=list)
-    price_date: date | None = None
+    price_date: date | None = Field(
+        default=None, description="Date of the oldest price in the market value."
+    )
 
 
 class NetWorthReport(ReportEnvelope):
@@ -186,6 +202,90 @@ def _balances(snapshot: FinanceSnapshot, as_of: date) -> list[_Balance]:
     return sorted(out.values(), key=lambda b: (_section(b.account), b.account.label, b.currency))
 
 
+def _mark_key(key: tuple[uuid.UUID, str]) -> tuple[str, str]:
+    return str(key[0]), key[1]
+
+
+def _investment_item(
+    account: AccountRef,
+    currency: str,
+    held: Sequence[MarketValue],
+    balances: Sequence[_Balance],
+    fx: PresentationFx,
+    report_currency: str,
+    as_of: date,
+) -> tuple[NetWorthItem, list[MissingInput]]:
+    """The holdings of one account priced in one currency, and what is missing or stale."""
+    priced = [(mv, mv.value) for mv in held if mv.value is not None]
+    # One currency and one date, so every holding gets the same rate; converting each one keeps
+    # the sum equal to the portfolio valuation, which rounds per holding.
+    converted = [fx.amount(value, currency, report_currency, as_of) for _, value in priced]
+    amounts = [c.value for c in converted if c.value is not None]
+    fx_known = len(amounts) == len(converted)
+    fx_gap = next((c for c in converted if c.quality is not Quality.OK), None)
+    unpriced = [mv for mv in held if mv.value is None]
+    stale = [mv for mv, _ in priced if mv.stale]
+
+    missing = [
+        MissingInput(
+            kind="market_value",
+            reason=mv.reason or Quality.STALE_PRICE.value,
+            account_id=account.id,
+            date=as_of,
+            instrument_id=mv.instrument_id,
+            symbol=mv.symbol,
+            price_date=mv.price_date,
+        )
+        for mv in (*unpriced, *stale)
+    ]
+    if fx_gap is not None:
+        missing.append(
+            MissingInput(
+                kind="fx_rate",
+                reason=fx_gap.reason or "missing",
+                account_id=account.id,
+                currency_pair=fx_gap.pair,
+                date=as_of,
+                rate_date=fx_gap.rate_date,
+            )
+        )
+
+    quality, reason = Quality.OK, None
+    if fx_gap is not None and not fx_known:
+        quality, reason = fx_gap.quality, fx_gap.reason
+    elif unpriced:
+        quality = Quality.MARKET_VALUE_UNAVAILABLE
+        reason = "some_holdings_unpriced" if priced else quality.value
+    elif stale:
+        quality, reason = Quality.STALE_PRICE, Quality.STALE_PRICE.value
+    elif fx_gap is not None:
+        quality, reason = fx_gap.quality, fx_gap.reason
+
+    value = sum(amounts, Decimal(0)) if priced and fx_known else None
+    cost = sum((b.total for b in balances), Decimal(0))
+    return NetWorthItem(
+        account_id=account.id,
+        account_label=account.label,
+        account_type=account.type,
+        account_subtype=account.subtype,
+        section=_section(account),
+        currency=currency,
+        native_balance=sum((v for _, v in priced), Decimal(0)) if priced else None,
+        movement_sum=cost,
+        carrying_value=cost,
+        reporting_value=value,
+        included_in_total=value is not None,
+        quality=quality,
+        reason=reason,
+        posting_count=sum(b.count for b in balances),
+        last_posting_date=max((b.last for b in balances if b.last), default=None),
+        rate_ids=sorted({r for c in converted for r in c.rate_ids}),
+        rate_date=next((c.rate_date for c in converted), None),
+        price_ids=sorted({i for mv in held for i in mv.price_ids}),
+        price_date=min((mv.price_date for mv, _ in priced if mv.price_date), default=None),
+    ), missing
+
+
 def net_worth_report(
     snapshot: FinanceSnapshot,
     *,
@@ -194,9 +294,11 @@ def net_worth_report(
     market_values: MarketValueSource | None = None,
 ) -> NetWorthReport:
     fx = PresentationFx(snapshot.fx, snapshot.stale_after_days)
-    marks: dict[uuid.UUID, list[MarketValue]] = {}
-    for mv in (market_values or NoMarketValues()).market_values(as_of):
-        marks.setdefault(mv.account_id, []).append(mv)
+    marks: dict[tuple[uuid.UUID, str], list[MarketValue]] = {}
+    for mv in market_values.market_values(as_of) if market_values else ():
+        marks.setdefault((mv.account_id, mv.currency), []).append(mv)
+    marked_accounts = {account_id for account_id, _ in marks}
+    carrying: dict[uuid.UUID, list[_Balance]] = {}
 
     items: list[NetWorthItem] = []
     missing: list[MissingInput] = []
@@ -222,8 +324,23 @@ def net_worth_report(
             "opening_anchor_date": bal.anchor_date if anchored else None,
         }
         if account.subtype == AccountSubtype.BROKER_SECURITY:
-            if account.id in marks:
+            if account.id in marked_accounts:
+                carrying.setdefault(account.id, []).append(bal)
                 continue  # replaced by market value items below
+            if market_values is not None and bal.total == 0:
+                items.append(
+                    NetWorthItem(
+                        **base,
+                        currency=bal.currency,
+                        native_balance=Decimal(0),
+                        carrying_value=Decimal(0),
+                        reporting_value=Decimal(0),
+                        included_in_total=True,
+                        quality=Quality.OK,
+                        rate_ids=[],
+                    )
+                )
+                continue
             items.append(
                 NetWorthItem(
                     **base,
@@ -309,59 +426,16 @@ def net_worth_report(
             )
         )
 
-    for account_id, values in sorted(marks.items(), key=lambda kv: str(kv[0])):
-        marked = snapshot.accounts.get(account_id)
-        if marked is None:
-            continue
+    for (account_id, currency), held in sorted(marks.items(), key=lambda kv: _mark_key(kv[0])):
+        marked = snapshot.accounts[account_id]
         used_accounts.add(account_id)
-        carrying = sum(
-            (
-                p.amount_native
-                for p in snapshot.postings
-                if p.account_id == account_id and p.effective_date <= as_of
-            ),
-            Decimal(0),
-        )
-        for mv in values:
+        for mv in held:
             price_ids.update(str(i) for i in mv.price_ids)
-            conv = fx.amount(mv.value, mv.currency, report_currency, as_of)
-            quality = conv.quality
-            if conv.value is not None and mv.stale:
-                quality = Quality.STALE_FX if quality is Quality.OK else quality
-            if conv.value is None or quality is Quality.STALE_FX:
-                missing.append(
-                    MissingInput(
-                        kind="fx_rate" if conv.value is None else "market_value",
-                        reason=conv.reason or "stale",
-                        account_id=account_id,
-                        currency_pair=conv.pair,
-                        date=as_of,
-                        rate_date=conv.rate_date,
-                    )
-                )
-            items.append(
-                NetWorthItem(
-                    account_id=account_id,
-                    account_label=marked.label,
-                    account_type=marked.type,
-                    account_subtype=marked.subtype,
-                    section="investments",
-                    currency=mv.currency,
-                    native_balance=mv.value,
-                    movement_sum=carrying,
-                    carrying_value=carrying,
-                    reporting_value=conv.value,
-                    included_in_total=conv.value is not None,
-                    quality=quality,
-                    reason=conv.reason,
-                    posting_count=0,
-                    last_posting_date=None,
-                    rate_ids=list(conv.rate_ids),
-                    rate_date=conv.rate_date,
-                    price_ids=sorted(mv.price_ids),
-                    price_date=mv.price_date,
-                )
-            )
+        item, gaps = _investment_item(
+            marked, currency, held, carrying.get(account_id, []), fx, report_currency, as_of
+        )
+        items.append(item)
+        missing += gaps
 
     totals = {k: TotalBuilder() for k in ("assets", "liabilities", "cash", "investments")}
     for item in items:
@@ -402,7 +476,11 @@ def net_worth_report(
             posting_ids=used_postings,
             account_ids=used_accounts,
             rate_ids=rate_ids,
-            extra={**snapshot.extra_manifest, "prices": ",".join(sorted(price_ids))},
+            extra={
+                **snapshot.extra_manifest,
+                "prices": ",".join(sorted(price_ids)),
+                **({"market_values": market_values.manifest_hash} if market_values else {}),
+            },
         ),
         totals=built,
         items=items,

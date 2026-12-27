@@ -1,10 +1,7 @@
 """Persistence of instrument prices in ``market.security_price`` (revisioned, never updated).
 
-Revision policy (same as FX, :mod:`app.market_data.fx_store`):
-
-* Identity of an observation: ``(instrument, price_date, source)``.
-* New identity -> revision 1; same ``(currency, close, adjusted_close)`` as the latest
-  revision -> ``unchanged`` (idempotent re-import); anything different -> ``latest + 1``.
+Revision policy (see :mod:`app.market_data.revisions`): the identity of an observation is
+``(instrument, price_date, source)`` and ``(currency, close, adjusted_close)`` are compared.
 
 Instrument identifiers in the file are resolved against the shared registry
 (``private.instrument_identifier`` current rows; ``ticker_exchange`` also matches
@@ -25,25 +22,25 @@ from typing import Final
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
-from app.market_data.fx_store import RowOutcome
 from app.market_data.models import SecurityPrice
 from app.market_data.prices import PriceObservation, latest_price_revisions
-from app.market_data.prices_csv import InstrumentKey, PriceImportRow, PriceRowError
+from app.market_data.prices_csv import InstrumentKey, PriceImportRow
 from app.market_data.providers import DateRange
+from app.market_data.revisions import RevisionSummary, append_revisions
 from app.portfolio.models import Instrument, InstrumentIdentifier
+from app.tabular.reader import RowIssue
 
 #: ``pg_advisory_xact_lock`` key for price imports ("WIPX").
 PRICE_IMPORT_LOCK_KEY: Final = 0x57495058
 #: Days before the as-of date searched for the latest price (older prices are "missing").
 PRICE_LOOKBACK_DAYS: Final = 366
 
-
-@dataclass(slots=True)
-class PriceImportSummary:
-    inserted: int = 0
-    revised: int = 0
-    unchanged: int = 0
-    outcomes: list[tuple[PriceImportRow, RowOutcome, int]] = field(default_factory=list)
+#: A validated row with the instrument it names.
+PriceItem = tuple[PriceImportRow, uuid.UUID]
+#: Identity of an observation: instrument, date, source.
+PriceKey = tuple[uuid.UUID, date, str]
+#: What makes a new revision: currency, close, adjusted close.
+PriceValues = tuple[str, Decimal, Decimal | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,8 +121,8 @@ def resolve_price_instruments(
 @dataclass(slots=True)
 class ValidatedPrices:
     #: Rows to store with their instrument (one per ``(instrument, date, source)``).
-    items: list[tuple[PriceImportRow, uuid.UUID]] = field(default_factory=list)
-    errors: list[PriceRowError] = field(default_factory=list)
+    items: list[PriceItem] = field(default_factory=list)
+    errors: list[RowIssue] = field(default_factory=list)
     #: Identical rows naming the same instrument through different identifiers.
     duplicates_collapsed: int = 0
 
@@ -139,17 +136,17 @@ def validate_price_rows(session: Session, rows: Sequence[PriceImportRow]) -> Val
     for row in rows:
         info = resolved.get(row.instrument)
         if info is None:
-            errors.append(PriceRowError(row.row_number, "instrument", "unknown_instrument"))
+            errors.append(RowIssue(row.row_number, "instrument", "unknown_instrument"))
             continue
         if info.quote_currency != row.currency:
-            errors.append(PriceRowError(row.row_number, "currency", "currency_mismatch"))
+            errors.append(RowIssue(row.row_number, "currency", "currency_mismatch"))
             continue
         key = (info.id, row.price_date, row.source)
         previous = seen.get(key)
         if previous is not None:
             if previous.values != row.values:
                 # Two identifiers of one instrument with different values in the same file.
-                errors.append(PriceRowError(row.row_number, "close", "conflicting_duplicate"))
+                errors.append(RowIssue(row.row_number, "close", "conflicting_duplicate"))
             else:
                 out.duplicates_collapsed += 1
             continue
@@ -158,60 +155,50 @@ def validate_price_rows(session: Session, rows: Sequence[PriceImportRow]) -> Val
     return out
 
 
-def import_price_rows(
-    session: Session, items: Sequence[tuple[PriceImportRow, uuid.UUID]]
-) -> PriceImportSummary:
+def import_price_rows(session: Session, items: Sequence[PriceItem]) -> RevisionSummary[PriceItem]:
     """Store validated rows (from :func:`validate_price_rows`) with revision handling.
 
     The caller owns the transaction.
     """
-    summary = PriceImportSummary()
-    if not items:
-        return summary
-    session.execute(select(func.pg_advisory_xact_lock(PRICE_IMPORT_LOCK_KEY)))
-    start = min(r.price_date for r, _ in items)
-    end = max(r.price_date for r, _ in items)
-    existing = session.scalars(
-        select(SecurityPrice).where(
-            SecurityPrice.instrument_id.in_(list({i for _, i in items})),
-            SecurityPrice.price_date.between(start, end),
-        )
-    ).all()
-    latest: dict[tuple[uuid.UUID, date, str], SecurityPrice] = {}
-    for stored in existing:
-        key = (stored.instrument_id, stored.price_date, stored.source)
-        if key not in latest or stored.revision > latest[key].revision:
-            latest[key] = stored
-    written: dict[tuple[uuid.UUID, date, str], tuple[int, tuple[str, Decimal, Decimal | None]]]
-    written = {k: (v.revision, (v.currency, v.close, v.adjusted_close)) for k, v in latest.items()}
-    for row, instrument_id in items:
-        key = (instrument_id, row.price_date, row.source)
-        current = written.get(key)
-        if current is not None and current[1] == row.values:
-            summary.unchanged += 1
-            summary.outcomes.append((row, RowOutcome.UNCHANGED, current[0]))
-            continue
-        revision = 1 if current is None else current[0] + 1
-        session.add(
-            SecurityPrice(
-                instrument_id=instrument_id,
-                price_date=row.price_date,
-                currency=row.currency,
-                close=row.close,
-                adjusted_close=row.adjusted_close,
-                source=row.source,
-                revision=revision,
+
+    def stored() -> list[tuple[PriceKey, int, PriceValues]]:
+        days = [row.price_date for row, _ in items]
+        found = session.scalars(
+            select(SecurityPrice).where(
+                SecurityPrice.instrument_id.in_({instrument_id for _, instrument_id in items}),
+                SecurityPrice.price_date.between(min(days), max(days)),
             )
         )
-        written[key] = (revision, row.values)
-        outcome = RowOutcome.INSERTED if current is None else RowOutcome.REVISED
-        if outcome is RowOutcome.INSERTED:
-            summary.inserted += 1
-        else:
-            summary.revised += 1
-        summary.outcomes.append((row, outcome, revision))
-    session.flush()
-    return summary
+        return [
+            (
+                (p.instrument_id, p.price_date, p.source),
+                p.revision,
+                (p.currency, p.close, p.adjusted_close),
+            )
+            for p in found
+        ]
+
+    def make(item: PriceItem, revision: int) -> SecurityPrice:
+        row, instrument_id = item
+        return SecurityPrice(
+            instrument_id=instrument_id,
+            price_date=row.price_date,
+            currency=row.currency,
+            close=row.close,
+            adjusted_close=row.adjusted_close,
+            source=row.source,
+            revision=revision,
+        )
+
+    return append_revisions(
+        session,
+        items,
+        lock_key=PRICE_IMPORT_LOCK_KEY,
+        key=lambda item: (item[1], item[0].price_date, item[0].source),
+        value=lambda item: item[0].values,
+        stored=stored,
+        make=make,
+    )
 
 
 def load_price_rows(

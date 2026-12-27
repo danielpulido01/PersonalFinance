@@ -19,7 +19,7 @@ import os
 import sys
 from pathlib import Path
 
-import httpx
+import httpx2
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
@@ -44,7 +44,7 @@ def main() -> int:
         print("Set WI_DEMO_PASSWORD (min. length enforced by the API).", file=sys.stderr)
         return 2
     base = args.api.rstrip("/")
-    with httpx.Client(base_url=base, headers={"Origin": base}, timeout=60.0) as client:
+    with httpx2.Client(base_url=base, headers={"Origin": base}, timeout=60.0) as client:
         try:
             ensure_session(
                 client,

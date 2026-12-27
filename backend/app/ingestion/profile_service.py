@@ -10,10 +10,12 @@ from __future__ import annotations
 import uuid
 
 from pydantic import TypeAdapter
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.db import advisory_xact_lock
 from app.core.models import AuditEvent, Workspace
+from app.core.scoped import find_scoped
 from app.ingestion.models import ImportProfile
 from app.ingestion.profiles import ImportProfileRef, ProfileConfiguration
 
@@ -46,10 +48,7 @@ def create_profile_version(
     _require_workspace(session, workspace_id)
     clean_name = name.strip()
     # Serialize concurrent saves of the same name within the workspace (transaction-scoped).
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"import_profile:{workspace_id}:{clean_name}"},
-    )
+    advisory_xact_lock(session, f"import_profile:{workspace_id}:{clean_name}")
     latest = session.scalar(
         select(func.max(ImportProfile.version)).where(
             ImportProfile.workspace_id == workspace_id, ImportProfile.name == clean_name
@@ -107,11 +106,7 @@ def get_profile(
     session: Session, *, workspace_id: uuid.UUID, profile_id: uuid.UUID
 ) -> ImportProfile | None:
     _require_workspace(session, workspace_id)
-    return session.scalar(
-        select(ImportProfile).where(
-            ImportProfile.workspace_id == workspace_id, ImportProfile.id == profile_id
-        )
-    )
+    return find_scoped(session, ImportProfile, profile_id, workspace_id)
 
 
 def to_ref(profile: ImportProfile) -> ImportProfileRef:

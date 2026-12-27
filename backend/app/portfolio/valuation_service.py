@@ -16,23 +16,23 @@ Allocation, gain, returns and FIFO P&L (WI-17) build on these valuations in
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.ingestion.models import SourceFile
-from app.ledger.enums import AccountSubtype, EntryStatus
-from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
-from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
-from app.market_data.fx_store import load_as_of_candidates
+from app.ledger import queries
+from app.ledger.enums import AccountSubtype
+from app.ledger.models import Account, BalanceSnapshot
+from app.market_data.fx_store import FxWindow, load_reference_fx
 from app.market_data.models import SecurityPrice
 from app.market_data.price_store import load_price_candidates, to_price_observation
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS, PriceObservation
+from app.market_data.prices import PriceObservation
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.models import Instrument, PositionSnapshot, ValuationItem, ValuationRun
 from app.portfolio.valuation import (
     CashInput,
@@ -44,64 +44,12 @@ from app.portfolio.valuation import (
     value_portfolio,
 )
 
-_COUNTED = (EntryStatus.POSTED, EntryStatus.REVERSED)
-
 
 def _accounts(session: Session, ws: uuid.UUID, subtype: AccountSubtype) -> dict[uuid.UUID, Account]:
     rows = session.scalars(
         select(Account).where(Account.workspace_id == ws, Account.subtype == subtype)
     ).all()
     return {a.id: a for a in rows}
-
-
-def _posted(ws: uuid.UUID, day: date) -> tuple[object, ...]:
-    return (
-        Posting.workspace_id == ws,
-        JournalEntry.status.in_(_COUNTED),
-        JournalEntry.effective_date <= day,
-    )
-
-
-def _join_entry() -> object:
-    return (JournalEntry.workspace_id == Posting.workspace_id) & (
-        JournalEntry.id == Posting.entry_id
-    )
-
-
-def ledger_quantities(
-    session: Session, ws: uuid.UUID, account_ids: Iterable[uuid.UUID], day: date
-) -> dict[tuple[uuid.UUID, uuid.UUID], Decimal]:
-    """Posted signed quantity per (account, instrument) through ``day``."""
-    ids = list(account_ids)
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Posting.account_id, Posting.instrument_id, func.sum(Posting.signed_quantity))
-        .join(JournalEntry, _join_entry())  # type: ignore[arg-type]
-        .where(
-            *_posted(ws, day),  # type: ignore[arg-type]
-            Posting.account_id.in_(ids),
-            Posting.instrument_id.is_not(None),
-        )
-        .group_by(Posting.account_id, Posting.instrument_id)
-    )
-    return {(a, i): Decimal(q) for a, i, q in rows if i is not None and q is not None}
-
-
-def ledger_balances(
-    session: Session, ws: uuid.UUID, account_ids: Iterable[uuid.UUID], day: date
-) -> dict[uuid.UUID, Decimal]:
-    """Posted signed native balance per account through ``day`` (accounts with postings)."""
-    ids = list(account_ids)
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Posting.account_id, func.sum(Posting.signed_amount_native))
-        .join(JournalEntry, _join_entry())  # type: ignore[arg-type]
-        .where(*_posted(ws, day), Posting.account_id.in_(ids))  # type: ignore[arg-type]
-        .group_by(Posting.account_id)
-    )
-    return {a: Decimal(v) for a, v in rows}
 
 
 def _latest_snapshots(
@@ -168,29 +116,17 @@ def _prices_on(session: Session, pairs: set[tuple[uuid.UUID, date]]) -> list[Pri
     return [to_price_observation(r) for r in rows]
 
 
-def load_fx_for(
-    session: Session, currencies: Iterable[str], reporting_currency: str, as_of: date
-) -> list[FxObservation]:
-    out: list[FxObservation] = []
-    for ccy in sorted(set(currencies) - {reporting_currency}):
-        out += load_as_of_candidates(
-            session, CurrencyPair(ccy, reporting_currency), as_of, kinds_for(RateBasis.REFERENCE)
-        )
-    return out
-
-
 def gather_inputs(
     session: Session,
     ws: uuid.UUID,
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationInputs:
     security = _accounts(session, ws, AccountSubtype.BROKER_SECURITY)
     cash_accounts = _accounts(session, ws, AccountSubtype.BROKER_CASH)
-    quantities = ledger_quantities(session, ws, security, as_of)
+    quantities = queries.quantities(session, ws, security, through=as_of)
     snapshots = _latest_snapshots(session, ws, list(security), as_of)
     keys = set(quantities) | set(snapshots)
     instruments = {
@@ -201,7 +137,7 @@ def gather_inputs(
     }
     at_snapshot: dict[date, dict[tuple[uuid.UUID, uuid.UUID], Decimal]] = {}
     for day in {s.as_of_date for s in snapshots.values()}:
-        at_snapshot[day] = ledger_quantities(session, ws, security, day)
+        at_snapshot[day] = queries.quantities(session, ws, security, through=day)
     positions = []
     for key in sorted(keys, key=lambda k: (str(k[0]), str(k[1]))):
         account_id, instrument_id = key
@@ -231,7 +167,7 @@ def gather_inputs(
             )
         )
 
-    balances = ledger_balances(session, ws, cash_accounts, as_of)
+    balances = queries.balances(session, ws, cash_accounts, through=as_of)
     cash_snaps = _latest_cash_snapshots(session, ws, cash_accounts, as_of)
     cash = []
     for account_id in sorted(set(balances) | set(cash_snaps), key=str):
@@ -241,7 +177,7 @@ def gather_inputs(
         snap_row = cash_snaps.get(account_id)
         cash_snapshot = None
         if snap_row is not None:
-            at = ledger_balances(session, ws, [account_id], snap_row.as_of_date)
+            at = queries.balances(session, ws, [account_id], through=snap_row.as_of_date)
             cash_snapshot = CashSnapshotRef(
                 id=snap_row.id,
                 as_of_date=snap_row.as_of_date,
@@ -267,7 +203,7 @@ def gather_inputs(
     currencies = {o.currency for o in unique_prices}
     currencies |= {p.snapshot.currency for p in positions if p.snapshot}
     currencies |= {c.currency for c in cash}
-    fx = load_fx_for(session, currencies, reporting_currency, as_of)
+    fx = load_reference_fx(session, currencies, reporting_currency, as_of, window=FxWindow.AS_OF)
     return ValuationInputs(
         as_of=as_of,
         reporting_currency=reporting_currency,
@@ -275,8 +211,7 @@ def gather_inputs(
         cash=cash,
         prices=unique_prices,
         fx=fx,
-        price_stale_after_days=price_stale_after_days,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
     )
 
 
@@ -286,8 +221,7 @@ def compute_valuation(
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationResult:
     """Read-only valuation (nothing persisted)."""
     return value_portfolio(
@@ -296,8 +230,7 @@ def compute_valuation(
             ws,
             as_of,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
     )
 
@@ -349,15 +282,13 @@ def create_valuation_run(
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PersistedRun:
     result = compute_valuation(
         session,
         ws,
         as_of,
         reporting_currency,
-        price_stale_after_days=price_stale_after_days,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
     )
     return persist_valuation(session, ws, result)

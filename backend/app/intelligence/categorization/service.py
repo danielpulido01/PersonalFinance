@@ -13,6 +13,11 @@ All functions run in the caller's transaction and scope every query to ``workspa
   skips events whose latest feedback is manual.
 * **Transfers**: transfer status (``transfer_match``) is reported separately from category;
   transfer/investment/other categories keep the review (suspense) leg and only tag it.
+* **Not categorizable**: only bank/card rows (``cash_transaction``) are. Broker events are
+  already booked by kind (trade, dividend, tax, fee...) or are contributions/withdrawals, and
+  both legs of a confirmed transfer must stay on transfer clearing. Moving any of those legs
+  would corrupt holdings, returns or the clearing balance, so they are refused, get no
+  suggestion and are left out of the "uncategorized" filter and of bulk application.
 """
 
 from __future__ import annotations
@@ -25,12 +30,14 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import AppError
 from app.core.models import Workspace
+from app.core.pagination import DateIdCursor, split_page
+from app.core.scoped import find_scoped, get_scoped
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.intelligence.categorization.engine import (
     Features,
@@ -44,6 +51,7 @@ from app.intelligence.categorization.engine import (
 )
 from app.intelligence.categorization.seed import DEFAULT_KEYWORDS, category_paths
 from app.intelligence.models import CategoryFeedback, CategoryRule
+from app.ledger import queries
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import (
     AccountSubtype,
@@ -57,6 +65,13 @@ from app.ledger.service import audit, correct_entry, suspense_account, system_ac
 
 MAX_BULK_APPLY = 500
 RECATEGORIZE_REASON = "recategorized"
+#: Source event types that can be categorized. ``broker_cash`` is left out on purpose for every
+#: kind: the importer already books income, tax, interest and fees on their own accounts, and
+#: deposits/withdrawals are external portfolio flows, not income or spending.
+CATEGORIZABLE_EVENT_TYPES = ("cash_transaction",)
+#: Account types a categorized leg may leave (besides review suspense). Any other balance-sheet
+#: account (securities, transfer clearing, a bank account) holds a real balance.
+MOVABLE_TYPES = (AccountType.INCOME, AccountType.EXPENSE)
 
 
 class FeedbackMethod(StrEnum):
@@ -90,6 +105,13 @@ CATEGORY_ACCOUNTS: dict[str, tuple[AccountType, AccountSubtype, str]] = {
     FlowGroup.FEE: (AccountType.EXPENSE, AccountSubtype.FEES, "Category fees"),
     FlowGroup.TAX: (AccountType.EXPENSE, AccountSubtype.TAXES, "Category taxes"),
 }
+
+
+class NotCategorizableError(AppError):
+    """The event's current entry must not be categorized (bulk application skips it)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code, message, status_code=409)
 
 
 def _err(code: str, message: str, *, status: int = 422, field: str | None = None) -> AppError:
@@ -152,17 +174,21 @@ def category_path(category: Category, by_id: dict[uuid.UUID, Category]) -> str:
 
 
 def _get_category(session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID) -> Category:
-    category = session.get(Category, category_id)
-    if category is None or category.workspace_id != workspace_id:
-        raise _err("category_not_found", "The category was not found.", status=404)
-    return category
+    return get_scoped(
+        session,
+        Category,
+        category_id,
+        workspace_id,
+        code="category_not_found",
+        message="The category was not found.",
+    )
 
 
 def _active_category(
     session: Session, workspace_id: uuid.UUID, category_id: uuid.UUID, field: str
 ) -> Category:
-    category = session.get(Category, category_id)
-    if category is None or category.workspace_id != workspace_id:
+    category = find_scoped(session, Category, category_id, workspace_id)
+    if category is None:
         raise _err("unknown_category", "The category does not exist.", field=field)
     if not category.active:
         raise _err("inactive_category", "The category is inactive.", field=field)
@@ -304,11 +330,18 @@ def list_rules(session: Session, workspace_id: uuid.UUID) -> list[CategoryRule]:
     )
 
 
-def get_rule(session: Session, workspace_id: uuid.UUID, rule_id: uuid.UUID) -> CategoryRule:
-    rule = session.get(CategoryRule, rule_id)
-    if rule is None or rule.workspace_id != workspace_id:
-        raise _err("rule_not_found", "The rule was not found.", status=404)
-    return rule
+def get_rule(
+    session: Session, workspace_id: uuid.UUID, rule_id: uuid.UUID, *, for_update: bool = False
+) -> CategoryRule:
+    return get_scoped(
+        session,
+        CategoryRule,
+        rule_id,
+        workspace_id,
+        code="rule_not_found",
+        message="The rule was not found.",
+        for_update=for_update,
+    )
 
 
 def create_rule(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> CategoryRule:
@@ -343,13 +376,7 @@ def update_rule(
     expected_version: int,
 ) -> CategoryRule:
     """Replace a rule's definition (optimistic on ``version``); the version is bumped."""
-    rule = session.scalars(
-        select(CategoryRule)
-        .where(CategoryRule.workspace_id == workspace_id, CategoryRule.id == rule_id)
-        .with_for_update()
-    ).one_or_none()
-    if rule is None:
-        raise _err("rule_not_found", "The rule was not found.", status=404)
+    rule = get_rule(session, workspace_id, rule_id, for_update=True)
     _check_version(rule, expected_version)
     values = _validated(session, workspace_id, data)
     if _rule_name_taken(session, workspace_id, values["name"], exclude=rule.id):
@@ -601,6 +628,40 @@ def _counter_category_expr() -> Any:
     )
 
 
+def _in_confirmed_transfer(workspace_id: uuid.UUID, event_id: Any) -> ColumnElement[bool]:
+    return exists().where(
+        TransferMatch.workspace_id == workspace_id,
+        TransferMatch.status == TransferMatchStatus.CONFIRMED,
+        or_(TransferMatch.event_a == event_id, TransferMatch.event_b == event_id),
+    )
+
+
+def _categorizable_expr(workspace_id: uuid.UUID) -> ColumnElement[bool]:
+    """SQL form of the :func:`_check_categorizable` rules. Entries with several counter legs stay
+    in: they still need a reviewer, although not through this module."""
+    counter = aliased(Account)
+    movable_leg = (
+        exists()
+        .where(
+            Posting.entry_id == EntrySource.entry_id,
+            Posting.workspace_id == workspace_id,
+            Posting.account_id != SourceEvent.account_id,
+            Posting.instrument_id.is_(None),
+            counter.id == Posting.account_id,
+            or_(
+                counter.type.in_(MOVABLE_TYPES),
+                counter.subtype == AccountSubtype.SUSPENSE,
+            ),
+        )
+        .correlate(EntrySource, SourceEvent)
+    )
+    return and_(
+        SourceEvent.event_type.in_(CATEGORIZABLE_EVENT_TYPES),
+        movable_leg,
+        ~_in_confirmed_transfer(workspace_id, SourceEvent.id).correlate(SourceEvent),
+    )
+
+
 def _descendants(categories: dict[uuid.UUID, Category], root: uuid.UUID) -> set[uuid.UUID]:
     out = {root}
     changed = True
@@ -660,8 +721,9 @@ def _transfer_statuses(
 
 def _review_query(
     workspace_id: uuid.UUID, filters: ReviewFilters, suggester: Suggester
-) -> Select[SourceEvent, str, str, uuid.UUID, Any]:
+) -> Select[SourceEvent, str, str, uuid.UUID, Any, bool]:
     cat = _counter_category_expr()
+    categorizable = _categorizable_expr(workspace_id)
     stmt = (
         select(
             SourceEvent,
@@ -669,6 +731,7 @@ def _review_query(
             Account.subtype,
             EntrySource.entry_id,
             cat.label("category_id"),
+            categorizable.label("categorizable"),
         )
         .join(
             Account,
@@ -678,9 +741,7 @@ def _review_query(
             EntrySource,
             and_(
                 EntrySource.source_event_id == SourceEvent.id,
-                EntrySource.workspace_id == workspace_id,
-                EntrySource.active.is_(True),
-                EntrySource.role != "split",
+                queries.is_active_booking(workspace_id),
             ),
         )
         .where(SourceEvent.workspace_id == workspace_id)
@@ -694,7 +755,7 @@ def _review_query(
     if filters.event_ids is not None:
         stmt = stmt.where(SourceEvent.id.in_(list(filters.event_ids)))
     if filters.uncategorized:
-        stmt = stmt.where(EntrySource.entry_id.is_not(None), cat.is_(None))
+        stmt = stmt.where(EntrySource.entry_id.is_not(None), cat.is_(None), categorizable)
     if filters.category_id:
         ids = _descendants(suggester.categories, filters.category_id)
         stmt = stmt.where(cat.in_(sorted(ids)))
@@ -706,32 +767,36 @@ def review_items(
     workspace_id: uuid.UUID,
     filters: ReviewFilters,
     *,
-    after: tuple[date, uuid.UUID] | None = None,
+    after: DateIdCursor | None = None,
     limit: int = 50,
     suggester: Suggester | None = None,
-) -> tuple[list[ReviewItem], bool]:
-    """Cash events newest first with category, suggestion (+ reason) and transfer status."""
+) -> tuple[list[ReviewItem], ReviewItem | None]:
+    """Cash events newest first with category, suggestion (+ reason) and transfer status.
+
+    Also returns the page's last item if more follow (see ``split_page``).
+    """
     suggester = suggester or Suggester.load(session, workspace_id)
     stmt = _review_query(workspace_id, filters, suggester)
     if after is not None:
-        a_date, a_id = after
         stmt = stmt.where(
             or_(
-                SourceEvent.booked_date < a_date,
-                and_(SourceEvent.booked_date == a_date, SourceEvent.id < a_id),
+                SourceEvent.booked_date < after.d,
+                and_(SourceEvent.booked_date == after.d, SourceEvent.id < after.id),
             )
         )
     stmt = stmt.order_by(SourceEvent.booked_date.desc(), SourceEvent.id.desc()).limit(limit + 1)
-    rows = list(session.execute(stmt))
-    more = len(rows) > limit
-    rows = rows[:limit]
+    rows, last_row = split_page(session.execute(stmt).all(), limit)
     ids = [r[0].id for r in rows]
     feedback = latest_feedback(session, workspace_id, ids)
     transfers = _transfer_statuses(session, workspace_id, ids)
     items: list[ReviewItem] = []
-    for event, label, subtype, entry_id, category_id in rows:
+    for event, label, subtype, entry_id, category_id, categorizable in rows:
         payload = event.canonical_payload
-        s = suggester.suggest(payload.get("description"), subtype, _decimal(payload.get("amount")))
+        s = (
+            suggester.suggest(payload.get("description"), subtype, _decimal(payload.get("amount")))
+            if categorizable or entry_id is None
+            else None
+        )
         fb = feedback.get(event.id)
         if entry_id is None:
             status = ReviewStatus.UNBOOKED
@@ -763,7 +828,7 @@ def review_items(
                 transfer_status=transfers.get(event.id),
             )
         )
-    return items, more
+    return items, items[-1] if last_row is not None else None
 
 
 # --------------------------------------------------------------------------- categorize
@@ -780,26 +845,59 @@ class CategorizeResult:
 
 
 def _load_event(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> SourceEvent:
-    event = session.get(SourceEvent, event_id)
-    if event is None or event.workspace_id != workspace_id:
-        raise _err("event_not_found", "The transaction was not found.", status=404)
-    return event
+    return get_scoped(
+        session,
+        SourceEvent,
+        event_id,
+        workspace_id,
+        code="event_not_found",
+        message="The transaction was not found.",
+    )
 
 
 def _active_link(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> EntrySource:
-    link = session.scalars(
-        select(EntrySource)
-        .where(
-            EntrySource.workspace_id == workspace_id,
-            EntrySource.source_event_id == event_id,
-            EntrySource.active.is_(True),
-            EntrySource.role != "split",
-        )
-        .with_for_update()
-    ).one_or_none()
+    link = queries.active_booking(session, workspace_id, event_id, lock=True)
     if link is None:
         raise _err("event_not_booked", "The transaction has no active journal entry.", status=409)
     return link
+
+
+def _check_categorizable(session: Session, workspace_id: uuid.UUID, event: SourceEvent) -> None:
+    if event.event_type not in CATEGORIZABLE_EVENT_TYPES:
+        raise NotCategorizableError(
+            "event_not_categorizable",
+            "Broker activity is booked by its kind and cannot be categorized.",
+        )
+    if session.scalar(select(_in_confirmed_transfer(workspace_id, event.id))):
+        raise NotCategorizableError(
+            "event_in_confirmed_transfer",
+            "The transaction is part of a confirmed transfer and cannot be categorized.",
+        )
+
+
+def _categorizable_legs(
+    session: Session, event: SourceEvent, entry: JournalEntry
+) -> tuple[Posting, Posting]:
+    """``(statement leg, counter leg)`` of a two-leg entry whose counter leg may be moved."""
+    own = [p for p in entry.postings if p.account_id == event.account_id]
+    others = [p for p in entry.postings if p.account_id != event.account_id]
+    if len(own) != 1 or len(others) != 1:
+        # TODO(WI-08/WI-11): splits and multi-leg entries need a split editor.
+        raise NotCategorizableError(
+            "unsupported_entry_shape",
+            "Only two-leg cash transactions can be categorized here.",
+        )
+    counter = others[0]
+    account = session.get(Account, counter.account_id)
+    assert account is not None  # noqa: S101 - FK
+    if counter.instrument_id is not None or not (
+        account.type in MOVABLE_TYPES or account.subtype == AccountSubtype.SUSPENSE
+    ):
+        raise NotCategorizableError(
+            "event_not_categorizable",
+            "The transaction is booked against another balance-sheet account, not a category.",
+        )
+    return own[0], counter
 
 
 def categorize_event(
@@ -818,7 +916,8 @@ def categorize_event(
     The counter leg moves to the category's ledger account via a correction (reversal +
     replacement). ``expected_entry_id`` is the optimistic revision: the entry the client saw.
     With ``only_if_uncategorized`` (bulk rule application) an event that already has a category
-    or a manual label is left alone and ``None`` is returned.
+    or a manual label is left alone and ``None`` is returned. Raises
+    :class:`NotCategorizableError` before writing anything when the entry must keep its legs.
     """
     suggester = suggester or Suggester.load(session, workspace_id)
     event = _load_event(session, workspace_id, event_id)
@@ -835,17 +934,9 @@ def categorize_event(
     assert entry is not None  # noqa: S101 - FK
     if entry.status != EntryStatus.POSTED:
         raise _err("event_not_booked", "The transaction has no posted entry.", status=409)
-    postings = list(entry.postings)
-    own = [p for p in postings if p.account_id == event.account_id]
-    others = [p for p in postings if p.account_id != event.account_id]
-    if len(postings) != 2 or len(own) != 1 or len(others) != 1:
-        # TODO(WI-08/WI-11): splits and multi-leg entries need a split editor.
-        raise _err(
-            "unsupported_entry_shape",
-            "Only two-leg cash transactions can be categorized here.",
-            status=409,
-        )
-    stmt_leg, counter = own[0], others[0]
+    # After the row lock: a transfer confirmed meanwhile is seen here or already moved the link.
+    _check_categorizable(session, workspace_id, event)
+    stmt_leg, counter = _categorizable_legs(session, event, entry)
     if only_if_uncategorized:
         fb = latest_feedback(session, workspace_id, [event.id]).get(event.id)
         if counter.category_id is not None or (fb and fb.method == FeedbackMethod.MANUAL):
@@ -926,6 +1017,7 @@ def categorize_event(
 @dataclass(frozen=True)
 class BulkResult:
     applied: list[CategorizeResult]
+    #: No suggestion, a manual label, or an entry that cannot be categorized (e.g. multi-leg).
     skipped: int
 
 
@@ -954,15 +1046,19 @@ def apply_suggestions(
         if item.suggestion is None or item.feedback_method == FeedbackMethod.MANUAL:
             skipped += 1
             continue
-        result = categorize_event(
-            session,
-            workspace_id,
-            item.event.id,
-            item.suggestion.category_id,
-            suggester=suggester,
-            only_if_uncategorized=True,
-            actor=actor,
-        )
+        try:
+            result = categorize_event(
+                session,
+                workspace_id,
+                item.event.id,
+                item.suggestion.category_id,
+                suggester=suggester,
+                only_if_uncategorized=True,
+                actor=actor,
+            )
+        except NotCategorizableError:  # raised before any write: the rest still applies
+            skipped += 1
+            continue
         if result is None:
             skipped += 1
         else:
@@ -1001,10 +1097,8 @@ def lineage(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> L
     staged_id = event.canonical_payload.get("staged_row_id")
     if staged_id:
         try:
-            staged = session.get(StagedRow, uuid.UUID(str(staged_id)))
+            staged = find_scoped(session, StagedRow, uuid.UUID(str(staged_id)), workspace_id)
         except ValueError:
-            staged = None
-        if staged is not None and staged.workspace_id != workspace_id:
             staged = None
     links = list(
         session.execute(

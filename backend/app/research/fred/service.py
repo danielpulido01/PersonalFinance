@@ -26,11 +26,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.db import advisory_xact_lock
 from app.research.fred.client import FredClient, Observation, SeriesMetadata, normalize_series_id
 from app.research.models import MacroObservation, MacroSeries
 
@@ -98,10 +99,7 @@ def store_observations(
     sid = metadata.series_id
     retrieved_at = retrieved_at or datetime.now(UTC)
     # Serialize concurrent syncs of one series so revision numbers cannot collide.
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
-        {"key": f"research.macro:{sid}"},
-    )
+    advisory_xact_lock(session, f"research.macro:{sid}")
     _upsert_series(session, metadata)
 
     existing: dict[date, list[MacroObservation]] = defaultdict(list)

@@ -6,9 +6,6 @@ All routes sit behind the authenticated ``api_v1`` router; the workspace comes f
 
 from __future__ import annotations
 
-import base64
-import binascii
-import json
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Any
@@ -16,13 +13,13 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Select, and_, exists, or_, select
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
+from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountStatus, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, JournalEntry, Posting
@@ -55,14 +52,6 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "Not found"},
     409: {"model": ErrorResponse, "description": "Conflict"},
 }
-
-
-def _ledger_violation() -> AppError:
-    return AppError(
-        "ledger_invariant_violation",
-        "The database rejected the entry because it breaks a ledger rule.",
-        status_code=422,
-    )
 
 
 # --------------------------------------------------------------------------- accounts
@@ -152,34 +141,29 @@ def create_account_route(
     body: AccountCreate, workspace: CurrentWorkspace, db: DbSession
 ) -> AccountCreated:
     """Create an account; an opening balance is booked against Opening equity (not income)."""
-    try:
-        with db.begin():
-            account = create_account(
+    with db.begin():
+        account = create_account(
+            db,
+            workspace.id,
+            label=body.label,
+            type=body.type,
+            subtype=body.subtype,
+            currency=body.currency,
+            institution_alias=body.institution_alias,
+            actor="owner",
+        )
+        opening_id = None
+        if body.opening_balance is not None:
+            opening_id = post_opening_balance(
                 db,
                 workspace.id,
-                label=body.label,
-                type=body.type,
-                subtype=body.subtype,
-                currency=body.currency,
-                institution_alias=body.institution_alias,
-                actor="owner",
-            )
-            opening_id = None
-            if body.opening_balance is not None:
-                opening_id = post_opening_balance(
-                    db,
-                    workspace.id,
-                    account,
-                    balance=body.opening_balance.amount,
-                    effective_date=body.opening_balance.effective_date,
-                    fx_rate_id=body.opening_balance.fx_rate_id,
-                ).id
-            db.refresh(account)
-            out = AccountCreated(
-                **AccountRead.of(account).model_dump(), opening_entry_id=opening_id
-            )
-    except DBAPIError:
-        raise _ledger_violation() from None
+                account,
+                balance=body.opening_balance.amount,
+                effective_date=body.opening_balance.effective_date,
+                fx_rate_id=body.opening_balance.fx_rate_id,
+            ).id
+        db.refresh(account)
+        out = AccountCreated(**AccountRead.of(account).model_dump(), opening_entry_id=opening_id)
     return out
 
 
@@ -243,25 +227,8 @@ class EntryRead(BaseModel):
         )
 
 
-class EntryPage(BaseModel):
-    items: list[EntryRead]
-    next_cursor: str | None = Field(description="Opaque; pass as `cursor` for the next page.")
-
-
-def _encode_cursor(e: JournalEntry) -> str:
-    raw = json.dumps({"d": e.effective_date.isoformat(), "id": str(e.id)}).encode()
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
-
-
-def _decode_cursor(cursor: str) -> tuple[date, uuid.UUID]:
-    try:
-        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-        data = json.loads(raw)
-        return date.fromisoformat(data["d"]), uuid.UUID(data["id"])
-    except (binascii.Error, ValueError, KeyError, TypeError):
-        raise AppError(
-            "invalid_cursor", "The pagination cursor is invalid.", status_code=422, field="cursor"
-        ) from None
+class EntryPage(Page[EntryRead]):
+    pass
 
 
 def _reversed_by(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
@@ -305,11 +272,11 @@ def list_transactions(
             conds.append(p.currency == currency)
         stmt = stmt.where(exists().where(and_(*conds)))
     if cursor:
-        c_date, c_id = _decode_cursor(cursor)
+        after = decode_cursor(cursor, DateIdCursor)
         stmt = stmt.where(
             or_(
-                JournalEntry.effective_date < c_date,
-                and_(JournalEntry.effective_date == c_date, JournalEntry.id < c_id),
+                JournalEntry.effective_date < after.d,
+                and_(JournalEntry.effective_date == after.d, JournalEntry.id < after.id),
             )
         )
     stmt = (
@@ -318,11 +285,13 @@ def list_transactions(
         .options(selectinload(JournalEntry.postings))
     )
     with db.begin():
-        rows: list[JournalEntry] = list(db.scalars(stmt))
-        page, more = rows[:limit], len(rows) > limit
+        page, last = split_page(db.scalars(stmt).all(), limit)
         rev = _reversed_by(db, [e.id for e in page])
         items = [EntryRead.of(e, rev.get(e.id)) for e in page]
-    return EntryPage(items=items, next_cursor=_encode_cursor(page[-1]) if more else None)
+        next_cursor = (
+            encode_cursor(DateIdCursor(d=last.effective_date, id=last.id)) if last else None
+        )
+    return EntryPage(items=items, next_cursor=next_cursor)
 
 
 class PostingIn(BaseModel):
@@ -399,27 +368,24 @@ def correct_transaction(
     response: Response,
 ) -> CorrectionRead:
     """Reverse a posted entry and optionally post its replacement, in one transaction."""
-    try:
-        with db.begin():
-            result = correct_entry(
-                db,
-                workspace.id,
-                entry_id,
-                idempotency_key=idempotency_key,
-                reason_code=body.reason_code,
-                replacement=body.replacement.to_draft() if body.replacement else None,
-                reversal_date=body.reversal_date,
-                actor="owner",
-            )
-            replacement = result.replacement
-            out = CorrectionRead(
-                original_id=result.original.id,
-                reversal=EntryRead.of(result.reversal),
-                replacement=EntryRead.of(replacement) if replacement is not None else None,
-                replayed=not result.created,
-            )
-    except DBAPIError:
-        raise _ledger_violation() from None
+    with db.begin():
+        result = correct_entry(
+            db,
+            workspace.id,
+            entry_id,
+            idempotency_key=idempotency_key,
+            reason_code=body.reason_code,
+            replacement=body.replacement.to_draft() if body.replacement else None,
+            reversal_date=body.reversal_date,
+            actor="owner",
+        )
+        replacement = result.replacement
+        out = CorrectionRead(
+            original_id=result.original.id,
+            reversal=EntryRead.of(result.reversal),
+            replacement=EntryRead.of(replacement) if replacement is not None else None,
+            replayed=not result.created,
+        )
     if not result.created:
         response.status_code = status.HTTP_200_OK
     return out

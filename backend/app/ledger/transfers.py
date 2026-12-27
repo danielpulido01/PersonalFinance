@@ -2,7 +2,9 @@
 
 Candidates (``private.transfer_match`` rows with status ``proposed``) pair an **outflow** event
 (``event_a``, amount < 0) with an **inflow** event (``event_b``, amount > 0) in two different
-owner cash/card accounts:
+owner cash/card accounts. An event is a bank/card statement row or a broker cash **deposit or
+withdrawal**; other broker cash (dividends, withholding tax, interest, fees) is income or expense
+and is never a candidate. Rules:
 
 * opposite sign, same absolute amount and currency, booked within a configurable window of
   business days (Mon-Fri; default 3, ``Settings.transfer_match_window_business_days``);
@@ -39,24 +41,24 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.models import Workspace
+from app.core.scoped import get_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import (
     AccountStatus,
     AccountSubtype,
     AccountType,
-    EntrySourceRole,
-    EntryStatus,
     EntryType,
     TransferKind,
     TransferMatchStatus,
 )
-from app.ledger.models import Account, EntrySource, JournalEntry, TransferMatch
+from app.ledger.models import Account, JournalEntry, TransferMatch
+from app.ledger.queries import active_entry
 from app.ledger.service import (
     audit,
     balance_with_rounding,
@@ -64,6 +66,7 @@ from app.ledger.service import (
     transfer_clearing_account,
 )
 from app.market_data.fx import USD_CRC, executed_conversion
+from app.market_data.fx_store import latest_stored_reference
 from app.market_data.models import FxRate, PriceKind
 
 DEFAULT_WINDOW_BUSINESS_DAYS: Final = 3
@@ -82,6 +85,9 @@ TRANSFERABLE_SUBTYPES: Final = frozenset(
     }
 )
 CASH_EVENT_TYPE: Final = "cash_transaction"
+BROKER_CASH_EVENT_TYPE: Final = "broker_cash"
+#: ``kind`` of the broker cash events that move money across the portfolio boundary.
+BROKER_TRANSFER_KINDS: Final = frozenset({"deposit", "withdrawal"})
 _SCORE_QUANTUM: Final = Decimal("0.0001")
 _MIN_REFERENCE_LEN: Final = 4
 
@@ -341,7 +347,13 @@ def _eligible_events(workspace_id: uuid.UUID) -> Any:
         )
         .where(
             SourceEvent.workspace_id == workspace_id,
-            SourceEvent.event_type == CASH_EVENT_TYPE,
+            or_(
+                SourceEvent.event_type == CASH_EVENT_TYPE,
+                and_(
+                    SourceEvent.event_type == BROKER_CASH_EVENT_TYPE,
+                    SourceEvent.canonical_payload["kind"].astext.in_(sorted(BROKER_TRANSFER_KINDS)),
+                ),
+            ),
             Account.status == AccountStatus.ACTIVE,
             Account.type.in_([AccountType.ASSET, AccountType.LIABILITY]),
             Account.subtype.in_(sorted(TRANSFERABLE_SUBTYPES)),
@@ -352,24 +364,12 @@ def _eligible_events(workspace_id: uuid.UUID) -> Any:
 
 def reference_usd_crc_rate(session: Session, day: date) -> Decimal | None:
     """Latest recorded reference/mid USD/CRC rate (CRC per USD) within the lookback window."""
-    row = session.execute(
-        select(FxRate.base_currency, FxRate.rate)
-        .where(
-            or_(
-                (FxRate.base_currency == "USD") & (FxRate.quote_currency == "CRC"),
-                (FxRate.base_currency == "CRC") & (FxRate.quote_currency == "USD"),
-            ),
-            FxRate.price_kind.in_([PriceKind.REFERENCE, PriceKind.MID]),
-            FxRate.rate_date <= day,
-            FxRate.rate_date >= day - timedelta(days=REFERENCE_RATE_LOOKBACK_DAYS),
-        )
-        .order_by(FxRate.rate_date.desc(), FxRate.revision.desc(), FxRate.id)
-        .limit(1)
-    ).first()
+    row = latest_stored_reference(
+        session, USD_CRC, day, since=day - timedelta(days=REFERENCE_RATE_LOOKBACK_DAYS)
+    )
     if row is None:
         return None
-    base, rate = row
-    return rate if base == "USD" else Decimal(1) / rate
+    return row.rate if row.base_currency == USD_CRC.base else Decimal(1) / row.rate
 
 
 def propose_transfers(
@@ -458,32 +458,18 @@ class ConfirmResult:
 
 
 def _lock_match(session: Session, workspace_id: uuid.UUID, match_id: uuid.UUID) -> TransferMatch:
-    match = session.scalars(
-        select(TransferMatch)
-        .where(TransferMatch.workspace_id == workspace_id, TransferMatch.id == match_id)
-        .with_for_update()
-    ).first()
-    if match is None:
-        raise _err("not_found", "The transfer candidate was not found.", 404)
-    return match
+    return get_scoped(
+        session,
+        TransferMatch,
+        match_id,
+        workspace_id,
+        message="The transfer candidate was not found.",
+        for_update=True,
+    )
 
 
-def _active_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:
-    entry = session.scalars(
-        select(JournalEntry)
-        .join(
-            EntrySource,
-            (EntrySource.workspace_id == JournalEntry.workspace_id)
-            & (EntrySource.entry_id == JournalEntry.id),
-        )
-        .where(
-            EntrySource.workspace_id == workspace_id,
-            EntrySource.source_event_id == event_id,
-            EntrySource.active.is_(True),
-            EntrySource.role != EntrySourceRole.SPLIT,
-            JournalEntry.status == EntryStatus.POSTED,
-        )
-    ).first()
+def _booked_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:
+    entry = active_entry(session, workspace_id, event_id)
     if entry is None:
         raise _err("event_not_booked", "A transfer leg is not booked in the ledger.", 409)
     return entry
@@ -570,7 +556,7 @@ def confirm_transfer(
     assert workspace is not None and out_event is not None and in_event is not None  # noqa: S101
     outflow, inflow = _leg_from_event(session, out_event), _leg_from_event(session, in_event)
     entries = {
-        leg.event_id: _active_entry(session, workspace_id, leg.event_id)
+        leg.event_id: _booked_entry(session, workspace_id, leg.event_id)
         for leg in (outflow, inflow)
     }
     first, second = sorted((outflow, inflow), key=lambda leg: (leg.booked_date, leg.amount >= 0))

@@ -15,6 +15,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.middleware import NO_STORE, REQUEST_ID_HEADER
@@ -61,6 +62,18 @@ _HTTP_CODES: dict[int, tuple[str, str]] = {
     422: ("validation_error", "The request failed validation."),
     429: ("rate_limited", "Too many requests."),
 }
+
+#: OpenAPI descriptions used by :func:`error_responses`.
+_DESCRIPTIONS: dict[int, str] = {404: "Not found", 409: "Conflict"}
+
+
+def error_responses(*statuses: int | tuple[int, str]) -> dict[int | str, dict[str, Any]]:
+    """The ``responses=`` of a route: ``error_responses(404, (409, "Watchlist constraint"))``.
+
+    A bare status gets a general description.
+    """
+    described = [s if isinstance(s, tuple) else (s, _DESCRIPTIONS[s]) for s in statuses]
+    return {s: {"model": ErrorResponse, "description": text} for s, text in described}
 
 
 def _request_id(request: Request) -> str | None:
@@ -110,6 +123,28 @@ async def _validation_error_handler(request: Request, exc: Exception) -> JSONRes
     return error_response(request, 422, "validation_error", "The request failed validation.", field)
 
 
+async def _integrity_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Report a broken ledger rule as 422; any other violation is an unexpected error.
+
+    The ledger triggers (first migration) name their pseudo-constraints ``ledger_*``.
+    """
+    assert isinstance(exc, IntegrityError)  # noqa: S101 - registered for IntegrityError only
+    constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+    if not (isinstance(constraint, str) and constraint.startswith("ledger_")):
+        raise exc  # reaches the handler for unexpected errors
+    # A constraint name is part of the schema, never private data.
+    logger.warning(
+        "ledger_invariant_violation",
+        extra={"constraint": constraint, "request_id": _request_id(request)},
+    )
+    return error_response(
+        request,
+        422,
+        "ledger_invariant_violation",
+        "The database rejected the entry because it breaks a ledger rule.",
+    )
+
+
 async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
     # Log the exception type and request id only: messages may contain private data.
     logger.error(
@@ -123,4 +158,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
+    app.add_exception_handler(IntegrityError, _integrity_error_handler)
     app.add_exception_handler(Exception, _unhandled_error_handler)

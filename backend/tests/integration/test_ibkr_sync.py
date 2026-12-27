@@ -9,10 +9,11 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -20,13 +21,19 @@ from pydantic import SecretStr
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.backup.retention import RAW_EXPIRED_REF, expire_raw_sources
 from app.core.config import Settings
+from app.core.db import transaction
 from app.ingestion import ibkr_sync
 from app.ingestion.enums import SourceType
+from app.ingestion.examples import IBKR_FLEX
+from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES
 from app.ingestion.ibkr_flex_client import FlexRateLimiter, IbkrFlexClient, build_flex_client
-from app.ingestion.models import ImportBatch, SourceFile, StagedRow
+from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
+from app.ingestion.profile_service import create_profile_version
 from app.jobs.enums import JobState
 from app.jobs.models import Job
+from app.ledger.models import JournalEntry
 from tests.support import ibkr_fixtures as statements
 from tests.support.api import api_client
 from tests.support.ibkr_flex_ws_fixtures import (
@@ -97,14 +104,14 @@ def manual_api(settings_db: Settings, ws: uuid.UUID) -> Iterator[TestClient]:
 
 
 def _mock_flex(
-    get_side: list[httpx.Response], send_side: list[httpx.Response] | None = None
+    get_side: list[httpx2.Response], send_side: list[httpx2.Response] | None = None
 ) -> None:
     respx.get(SEND_URL).mock(side_effect=send_side or [xml(send_success())])
     respx.get(GET_URL).mock(side_effect=get_side)
 
 
-def xml(body: bytes) -> httpx.Response:
-    return httpx.Response(200, content=body, headers={"Content-Type": "text/xml"})
+def xml(body: bytes) -> httpx2.Response:
+    return httpx2.Response(200, content=body, headers={"Content-Type": "text/xml"})
 
 
 def _start(api: TestClient, period: dict[str, str] = PERIOD) -> dict[str, Any]:
@@ -303,7 +310,7 @@ def test_no_token_in_logs_during_sync(
     drain(session_factory, flex_settings)
     assert _job(session_factory, started["job"]["id"]).state == JobState.FAILED
     assert _job(session_factory, second["job"]["id"]).state == JobState.SUCCEEDED
-    assert any(r.name == "httpx" for r in caplog.records)
+    assert any(r.name == "httpx2" for r in caplog.records)
     for secret in (FAKE_TOKEN, FAKE_QUERY_ID, REFERENCE_CODE):
         assert secret not in caplog.text
         assert all(secret not in str(r.__dict__) for r in caplog.records)
@@ -384,6 +391,23 @@ def test_manual_upload_malformed_xml_marks_batch_failed(
     assert imported["file_error"] == "malformed_xml"
 
 
+def test_file_above_the_default_limit_is_parsed_when_the_setting_allows_it(
+    settings_db: Settings, session_factory: sessionmaker[Session], ws: uuid.UUID
+) -> None:
+    settings = settings_db.model_copy(update={"import_max_file_bytes": 20 * 1024 * 1024})
+    padded = statements.success() + b"\n" * DEFAULT_MAX_FILE_BYTES
+    with api_client(settings, ws) as client:
+        created = client.post(
+            f"{V1}/imports/ibkr-flex",
+            files={"file": ("statement.xml", padded, "application/xml")},
+        )
+        assert created.status_code == 201, created.text
+        drain(session_factory, settings)
+        imported = client.get(f"{V1}/imports/{created.json()['id']}").json()
+    assert imported["file_error"] is None
+    assert imported["status"] == "validated"
+
+
 @pytest.mark.parametrize(
     ("filename", "data", "code"),
     [
@@ -405,5 +429,189 @@ def test_manual_upload_rejects_non_xml(
     )
     assert response.status_code == 422
     assert response.json()["code"] == code
+    if code == "unsupported_extension":
+        assert response.json()["message"] == "This import only accepts .xml files."
     with session_factory() as s:
         assert s.scalar(select(func.count()).where(SourceFile.workspace_id == ws)) == 0
+
+
+# --------------------------------------------------------------------------- shared staging
+
+
+def _upload_flex(api: TestClient, body: bytes) -> httpx2.Response:
+    return api.post(
+        f"{V1}/imports/ibkr-flex", files={"file": ("statement.xml", body, "application/xml")}
+    )
+
+
+def _sync_flex(
+    api: TestClient, factory: sessionmaker[Session], settings: Settings, body: bytes
+) -> dict[str, Any]:
+    _mock_flex([xml(body)])
+    started = _start(api)
+    drain(factory, settings)
+    sync: dict[str, Any] = api.get(f"{V1}/sync/ibkr/{started['job']['id']}").json()
+    assert sync["job"]["state"] == "succeeded", sync
+    return sync
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+def _run_retention(factory: sessionmaker[Session], settings: Settings, ws: uuid.UUID) -> int:
+    with transaction(factory) as s:
+        return expire_raw_sources(
+            s,
+            ws,
+            blob_dir=settings.blob_dir,
+            retention_days=settings.raw_retention_days,
+            today=_today(),
+        ).expired
+
+
+@respx.mock
+@pytest.mark.parametrize("source", ["upload", "sync"])
+def test_ibkr_file_gets_a_retention_date(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    flex_settings: Settings,
+    fake_time: _FakeTime,
+    ws: uuid.UUID,
+    source: str,
+) -> None:
+    if source == "upload":
+        assert _upload_flex(api, statements.success()).status_code == 201
+        drain(session_factory, flex_settings)
+    else:
+        _sync_flex(api, session_factory, flex_settings, statements.success())
+
+    [stored] = _source_files(session_factory, ws)
+    expected = _today() + timedelta(days=flex_settings.raw_retention_days)
+    assert stored.retention_until == expected
+    retention = api.get(f"{V1}/settings").json()["retention"]
+    assert retention["next_expiry"] == expected.isoformat()
+
+
+@respx.mock
+@pytest.mark.parametrize("source", ["upload", "sync"])
+def test_expired_ibkr_file_is_kept_for_a_full_period_after_it_comes_back(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    flex_settings: Settings,
+    fake_time: _FakeTime,
+    ws: uuid.UUID,
+    source: str,
+) -> None:
+    body = statements.success()
+    first = _upload_flex(api, body)
+    assert first.status_code == 201
+    drain(session_factory, flex_settings)
+    with transaction(session_factory) as s:  # imported long ago, past its retention date
+        s.execute(
+            update(SourceFile)
+            .where(SourceFile.workspace_id == ws)
+            .values(
+                imported_at=datetime.now(UTC) - timedelta(days=200),
+                retention_until=_today() - timedelta(days=110),
+            )
+        )
+    assert _run_retention(session_factory, flex_settings, ws) == 1
+    assert _source_files(session_factory, ws)[0].encrypted_blob_ref == RAW_EXPIRED_REF
+
+    if source == "upload":
+        again = _upload_flex(api, body)
+        assert again.status_code == 200 and again.json()["id"] == first.json()["id"]
+    else:
+        sync = _sync_flex(api, session_factory, flex_settings, body)
+        assert sync["import_id"] == first.json()["id"]
+
+    assert _run_retention(session_factory, flex_settings, ws) == 0
+    [stored] = _source_files(session_factory, ws)
+    assert stored.encrypted_blob_ref != RAW_EXPIRED_REF
+    assert stored.retention_until == _today() + timedelta(days=flex_settings.raw_retention_days)
+
+
+@respx.mock
+def test_sync_of_an_uploaded_file_records_coverage_on_its_import(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    flex_settings: Settings,
+    fake_time: _FakeTime,
+) -> None:
+    body = statements.success()
+    uploaded = _upload_flex(api, body).json()
+    drain(session_factory, flex_settings)
+    before = api.get(f"{V1}/imports/{uploaded['id']}").json()
+
+    sync = _sync_flex(api, session_factory, flex_settings, body)
+
+    assert sync["import_id"] == uploaded["id"]
+    assert sync["coverage"]["coverage"] == "complete"
+    after = api.get(f"{V1}/imports/{uploaded['id']}").json()
+    assert after["counters"] == before["counters"]  # only "sync" was added
+
+
+@pytest.mark.parametrize("profile_first", [True, False])
+def test_same_file_with_and_without_a_profile_is_two_imports_but_posts_once(
+    api: TestClient,
+    session_factory: sessionmaker[Session],
+    flex_settings: Settings,
+    ws: uuid.UUID,
+    profile_first: bool,
+) -> None:
+    """An import is one file read with one profile, so the two uploads stay separate reviews.
+
+    They share the stored file, and the second approval cannot post the same events again.
+    """
+    body = statements.success()
+    with transaction(session_factory) as s:
+        profile_id = create_profile_version(
+            s, workspace_id=ws, name="Synthetic IBKR Flex", configuration=IBKR_FLEX
+        ).id
+
+    def with_profile() -> httpx2.Response:
+        return api.post(
+            f"{V1}/imports",
+            files={"file": ("statement.xml", body, "application/xml")},
+            data={"profile_id": str(profile_id)},
+        )
+
+    def without_profile() -> httpx2.Response:
+        return _upload_flex(api, body)
+
+    uploads = [with_profile, without_profile]
+    if not profile_first:
+        uploads.reverse()
+    created = [send() for send in uploads]
+    assert [r.status_code for r in created] == [201, 201]
+    first, second = (r.json()["id"] for r in created)
+    assert first != second
+    [stored] = _source_files(session_factory, ws)
+    assert stored.retention_until == _today() + timedelta(days=flex_settings.raw_retention_days)
+    drain(session_factory, flex_settings)
+
+    def approve(import_id: str) -> httpx2.Response:
+        revision = api.get(f"{V1}/imports/{import_id}").json()["revision"]
+        return api.post(f"{V1}/imports/{import_id}/approve", json={"revision": revision})
+
+    def ledger_size() -> tuple[int | None, int | None]:
+        with session_factory() as s:
+            return (
+                s.scalar(select(func.count()).where(SourceEvent.workspace_id == ws)),
+                s.scalar(select(func.count()).where(JournalEntry.workspace_id == ws)),
+            )
+
+    assert approve(first).status_code == 201
+    posted = ledger_size()
+    assert posted[0]
+
+    # Both were staged before either was approved: the owner must look at the second one again.
+    stale = approve(second)
+    assert stale.status_code == 409 and stale.json()["code"] == "review_changed"
+    rows = api.get(f"{V1}/imports/{second}/rows").json()["items"]
+    assert {r["status"] for r in rows} == {"duplicate"}
+    repeated = approve(second)
+    assert repeated.status_code == 201, repeated.text
+    assert repeated.json()["accepted"] == 0 and repeated.json()["entry_ids"] == []
+    assert ledger_size() == posted

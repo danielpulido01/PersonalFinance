@@ -129,7 +129,12 @@ def test_missing_fx_gives_partial_result_with_missing_input() -> None:
     assert line.native_value == Decimal("500") and line.reporting_value is None
     assert line.quality_reason == FX_MISSING
     assert result.status == "partial"
-    assert {"kind": "fx", "pair": "USD/CRC", "as_of": "2026-03-31"} in result.missing_inputs
+    assert {
+        "kind": "fx",
+        "pair": "USD/CRC",
+        "as_of": "2026-03-31",
+        "reason": "no_observation",
+    } in result.missing_inputs
 
 
 def test_multi_currency_holdings_and_cash_convert_to_report_currency() -> None:

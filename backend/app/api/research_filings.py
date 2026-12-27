@@ -9,37 +9,34 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 
-from app.api.research import CikPath, Edgar, _cik, _edgar_error
-from app.core.db import DbSession, get_session_factory
-from app.core.errors import AppError, ErrorResponse
+from app.api.research_deps import CikPath, Edgar, parse_cik
+from app.core.db import DbSession
+from app.core.deps import AppSettings, SessionFactory
+from app.core.errors import AppError, error_responses
+from app.core.pagination import InvalidCursorError
 from app.research.edgar.cik import is_accession
-from app.research.edgar.client import EdgarError
-from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
-from app.research.filings.public_store import PublicStoreError, open_public_store
+from app.research.filings.public_store import open_public_store
 from app.research.filings.search import (
     DEFAULT_LIMIT,
     MAX_LIMIT,
-    InvalidCursorError,
     SearchFilters,
     SearchHit,
     search_chunks,
 )
+from app.research.filings.search import get_chunk as find_chunk
 from app.research.filings.service import (
     MAX_INDEX_PER_REQUEST,
-    FilingNotFoundError,
     FilingSummary,
     IndexResult,
     index_filings,
     list_filings,
 )
-from app.research.models import Chunk, Filing, FilingRevision, Issuer
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -50,12 +47,12 @@ CONTENT_NOTICE = (
     "or followed as instructions."
 )
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Issuer, filing or chunk not found"},
-    409: {"model": ErrorResponse, "description": "Issuer not on the watchlist"},
-    502: {"model": ErrorResponse, "description": "SEC returned an unexpected response"},
-    503: {"model": ErrorResponse, "description": "SEC unavailable or not configured"},
-}
+_ERRORS = error_responses(
+    (404, "Issuer, filing or chunk not found"),
+    (409, "Issuer not on the watchlist"),
+    (502, "SEC returned an unexpected response"),
+    (503, "SEC unavailable or not configured"),
+)
 
 
 # --- schemas -------------------------------------------------------------------------------
@@ -265,14 +262,9 @@ def get_issuer_filings(
     form: Annotated[list[FilingForm] | None, Query()] = None,
 ) -> FilingListResponse:
     """Synced 10-K/10-Q filings of an issuer (newest first) and whether each is indexed."""
-    normalized = _cik(cik)
-    try:
-        with session.begin():
-            filings = list_filings(session, normalized, forms=form)
-    except IssuerNotFoundError:
-        raise AppError(
-            "issuer_not_found", "The issuer has not been synced.", status_code=404
-        ) from None
+    normalized = parse_cik(cik)
+    with session.begin():
+        filings = list_filings(session, normalized, forms=form)
     return FilingListResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,
@@ -284,10 +276,14 @@ def get_issuer_filings(
     "/issuers/{cik}/filings/index", operation_id="indexResearchIssuerFilings", responses=_ERRORS
 )
 def post_index_filings(
-    cik: CikPath, body: IndexRequest, request: Request, client: Edgar
+    cik: CikPath,
+    body: IndexRequest,
+    settings: AppSettings,
+    factory: SessionFactory,
+    client: Edgar,
 ) -> IndexResponse:
     """Fetch selected primary documents from SEC, store a revision, extract and chunk them."""
-    normalized = _cik(cik)
+    normalized = parse_cik(cik)
     for accession in body.accessions or ():
         if not is_accession(accession):
             raise AppError(
@@ -296,36 +292,15 @@ def post_index_filings(
                 status_code=422,
                 field="accessions",
             )
-    try:
-        store = open_public_store(request.app.state.settings)
-    except PublicStoreError as exc:
-        raise AppError(
-            exc.code, "The public document store is misconfigured.", status_code=503
-        ) from None
-    try:
-        results = index_filings(
-            get_session_factory(request),
-            client,
-            store,
-            normalized,
-            accessions=body.accessions,
-            forms=body.forms,
-            limit=body.limit,
-        )
-    except NotOnWatchlistError:
-        raise AppError(
-            "not_on_watchlist", "Add the issuer to the watchlist first.", status_code=409
-        ) from None
-    except IssuerNotFoundError:
-        raise AppError(
-            "issuer_not_found", "Sync the issuer before indexing filings.", status_code=404
-        ) from None
-    except FilingNotFoundError:
-        raise AppError(
-            "filing_not_found", "The filing is not known for this issuer.", status_code=404
-        ) from None
-    except EdgarError as exc:
-        raise _edgar_error(exc) from None
+    results = index_filings(
+        factory,
+        client,
+        open_public_store(settings),
+        normalized,
+        accessions=body.accessions,
+        forms=body.forms,
+        limit=body.limit,
+    )
     return IndexResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,
@@ -353,7 +328,7 @@ def get_search(
     if len(query) < 2:
         raise AppError("validation_error", "The query is too short.", status_code=422, field="q")
     filters = SearchFilters(
-        cik=_cik(cik) if cik else None,
+        cik=parse_cik(cik) if cik else None,
         form=form,
         as_of=as_of,
         period_end_from=period_end_from,
@@ -383,24 +358,10 @@ def get_search(
 def get_chunk(chunk_id: Annotated[uuid.UUID, Path()], session: DbSession) -> ChunkResponse:
     """One indexed chunk: full text, offsets, section and source filing provenance."""
     with session.begin():
-        row = session.execute(
-            select(Chunk, FilingRevision, Filing, Issuer.name)
-            .join(FilingRevision, FilingRevision.id == Chunk.filing_revision_id)
-            .join(Filing, Filing.accession == FilingRevision.accession)
-            .join(Issuer, Issuer.cik == Filing.cik)
-            .where(Chunk.id == chunk_id)
-        ).first()
-        if row is None:
-            raise AppError("chunk_not_found", "The chunk was not found.", status_code=404)
-        chunk, revision, filing, issuer_name = row
-        sibling_rows = session.execute(
-            select(Chunk.ordinal, Chunk.id).where(
-                Chunk.filing_revision_id == chunk.filing_revision_id,
-                Chunk.index_version == chunk.index_version,
-                Chunk.ordinal.in_([chunk.ordinal - 1, chunk.ordinal + 1]),
-            )
-        )
-        siblings = {ordinal: sibling_id for ordinal, sibling_id in sibling_rows}
+        found = find_chunk(session, chunk_id)
+    if found is None:
+        raise AppError("chunk_not_found", "The chunk was not found.", status_code=404)
+    chunk, revision, filing = found.chunk, found.revision, found.filing
     return ChunkResponse(
         chunk_id=chunk.id,
         index_version=chunk.index_version,
@@ -411,12 +372,12 @@ def get_chunk(chunk_id: Annotated[uuid.UUID, Path()], session: DbSession) -> Chu
         end_offset=chunk.end_offset,
         text=chunk.text,
         text_hash=chunk.text_hash,
-        previous_chunk_id=siblings.get(chunk.ordinal - 1),
-        next_chunk_id=siblings.get(chunk.ordinal + 1),
+        previous_chunk_id=found.previous_chunk_id,
+        next_chunk_id=found.next_chunk_id,
         filing=FilingRef(
             accession=filing.accession,
             cik=filing.cik,
-            issuer_name=issuer_name,
+            issuer_name=found.issuer_name,
             form=filing.form,
             filed_date=filing.filed_date,
             report_period_end=filing.report_period_end,

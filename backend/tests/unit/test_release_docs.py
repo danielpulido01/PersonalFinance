@@ -1,5 +1,5 @@
 """Release documentation gates (WI-24): ADRs, architecture, calculations, runbook, threat model,
-screenshots, drill record, README sections, changelog and version consistency.
+screenshots, drill record, README sections, changelog, version and outbound provider consistency.
 
 These checks keep the shipped docs complete and their internal links valid; they read only
 committed files (no network, no Docker).
@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from app import __version__
+from app.providers import PROVIDERS
 
 REPO = Path(__file__).resolve().parents[3]
 DOCS = REPO / "docs"
@@ -29,6 +30,13 @@ ADRS = {
     "005": "valuation",
     "006": "llm",
     "007": "fx",
+}
+#: Provider named by ADR 006 ("Live requests go only to ...") -> key in ``app.providers``.
+ADR_006_PROVIDERS = {
+    "SEC": "sec_edgar",
+    "FRED": "fred",
+    "IBKR Flex": "ibkr_flex",
+    "the optional model": "anthropic",
 }
 SCREENSHOTS = [
     "01-login",
@@ -107,6 +115,16 @@ def test_calculations_cover_every_metric_and_policy() -> None:
         "known approximations",
     ):
         assert term in text, f"calculations doc lacks {term!r}"
+
+
+def test_providers_allowed_by_adr_006_are_in_the_provider_table() -> None:
+    """The Settings page lists what ADR 006 allows: neither may gain a provider alone."""
+    text = " ".join(_text(next((DOCS / "adr").glob("006-*.md"))).split())
+    sentence = re.search(r"Live requests go only to (.+?)\. Demo,", text)
+    assert sentence, "ADR 006 no longer states the allowed providers; update this test"
+    allowed = set(re.split(r", | and ", re.sub(r" \([^)]*\)", "", sentence[1])))
+    assert allowed == set(ADR_006_PROVIDERS)
+    assert {p.key for p in PROVIDERS} == set(ADR_006_PROVIDERS.values())
 
 
 def test_runbook_covers_operations_and_connectors() -> None:

@@ -2,6 +2,8 @@
 
 * **Enqueue** is idempotent: ``idempotency_key`` is UNIQUE, so enqueueing the same logical work
   twice returns the existing job (``INSERT ... ON CONFLICT DO NOTHING``).
+* **Exclusive enqueue** (:func:`enqueue_exclusive`) keeps at most one active job of a type per
+  workspace: it takes an advisory lock before it looks for an active job.
 * **Claim** uses ``SELECT ... FOR UPDATE SKIP LOCKED``: concurrent workers never claim the same
   row. A claim sets ``state=running``, increments ``attempts`` and grants a lease
   (``lease_until``). A ``running`` job whose lease expired (crashed/stalled worker) is
@@ -15,8 +17,10 @@
 Jobs are at-least-once; handlers must be idempotent. Rows hold ids and codes only: never
 secrets, raw file content, descriptions or amounts.
 
-Every function runs inside the caller's transaction and never commits. Times are explicit
-(``now``) so tests can simulate lease expiry without sleeping.
+Every function runs inside the caller's transaction and never commits. All times come from the
+database clock (:func:`db_now`), like the default ``next_run_at`` of a new job: an application
+host whose clock differs must not see a new job as "not due yet" or a live lease as expired.
+Tests pass ``now`` explicitly to simulate lease expiry without sleeping.
 """
 
 from __future__ import annotations
@@ -24,13 +28,15 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.jobs.enums import JobState
+from app.core.db import advisory_xact_lock
+from app.core.http import exponential_backoff
+from app.jobs.enums import ACTIVE_JOB_STATES, JobState
 from app.jobs.models import Job
 
 DEFAULT_MAX_ATTEMPTS = 5
@@ -40,17 +46,18 @@ _CODE = re.compile(r"^[a-z0-9_.]{1,64}$")
 _KEY = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
 
 
-def utcnow() -> datetime:
-    return datetime.now(UTC)
+def db_now(session: Session) -> datetime:
+    """The database's current time. Not ``now()``, which is when the transaction began: a job
+    finishes in the same transaction as its handler, which may have run for minutes."""
+    now: datetime = session.execute(select(func.clock_timestamp())).scalar_one()
+    return now
 
 
 def backoff_seconds(
     attempt: int, *, base: float = BACKOFF_BASE_SECONDS, cap: float = BACKOFF_CAP_SECONDS
 ) -> float:
     """Delay before retry number ``attempt`` (1-based): ``base * 2**(attempt-1)``, capped."""
-    if attempt < 1:
-        raise ValueError("attempt must be >= 1")
-    return float(min(cap, base * (2 ** min(attempt - 1, 32))))
+    return exponential_backoff(attempt, base=base, cap=cap)
 
 
 def safe_code(code: str) -> str:
@@ -106,8 +113,37 @@ def enqueue(
         job = session.get(Job, new_id)
         assert job is not None  # noqa: S101 - just inserted
         return job, True
-    existing = session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).one()
+    existing = job_by_key(session, idempotency_key)
+    assert existing is not None  # noqa: S101 - the key conflicted
     return existing, False
+
+
+def enqueue_exclusive(
+    session: Session,
+    *,
+    job_type: str,
+    workspace_id: uuid.UUID,
+    resource_id: str | None = None,
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+) -> tuple[Job, bool]:
+    """Queue a job unless the workspace has an active one of this type. Returns ``(job, reused)``.
+
+    The lock is held until the caller's transaction ends, so a simultaneous request waits for
+    the commit and then sees the job. This only covers jobs queued through this function.
+    """
+    advisory_xact_lock(session, f"enqueue_exclusive:{job_type}:{workspace_id}")
+    active = active_job(session, workspace_id, job_type)
+    if active is not None:
+        return active, True
+    job, _ = enqueue(
+        session,
+        job_type=job_type,
+        idempotency_key=f"{job_type}:{workspace_id}:{uuid.uuid4()}",
+        resource_id=resource_id,
+        workspace_id=workspace_id,
+        max_attempts=max_attempts,
+    )
+    return job, False
 
 
 def claim(
@@ -121,7 +157,7 @@ def claim(
 
     The caller must commit right away so the lease becomes visible to other workers.
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     while True:
         stmt = (
             select(Job)
@@ -177,7 +213,7 @@ def heartbeat(
     now: datetime | None = None,
 ) -> bool:
     """Renew the lease of the attempt we hold. ``False`` means the lease was lost."""
-    now = now or utcnow()
+    now = now or db_now(session)
     renewed = session.scalar(
         update(Job)
         .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
@@ -194,7 +230,7 @@ def complete(
 
     Call it in the same transaction as the handler's writes so both commit (or neither does).
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     done = session.scalar(
         update(Job)
         .where(*_fenced(job_id, attempt))  # type: ignore[arg-type]
@@ -217,7 +253,7 @@ def record_failure(
 
     Returns the new state, or ``None`` when fenced out.
     """
-    now = now or utcnow()
+    now = now or db_now(session)
     job = session.scalars(
         select(Job).where(*_fenced(job_id, attempt)).with_for_update()  # type: ignore[arg-type]
     ).first()
@@ -235,7 +271,42 @@ def record_failure(
     return job.state
 
 
-def get_job(session: Session, job_id: uuid.UUID, *, workspace_id: uuid.UUID) -> Job | None:
+def get_job(
+    session: Session, job_id: uuid.UUID, *, workspace_id: uuid.UUID, job_type: str | None = None
+) -> Job | None:
+    stmt = select(Job).where(Job.id == job_id, Job.workspace_id == workspace_id)
+    if job_type is not None:
+        stmt = stmt.where(Job.job_type == job_type)
+    return session.scalars(stmt).first()
+
+
+def job_by_key(session: Session, idempotency_key: str) -> Job | None:
+    return session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).first()
+
+
+def active_job(session: Session, workspace_id: uuid.UUID, job_type: str) -> Job | None:
+    """The workspace's newest queued or running job of this type."""
     return session.scalars(
-        select(Job).where(Job.id == job_id, Job.workspace_id == workspace_id)
+        select(Job)
+        .where(
+            Job.workspace_id == workspace_id,
+            Job.job_type == job_type,
+            Job.state.in_(ACTIVE_JOB_STATES),
+        )
+        .order_by(Job.created_at.desc(), Job.id.desc())
+        .limit(1)
     ).first()
+
+
+def latest_job(
+    session: Session, workspace_id: uuid.UUID, job_type: str, *, succeeded: bool = False
+) -> Job | None:
+    """The workspace's last created job of this type, or the last one to finish successfully."""
+    stmt = select(Job).where(Job.workspace_id == workspace_id, Job.job_type == job_type)
+    if succeeded:
+        stmt = stmt.where(Job.state == JobState.SUCCEEDED).order_by(
+            Job.finished_at.desc().nulls_last()
+        )
+    else:
+        stmt = stmt.order_by(Job.created_at.desc(), Job.id.desc())
+    return session.scalars(stmt.limit(1)).first()

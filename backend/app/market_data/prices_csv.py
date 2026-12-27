@@ -26,17 +26,15 @@ from decimal import Decimal
 from typing import Final, Literal, cast
 
 from app.core.money import to_storage_rate
-from app.ingestion.errors import FileErrorCode, ImportFileError
-from app.ingestion.parsing import clean_text, parse_currency, parse_date_text, parse_decimal_text
-from app.ingestion.profiles import NumberFormat
-from app.market_data.fx_csv import (
-    MAX_SOURCE_LENGTH,
-    FxRowError,
-    _decode,
-    _is_blank,
-    _records,
-    _RowParser,
+from app.market_data.csv_feed import MAX_SOURCE_LENGTH, read_feed, text_parser
+from app.tabular.parsing import (
+    NumberFormat,
+    clean_text,
+    parse_currency,
+    parse_date_text,
+    parse_decimal_text,
 )
+from app.tabular.reader import RowIssue
 
 PriceNamespace = Literal["ISIN", "IBKR_CONID", "ticker_exchange"]
 NAMESPACES: Final[dict[str, PriceNamespace]] = {
@@ -49,8 +47,6 @@ _REQUIRED: Final = ("date", "instrument", "currency", "close")
 _OPTIONAL: Final = ("adjusted_close", "source")
 _NUMBERS: Final = NumberFormat(decimal_separator=".")
 _DATE_FORMATS: Final = ("%Y-%m-%d",)
-
-PriceRowError = FxRowError
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +80,7 @@ class PriceImportRow:
 @dataclass(slots=True)
 class PriceCsvParseResult:
     rows: list[PriceImportRow] = field(default_factory=list)
-    errors: list[PriceRowError] = field(default_factory=list)
+    errors: list[RowIssue] = field(default_factory=list)
     records_read: int = 0
     duplicates_collapsed: int = 0
 
@@ -109,62 +105,34 @@ def _price(raw: str) -> Decimal:
     return to_storage_rate(parse_decimal_text(raw, _NUMBERS))
 
 
-def _source_text(raw: str) -> str:
-    return clean_text(raw, max_length=MAX_SOURCE_LENGTH)
-
-
-def _header_index(header: list[str]) -> dict[str, int]:
-    index: dict[str, int] = {}
-    for position, raw in enumerate(header):
-        name = raw.strip().lstrip("\ufeff").casefold()
-        if name not in _REQUIRED and name not in _OPTIONAL:
-            continue
-        if name in index:
-            raise ImportFileError(FileErrorCode.DUPLICATE_COLUMNS, detail=name)
-        index[name] = position
-    missing = [name for name in _REQUIRED if name not in index]
-    if missing:
-        raise ImportFileError(FileErrorCode.MISSING_COLUMNS, detail=", ".join(missing))
-    return index
+def _header_name(raw: str) -> str:
+    return raw.strip().lstrip("\ufeff").casefold()
 
 
 def parse_prices_csv(data: bytes, *, default_source: str | None = None) -> PriceCsvParseResult:
     """Parse and validate. Raises :class:`ImportFileError` when the whole file is unusable."""
     if default_source is not None:
         default_source = clean_text(default_source, max_length=MAX_SOURCE_LENGTH) or None
-    records = _records(_decode(data), ",")
-    position = 0
-    while position < len(records) and (
-        _is_blank(records[position][1]) or records[position][1][0].lstrip().startswith("#")
-    ):
-        position += 1
-    if position >= len(records):
-        raise ImportFileError(FileErrorCode.MISSING_HEADER)
-    header = records[position][1]
-    index = _header_index(header)
-
     result = PriceCsvParseResult()
     seen: dict[tuple[InstrumentKey, date, str], PriceImportRow] = {}
-    for number, row in records[position + 1 :]:
-        if _is_blank(row):
-            continue
+    readers = read_feed(
+        data, delimiter=",", header_name=_header_name, required=_REQUIRED, optional=_OPTIONAL
+    )
+    for p in readers:
         result.records_read += 1
-        p = _RowParser(number, row, index)
-        if len(row) > len(header):
-            p.fail(None, "extra_cells")
         day = p.parse("date", lambda raw: parse_date_text(raw, _DATE_FORMATS))
         instrument = p.parse("instrument", parse_instrument_key)
         currency = p.parse("currency", parse_currency)
         close = p.parse("close", _price)
         adjusted = p.parse("adjusted_close", _price, required=False)
-        source = p.parse("source", _source_text, required=False) or default_source
+        source = p.parse("source", text_parser(MAX_SOURCE_LENGTH), required=False) or default_source
         if source is None:
             p.fail("source", "missing_source")
         if p.errors:
             result.errors.extend(p.errors)
             continue
         item = PriceImportRow(
-            number,
+            p.number,
             cast(InstrumentKey, instrument),
             cast(date, day),
             cast(str, currency),
@@ -179,5 +147,5 @@ def parse_prices_csv(data: bytes, *, default_source: str | None = None) -> Price
         elif previous.values == item.values:
             result.duplicates_collapsed += 1
         else:
-            result.errors.append(PriceRowError(number, "close", "conflicting_duplicate"))
+            result.errors.append(RowIssue(p.number, "close", "conflicting_duplicate"))
     return result

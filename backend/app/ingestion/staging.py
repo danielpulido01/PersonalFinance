@@ -6,7 +6,9 @@ Flow (blueprint section 4, steps 1-4):
    macro/zip-bomb checks, streamed SHA-256), stores the bytes encrypted in the private blob
    store under an opaque id, records ``private.source_file`` (UQ(workspace, sha256)) and an
    ``import_batch``, and enqueues an idempotent ``import.parse`` job. Uploading the exact same
-   bytes again with the same profile is a no-op that returns the existing batch.
+   bytes again with the same profile is a no-op that returns the existing batch. Everything
+   after validation is :func:`stage_validated`, shared with profile-less IBKR files
+   (:mod:`app.ingestion.ibkr_staging`).
 2. :func:`parse_import_job` (worker) runs the adapter and writes one ``staged_row`` per data
    row: normalized fields, fingerprint, external id, row error code, duplicate classification
    (:mod:`app.ingestion.dedup`) and a *reference* to the raw row inside the encrypted source
@@ -22,19 +24,22 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from typing import Any, BinaryIO
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.backup.retention import RAW_EXPIRED_REF
+from app.core.db import advisory_xact_lock
 from app.core.errors import AppError
+from app.core.scoped import find_scoped, get_scoped
 from app.core.storage import BlobStore, StorageError, open_blob_store
 from app.ingestion import broker_staging
 from app.ingestion.adapters import adapter_for
-from app.ingestion.contracts import CashTransactionEvent, ImportResult
+from app.ingestion.contracts import CashTransactionEvent, ImportResult, TypedEvent
 from app.ingestion.dedup import ExistingEvent, RowIdentity, classify_rows
 from app.ingestion.enums import (
     ImportStage,
@@ -42,16 +47,24 @@ from app.ingestion.enums import (
     SourceType,
     StagedRowStatus,
 )
-from app.ingestion.errors import ImportFileError
 from app.ingestion.examples import ibkr_flex_ref
-from app.ingestion.file_validation import validate_upload
+from app.ingestion.file_validation import ValidatedFile, validate_upload
 from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
+from app.ingestion.review import (
+    EventRow,
+    RowClassification,
+    advance_stage,
+    apply_classification,
+    audit_batch,
+    build_staged_rows,
+    finish_parse,
+)
 from app.intelligence.categorization.service import annotate_staged_rows
 from app.jobs.models import Job
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue, job_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import AccountStatus, AccountSubtype
 from app.ledger.models import Account
@@ -61,16 +74,12 @@ from app.ledger.reconciliation import (
     persist_statement_balances,
 )
 from app.ledger.service import CASH_SUBTYPES, audit
+from app.tabular.errors import ImportFileError
 
 PARSE_JOB_TYPE = "import.parse"
 #: Source namespace of bank/card statement IDs (scoped to the account by the UQ constraint).
 STATEMENT_NAMESPACE = "statement"
 CASH_EVENT_TYPE = "cash_transaction"
-
-#: Row statuses whose duplicate classification is (re)computed against the database.
-CLASSIFIABLE = frozenset(
-    {StagedRowStatus.VALID, StagedRowStatus.DUPLICATE, StagedRowStatus.DUPLICATE_CANDIDATE}
-)
 
 
 def _not_found(what: str) -> AppError:
@@ -104,11 +113,9 @@ def _source_type(config: ImportProfileConfig, account: Account) -> SourceType:
 def load_import_account(
     session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID
 ) -> Account:
-    account = session.scalars(
-        select(Account).where(Account.workspace_id == workspace_id, Account.id == account_id)
-    ).first()
-    if account is None:
-        raise _not_found("account")
+    account = get_scoped(
+        session, Account, account_id, workspace_id, message="The account was not found."
+    )
     if (
         account.status != AccountStatus.ACTIVE
         or account.subtype not in CASH_SUBTYPES
@@ -134,7 +141,7 @@ def store_source_file(
     source_type: SourceType,
     parser_version: str,
     store: BlobStore,
-    retention_until: date | None = None,
+    retention_until: date | None,
 ) -> SourceFile:
     """Get or create the ``source_file`` for these bytes (stored encrypted once).
 
@@ -196,13 +203,13 @@ def create_import(
     profiles take no ``account_id``: broker accounts are resolved per account alias at approval
     (:mod:`app.portfolio.broker_import`).
     """
-    profile = session.scalars(
-        select(ImportProfile).where(
-            ImportProfile.workspace_id == workspace_id, ImportProfile.id == profile_id
-        )
-    ).first()
-    if profile is None:
-        raise _not_found("import profile")
+    profile = get_scoped(
+        session,
+        ImportProfile,
+        profile_id,
+        workspace_id,
+        message="The import profile was not found.",
+    )
     ref = to_ref(profile)
     config = ref.configuration
     account: Account | None = None
@@ -231,40 +238,91 @@ def create_import(
         )
     except ImportFileError as exc:
         raise file_error(exc) from None
-    parser_version = parser_version_for(config)
-    # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"import_upload:{workspace_id}:{validated.sha256}"},
+    return stage_validated(
+        session,
+        workspace_id,
+        file=validated,
+        source_type=source_type,
+        parser_version=parser_version_for(config),
+        profile_id=profile.id,
+        account_id=account.id if account is not None else None,
+        store=store,
+        retention_until=retention_until,
+        actor=actor,
     )
+
+
+def stage_validated(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    file: ValidatedFile,
+    source_type: SourceType,
+    parser_version: str,
+    profile_id: uuid.UUID | None,
+    account_id: uuid.UUID | None,
+    store: BlobStore,
+    retention_until: date | None,
+    counters: dict[str, Any] | None = None,
+    actor: str,
+) -> CreatedImport:
+    """Store a validated file once and get or create its batch and parse job (flushes only).
+
+    A batch is one file read with one profile (or none) and one parser version, so the same
+    bytes staged with another profile are a separate batch of the same source file; duplicate
+    classification keeps their events from being posted twice. ``counters`` seeds a new batch
+    and is merged into the counters of an existing one. An existing batch of another account is
+    refused with ``import_account_mismatch`` (409) instead of being returned.
+    """
+    # Serialize concurrent uploads of the same bytes (the batch UQ is a backstop).
+    advisory_xact_lock(session, f"import_upload:{workspace_id}:{file.sha256}")
+    existing = session.scalars(
+        select(ImportBatch)
+        .join(
+            SourceFile,
+            (SourceFile.workspace_id == ImportBatch.workspace_id)
+            & (SourceFile.id == ImportBatch.file_id),
+        )
+        .where(
+            ImportBatch.workspace_id == workspace_id,
+            SourceFile.content_sha256 == file.sha256,
+            ImportBatch.profile_id.is_not_distinct_from(profile_id),
+            ImportBatch.parser_version == parser_version,
+        )
+    ).first()
+    # Checked before the file is stored, so a refused upload leaves no blob behind.
+    if existing is not None and existing.account_id != account_id:
+        raise AppError(
+            "import_account_mismatch",
+            "This file was already uploaded to a different account with this import profile."
+            " To import it into this account, save a new version of the profile and upload the"
+            " file with that version.",
+            status_code=409,
+            field="account_id",
+        )
     source_file = store_source_file(
         session,
         workspace_id,
-        data=validated.data,
-        sha256=validated.sha256,
+        data=file.data,
+        sha256=file.sha256,
         source_type=source_type,
         parser_version=parser_version,
         store=store,
         retention_until=retention_until,
     )
-    existing = session.scalars(
-        select(ImportBatch).where(
-            ImportBatch.workspace_id == workspace_id,
-            ImportBatch.file_id == source_file.id,
-            ImportBatch.profile_id == profile.id,
-            ImportBatch.parser_version == parser_version,
-        )
-    ).first()
     if existing is not None:
+        if counters:
+            existing.counters = {**existing.counters, **counters}
+            session.flush()
         return CreatedImport(existing, parse_job_for(session, existing), created=False)
     batch = ImportBatch(
         workspace_id=workspace_id,
         file_id=source_file.id,
-        account_id=account.id if account is not None else None,
-        profile_id=profile.id,
+        account_id=account_id,
+        profile_id=profile_id,
         parser_version=parser_version,
         status=ImportStage.UPLOADED,
-        counters={},
+        counters=counters or {},
         reconciliation_status=ReconciliationStatus.PENDING,
         revision=1,
     )
@@ -283,9 +341,7 @@ def create_import(
 
 
 def parse_job_for(session: Session, batch: ImportBatch) -> Job | None:
-    return session.scalars(
-        select(Job).where(Job.idempotency_key == f"{PARSE_JOB_TYPE}:{batch.id}")
-    ).first()
+    return job_by_key(session, f"{PARSE_JOB_TYPE}:{batch.id}")
 
 
 # --------------------------------------------------------------------------- parse
@@ -348,69 +404,29 @@ def _event_fields(event: CashTransactionEvent) -> dict[str, Any]:
     }
 
 
-def _staged_rows(
-    batch: ImportBatch, account: Account, result: ImportResult, blob_ref: str
-) -> list[StagedRow]:
-    rows: dict[int, StagedRow] = {}
-    for err in result.row_errors:
-        row = rows.get(err.row_number)
-        detail = {"code": err.code.value, "column": err.column}
-        if row is None:
-            rows[err.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=err.row_number,
-                raw_payload_ref=f"{blob_ref}#row={err.row_number}",
-                normalized={"errors": [detail]},
-                status=StagedRowStatus.INVALID,
-                error_code=err.code.value,
-            )
-        else:
-            row.normalized = {"errors": [*row.normalized.get("errors", []), detail]}
-    for event in result.typed_events:
-        if event.row_number in rows:
-            continue  # an invalid row never also becomes an event
-        if not isinstance(event, CashTransactionEvent):
-            rows[event.row_number] = StagedRow(
-                workspace_id=batch.workspace_id,
-                batch_id=batch.id,
-                row_number=event.row_number,
-                raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-                normalized={"errors": [{"code": "unsupported_event_type", "column": None}]},
-                status=StagedRowStatus.INVALID,
-                error_code="unsupported_event_type",
-            )
-            continue
-        fields = _event_fields(event)
-        status, code = StagedRowStatus.PENDING, None
-        if event.currency != account.currency:
-            status, code = StagedRowStatus.INVALID, "account_currency_mismatch"
-            fields["errors"] = [{"code": code, "column": "currency"}]
-        rows[event.row_number] = StagedRow(
-            workspace_id=batch.workspace_id,
-            batch_id=batch.id,
-            row_number=event.row_number,
-            raw_payload_ref=f"{blob_ref}#row={event.row_number}",
-            normalized=fields,
-            fingerprint=row_fingerprint(
-                account_id=account.id,
-                booked_date=event.booked_date,
-                amount=event.amount,
-                currency=event.currency,
-                description=event.description,
-                reference=event.reference,
-            ),
-            external_id=event.external_id,
-            status=status,
-            error_code=code,
-        )
-    return [rows[n] for n in sorted(rows)]
+def _event_row(account: Account, event: TypedEvent) -> EventRow | None:
+    if not isinstance(event, CashTransactionEvent):
+        return None
+    fields = _event_fields(event)
+    code = None
+    if event.currency != account.currency:
+        code = "account_currency_mismatch"
+        fields["errors"] = [{"code": code, "column": "currency"}]
+    fingerprint = row_fingerprint(
+        account_id=account.id,
+        booked_date=event.booked_date,
+        amount=event.amount,
+        currency=event.currency,
+        description=event.description,
+        reference=event.reference,
+    )
+    return EventRow(fields, fingerprint, event.external_id, error_code=code)
 
 
 def classify_staged(
     session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
-) -> dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]]:
-    """Fresh classification of the classifiable rows: ``row_number -> (status, dup, k)``."""
+) -> dict[int, RowClassification]:
+    """Fresh classification of the classifiable rows, by row number."""
     assert batch.account_id is not None  # noqa: S101 - statement batches always have one
     targets = [r for r in rows if r.fingerprint is not None and r.status != StagedRowStatus.INVALID]
     existing = load_existing_events(
@@ -424,59 +440,15 @@ def classify_staged(
         [RowIdentity(r.row_number, r.fingerprint or "", r.external_id) for r in targets],
         existing,
     )
-    return {c.row_number: (c.status, c.as_json(), c.occurrence_in_file) for c in result}
-
-
-def apply_classification(
-    rows: Sequence[StagedRow],
-    fresh: dict[int, tuple[StagedRowStatus, dict[str, Any] | None, int]],
-) -> bool:
-    """Write classification into pending/classifiable rows; returns True if anything changed."""
-    changed = False
-    for row in rows:
-        if row.row_number not in fresh:
-            continue
-        if row.status not in CLASSIFIABLE and row.status != StagedRowStatus.PENDING:
-            continue
-        status, dup, k = fresh[row.row_number]
-        normalized = dict(row.normalized)
-        if row.status != status or normalized.get("duplicate") != dup:
-            changed = changed or row.status != StagedRowStatus.PENDING
-            row.status = status
-            normalized["duplicate"] = dup
-            normalized["occurrence_in_file"] = k
-            row.normalized = normalized
-    return changed
-
-
-def counters_for(rows: Sequence[StagedRow]) -> dict[str, int]:
-    def count(*statuses: StagedRowStatus) -> int:
-        return sum(1 for r in rows if r.status in statuses)
-
     return {
-        "rows": len(rows),
-        "valid": count(StagedRowStatus.VALID),
-        "invalid": count(StagedRowStatus.INVALID),
-        "duplicates": count(StagedRowStatus.DUPLICATE),
-        "duplicate_candidates": count(StagedRowStatus.DUPLICATE_CANDIDATE),
+        c.row_number: RowClassification(c.status, c.as_json(), c.occurrence_in_file) for c in result
     }
-
-
-def review_stage(counts: dict[str, int]) -> ImportStage:
-    """``review_required`` when anything needs a look (errors, duplicates), else ``validated``."""
-    if counts["invalid"] or counts["duplicates"] or counts["duplicate_candidates"]:
-        return ImportStage.REVIEW_REQUIRED
-    return ImportStage.VALIDATED
 
 
 def _lock_batch(
     session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID
 ) -> ImportBatch | None:
-    return session.scalars(
-        select(ImportBatch)
-        .where(ImportBatch.workspace_id == workspace_id, ImportBatch.id == batch_id)
-        .with_for_update()
-    ).first()
+    return find_scoped(session, ImportBatch, batch_id, workspace_id, for_update=True)
 
 
 def lock_batch(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
@@ -488,10 +460,7 @@ def lock_batch(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -
 
 def lock_account_imports(session: Session, workspace_id: uuid.UUID, account_id: uuid.UUID) -> None:
     """Serialize duplicate classification + event creation per account (transaction-scoped)."""
-    session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"import_account:{workspace_id}:{account_id}"},
-    )
+    advisory_xact_lock(session, f"import_account:{workspace_id}:{account_id}")
 
 
 def parse_batch(
@@ -521,20 +490,18 @@ def parse_batch(
     except StorageError as exc:
         raise RetryableJobError(exc.code) from None
     try:
-        result = adapter_for(ref.configuration.format).parse(io.BytesIO(data), ref)
+        # The configured size limit was enforced at upload; stored bytes always fit.
+        adapter = adapter_for(ref.configuration.format, max_bytes=len(data))
+        result = adapter.parse(io.BytesIO(data), ref)
     except ImportFileError as exc:
-        batch.status = ImportStage.FAILED
-        batch.counters = {**preserved, "file_error": exc.code.value}
+        advance_stage(batch, ImportStage.FAILED)
+        batch.counters = {
+            **preserved,
+            "file_error": exc.code.value,
+            "file_error_detail": exc.detail,
+        }
         batch.revision += 1
-        audit(
-            session,
-            workspace_id,
-            "import_batch.failed",
-            "import_batch",
-            batch.id,
-            actor="worker",
-            reason_code=exc.code.value,
-        )
+        audit_batch(session, batch, "failed", actor="worker", reason=exc.code.value)
         session.flush()
         return batch
     if isinstance(ref.configuration, IbkrFlexProfileConfig):
@@ -548,30 +515,21 @@ def parse_batch(
         )
     if account is None:
         raise PermanentJobError("import_batch_incomplete")
-    rows = _staged_rows(batch, account, result, source_file.encrypted_blob_ref)
+    rows = build_staged_rows(
+        batch, result, source_file.encrypted_blob_ref, partial(_event_row, account)
+    )
     apply_classification(rows, classify_staged(session, batch, rows))
     annotate_staged_rows(session, workspace_id, account, rows)  # WI-09 category suggestions
     session.add_all(rows)
-    counts = counters_for(rows)
     balances = persist_statement_balances(session, batch, account, result)
-    batch.counters = {
-        **counts,
-        "balances_reported": len(result.balance_snapshots),
-        "period_start": _iso(result.manifest.reported_period_start),
-        "period_end": _iso(result.manifest.reported_period_end),
-        STATEMENT_BALANCES_KEY: balances,
-    }
-    # Reconciled after approval (app.ledger.reconciliation); without both statement balances
-    # the batch can only ever be "unverified", never "reconciled".
-    batch.reconciliation_status = (
-        ReconciliationStatus.PENDING
-        if has_statement_balances(balances)
-        else ReconciliationStatus.UNVERIFIED
+    finish_parse(
+        session,
+        batch,
+        result,
+        rows,
+        counters={STATEMENT_BALANCES_KEY: balances},
+        verifiable=has_statement_balances(balances),
     )
-    batch.status = review_stage(counts)  # uploaded -> validated (-> review_required)
-    batch.revision += 1
-    audit(session, workspace_id, "import_batch.parsed", "import_batch", batch.id, actor="worker")
-    session.flush()
     return batch
 
 
@@ -582,57 +540,32 @@ def _parse_broker(
     blob_ref: str,
     required_sections: Sequence[str],
     *,
-    preserved: dict[str, Any] | None = None,
+    preserved: dict[str, Any],
 ) -> ImportBatch:
     """Stage an IBKR report: one row per broker event; report facts kept for approval."""
     rows = broker_staging.staged_broker_rows(batch, result, blob_ref)
     batch.counters = {
-        **(preserved or {}),
-        "broker": broker_staging.broker_snapshot(result, required_sections),
+        **preserved,
+        "broker": broker_staging.broker_report(result, required_sections).model_dump(mode="json"),
     }
     lanes = sorted({r.normalized["account_alias"] for r in rows if r.fingerprint})
     for alias in lanes:
-        session.execute(
-            text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-            {"k": f"import_broker:{batch.workspace_id}:{alias}"},
-        )
-    broker_staging.apply_broker_classification(
-        rows, broker_staging.classify_broker_staged(session, batch, rows)
-    )
+        advisory_xact_lock(session, f"import_broker:{batch.workspace_id}:{alias}")
+    apply_classification(rows, broker_staging.classify_broker_staged(session, batch, rows))
     session.add_all(rows)
-    counts = counters_for(rows)
-    issues = len(result.issues)
-    batch.counters = {
-        **batch.counters,
-        **counts,
-        "issues": issues,
-        "balances_reported": len(result.balance_snapshots),
-        "positions_reported": len(result.position_snapshots),
-        "period_start": _iso(result.manifest.reported_period_start),
-        "period_end": _iso(result.manifest.reported_period_end),
-    }
-    batch.reconciliation_status = (
-        ReconciliationStatus.PENDING
-        if result.balance_snapshots or result.position_snapshots
-        else ReconciliationStatus.UNVERIFIED
-    )
-    stage = review_stage(counts)
-    batch.status = ImportStage.REVIEW_REQUIRED if issues else stage
-    batch.revision += 1
-    audit(
+    finish_parse(
         session,
-        batch.workspace_id,
-        "import_batch.parsed",
-        "import_batch",
-        batch.id,
-        actor="worker",
+        batch,
+        result,
+        rows,
+        counters={
+            **batch.counters,
+            "issues": len(result.issues),
+            "positions_reported": len(result.position_snapshots),
+        },
+        verifiable=bool(result.balance_snapshots or result.position_snapshots),
     )
-    session.flush()
     return batch
-
-
-def _iso(value: Any) -> str | None:
-    return value.isoformat() if value is not None else None
 
 
 def parse_import_job(session: Session, ctx: JobContext) -> None:

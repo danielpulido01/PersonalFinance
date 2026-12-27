@@ -15,6 +15,13 @@ the portfolio, negative = withdrawal), translated at the reference rate of the f
 security leg in an external entry is an in-kind transfer: its value is not known from the
 ledger (carrying cost is not market value), so the flow is ``in_kind_transfer_unsupported``
 and its amount is unknown (``None``), never zero.
+
+**Corrections** (reversal + replacement) must not inflate the gross totals:
+
+* an entry and its reversal on the same date cancel exactly and are no flow at all;
+* any other reversal (dated later, or of an entry outside the period) stays a dated flow, because
+  the money was in the ledger balance until then, but it counts in the direction of the entry it
+  reverses: undoing a deposit is a negative contribution, not a withdrawal.
 """
 
 from __future__ import annotations
@@ -28,7 +35,7 @@ from decimal import Decimal
 from typing import Final, Literal
 
 from app.market_data.fx import FxObservation
-from app.portfolio.analytics.common import translate
+from app.market_data.reference_fx import ReferenceFx
 
 LegRole = Literal["portfolio_cash", "portfolio_security", "balance_sheet", "income_expense"]
 
@@ -51,6 +58,8 @@ class EntryLegs:
     entry_id: uuid.UUID
     effective_date: date
     legs: Sequence[EntryLeg]
+    #: The entry this one reverses (reversal entries only).
+    reversal_of: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,12 +73,18 @@ class ExternalFlow:
     reason: str | None = None
     fx_stale: bool = False
     fx_observation_ids: tuple[str, ...] = ()
+    #: The entry this one reverses (reversal entries only).
+    reversal_of: uuid.UUID | None = None
+    #: Why the rate is missing when ``reason`` is :data:`FLOW_FX_MISSING`.
+    fx_missing_reason: str | None = None
 
     @property
     def direction(self) -> Literal["contribution", "withdrawal", "unknown"]:
+        """Direction of the original movement: a reversal keeps the one of what it reverses."""
         if self.amount is None:
             return "unknown"
-        return "contribution" if self.amount > 0 else "withdrawal"
+        inflow = self.amount < 0 if self.reversal_of else self.amount > 0
+        return "contribution" if inflow else "withdrawal"
 
 
 def is_external(entry: EntryLegs) -> bool:
@@ -81,6 +96,19 @@ def is_external(entry: EntryLegs) -> bool:
     return touches and "balance_sheet" in roles
 
 
+def external_entries(entries: Sequence[EntryLegs]) -> list[EntryLegs]:
+    """External entries in date order, without entries reversed on their own date."""
+    dates = {e.entry_id: e.effective_date for e in entries}
+    cancelled: set[uuid.UUID] = set()
+    for e in entries:
+        if e.reversal_of is not None and dates.get(e.reversal_of) == e.effective_date:
+            cancelled |= {e.entry_id, e.reversal_of}
+    return sorted(
+        (e for e in entries if e.entry_id not in cancelled and is_external(e)),
+        key=lambda e: (e.effective_date, str(e.entry_id)),
+    )
+
+
 def classify_flows(
     entries: Sequence[EntryLegs],
     reporting_currency: str,
@@ -88,11 +116,10 @@ def classify_flows(
     *,
     fx_stale_after_days: int,
 ) -> list[ExternalFlow]:
-    """External flows of ``entries`` (internal entries and zero-net entries are dropped)."""
+    """External flows of ``entries`` (internal, cancelled and zero-net entries are dropped)."""
+    converter = ReferenceFx(fx, fx_stale_after_days)
     flows: list[ExternalFlow] = []
-    for entry in sorted(entries, key=lambda e: (e.effective_date, str(e.entry_id))):
-        if not is_external(entry):
-            continue
+    for entry in external_entries(entries):
         per_ccy: dict[str, Decimal] = defaultdict(Decimal)
         for leg in entry.legs:
             if leg.role == "portfolio_cash":
@@ -101,7 +128,14 @@ def classify_flows(
         in_kind = any(leg.role == "portfolio_security" for leg in entry.legs)
         if in_kind:
             flows.append(
-                ExternalFlow(entry.entry_id, entry.effective_date, native, None, FLOW_IN_KIND)
+                ExternalFlow(
+                    entry.entry_id,
+                    entry.effective_date,
+                    native,
+                    None,
+                    FLOW_IN_KIND,
+                    reversal_of=entry.reversal_of,
+                )
             )
             continue
         if not native:
@@ -109,22 +143,15 @@ def classify_flows(
         total = Decimal(0)
         stale = False
         ids: list[str] = []
-        missing = False
+        missing: set[str] = set()
         for ccy, amount in native:
-            t = translate(
-                amount,
-                ccy,
-                reporting_currency,
-                entry.effective_date,
-                fx,
-                stale_after_days=fx_stale_after_days,
-            )
-            if t.amount is None:
-                missing = True
+            result = converter.convert(amount, ccy, reporting_currency, entry.effective_date)
+            if result.amount is None:
+                missing.add(str(result.missing))
                 continue
-            total += t.amount
-            stale = stale or t.stale
-            ids += t.observation_ids
+            total += result.amount
+            stale = stale or result.is_stale
+            ids += map(str, result.observation_ids)
         flows.append(
             ExternalFlow(
                 entry.entry_id,
@@ -134,6 +161,8 @@ def classify_flows(
                 FLOW_FX_MISSING if missing else None,
                 stale,
                 tuple(ids),
+                entry.reversal_of,
+                ",".join(sorted(missing)) or None,
             )
         )
     return flows
@@ -149,14 +178,26 @@ class FlowSummary:
 
 
 def summarize_flows(flows: Sequence[ExternalFlow]) -> FlowSummary:
-    """Net deposits less withdrawals; every total is ``None`` if any flow is unknown."""
+    """Net deposits less withdrawals; every total is ``None`` if any flow is unknown.
+
+    ``count`` is the number of movements still standing: a reversal is not one, and it takes
+    away the entry it reverses. With unknown flows it is every dated flow, so that ``unknown``
+    is a part of it.
+    """
     unknown = sum(1 for f in flows if f.amount is None)
     if unknown:
         return FlowSummary(None, None, None, len(flows), unknown)
-    amounts = [f.amount for f in flows if f.amount is not None]
-    contrib = sum((a for a in amounts if a > 0), Decimal(0))
-    withdraw = sum((a for a in amounts if a < 0), Decimal(0))
-    return FlowSummary(contrib, withdraw, contrib + withdraw, len(flows), 0)
+    reversed_ids = {f.reversal_of for f in flows if f.reversal_of}
+    count = sum(1 for f in flows if f.reversal_of is None and f.entry_id not in reversed_ids)
+    contrib = withdraw = Decimal(0)
+    for f in flows:
+        if f.amount is None:  # pragma: no cover - returned above
+            continue
+        if f.direction == "contribution":
+            contrib += f.amount
+        else:
+            withdraw += f.amount
+    return FlowSummary(contrib, withdraw, contrib + withdraw, count, 0)
 
 
 def flows_by_date(flows: Sequence[ExternalFlow]) -> dict[date, Decimal | None]:

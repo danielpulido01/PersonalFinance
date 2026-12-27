@@ -5,7 +5,8 @@
   exact TWR is unavailable with reason ``too_many_flow_dates`` instead of slow).
 * Journal entries dated in ``(start, end]`` that touch a broker cash/security account, with all
   their postings (``posted`` and ``reversed`` entries: a reversal is itself posted, so the pair
-  nets out), each leg tagged with its role for flow classification.
+  nets out), each leg tagged with its role for flow classification. Reversals carry the entry
+  they reverse, so a correction does not inflate contributions and withdrawals.
 * Broker trades (``broker_event`` kind ``buy``/``sell`` with a resolved instrument) through
   ``end``. Broker event rows are only written when an import batch is approved (WI-15), so no
   status filter is needed; this includes sales kept for review because of unknown basis -
@@ -22,7 +23,6 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -30,14 +30,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ingestion.models import SourceEvent
-from app.ledger.enums import AccountSubtype, AccountType, EntryStatus
+from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, JournalEntry, Posting
-from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
-from app.market_data.fx_store import load_fx_rows, to_observation
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
-from app.market_data.providers import DateRange
+from app.ledger.queries import counted_postings
+from app.market_data.fx_store import load_reference_fx
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.analytics.fifo import Key, TradeInput
-from app.portfolio.analytics.flows import EntryLeg, EntryLegs, LegRole, is_external
+from app.portfolio.analytics.flows import EntryLeg, EntryLegs, LegRole, external_entries
 from app.portfolio.analytics.performance import (
     PerformanceInputs,
     PerformanceResult,
@@ -49,7 +48,6 @@ from app.portfolio.valuation_service import compute_valuation
 
 MAX_FLOW_VALUATIONS = 120
 FX_LOOKBACK_DAYS = 30
-_COUNTED = (EntryStatus.POSTED, EntryStatus.REVERSED)
 _PORTFOLIO = (AccountSubtype.BROKER_CASH, AccountSubtype.BROKER_SECURITY)
 
 
@@ -64,54 +62,54 @@ def _role(account: Account) -> LegRole:
 
 
 def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> list[EntryLegs]:
-    """Counted entries in ``(start, end]`` touching the portfolio, with all their legs."""
-    entry_ids = (
-        select(Posting.entry_id)
-        .join(
-            JournalEntry,
-            (JournalEntry.workspace_id == Posting.workspace_id)
-            & (JournalEntry.id == Posting.entry_id),
-        )
-        .join(
-            Account,
-            (Account.workspace_id == Posting.workspace_id) & (Account.id == Posting.account_id),
-        )
-        .where(
-            Posting.workspace_id == ws,
-            JournalEntry.status.in_(_COUNTED),
-            JournalEntry.effective_date > start,
-            JournalEntry.effective_date <= end,
-            Account.subtype.in_(_PORTFOLIO),
-        )
+    """Counted entries in ``(start, end]`` touching the portfolio, with all their legs.
+
+    The entry ids come from a ``MATERIALIZED`` CTE so that they are always computed once. As a
+    plain subquery the planner may run them again for every entry and account: it did so until
+    the first ``ANALYZE`` after an import, which took seconds with a few hundred entries.
+    """
+    accounts = {a.id: a for a in session.scalars(select(Account).where(Account.workspace_id == ws))}
+    portfolio = [i for i, a in accounts.items() if a.subtype in _PORTFOLIO]
+    touching = (
+        counted_postings(ws, through=end)
+        .with_only_columns(Posting.entry_id)
+        .where(JournalEntry.effective_date > start, Posting.account_id.in_(portfolio))
         .distinct()
+        .cte("portfolio_entry")
+        .prefix_with("MATERIALIZED")
     )
     rows = session.execute(
-        select(JournalEntry.id, JournalEntry.effective_date, Posting, Account)
+        select(
+            JournalEntry.id,
+            JournalEntry.effective_date,
+            JournalEntry.reversal_of,
+            Posting.account_id,
+            Posting.currency,
+            Posting.signed_amount_native,
+        )
         .join(
             Posting,
             (Posting.workspace_id == JournalEntry.workspace_id)
             & (Posting.entry_id == JournalEntry.id),
         )
-        .join(
-            Account,
-            (Account.workspace_id == Posting.workspace_id) & (Account.id == Posting.account_id),
-        )
-        .where(JournalEntry.workspace_id == ws, JournalEntry.id.in_(entry_ids))
+        .where(JournalEntry.workspace_id == ws, JournalEntry.id.in_(select(touching.c.entry_id)))
         .order_by(JournalEntry.effective_date, JournalEntry.id, Posting.id)
     ).all()
     legs: dict[uuid.UUID, list[EntryLeg]] = {}
-    dates: dict[uuid.UUID, date] = {}
-    for entry_id, day, posting, account in rows:
-        dates[entry_id] = day
+    heads: dict[uuid.UUID, tuple[date, uuid.UUID | None]] = {}
+    for entry_id, day, reversal_of, account_id, currency, amount in rows:
+        heads[entry_id] = (day, reversal_of)
         legs.setdefault(entry_id, []).append(
             EntryLeg(
-                account_id=posting.account_id,
-                role=_role(account),
-                currency=posting.currency,
-                amount=Decimal(posting.signed_amount_native),
+                account_id=account_id,
+                role=_role(accounts[account_id]),
+                currency=currency,
+                amount=Decimal(amount),
             )
         )
-    return [EntryLegs(i, dates[i], tuple(legs[i])) for i in legs]
+    return [
+        EntryLegs(i, day, tuple(legs[i]), reversal_of) for i, (day, reversal_of) in heads.items()
+    ]
 
 
 def _security_accounts(session: Session, ws: uuid.UUID) -> dict[uuid.UUID, uuid.UUID]:
@@ -185,21 +183,6 @@ def load_trades(
     return trades, blocked
 
 
-def load_reference_fx(
-    session: Session, currencies: Iterable[str], reporting_currency: str, first: date, end: date
-) -> list[FxObservation]:
-    kinds = kinds_for(RateBasis.REFERENCE)
-    out: list[FxObservation] = []
-    window = DateRange(first - timedelta(days=FX_LOOKBACK_DAYS), end)
-    for ccy in sorted(set(currencies) - {reporting_currency}):
-        out += [
-            to_observation(r)
-            for r in load_fx_rows(session, CurrencyPair(ccy, reporting_currency), window)
-            if r.price_kind in kinds
-        ]
-    return out
-
-
 def gather_performance_inputs(
     session: Session,
     ws: uuid.UUID,
@@ -207,8 +190,7 @@ def gather_performance_inputs(
     end: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PerformanceInputs:
     def valuation(day: date) -> ValuationResult:
         return compute_valuation(
@@ -216,12 +198,11 @@ def gather_performance_inputs(
             ws,
             day,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
 
     entries = load_entries(session, ws, start, end)
-    flow_dates = sorted({e.effective_date for e in entries if is_external(e)} - {end})
+    flow_dates = sorted({e.effective_date for e in external_entries(entries)} - {end})
     flow_valuations = (
         {d: valuation(d) for d in flow_dates} if len(flow_dates) <= MAX_FLOW_VALUATIONS else {}
     )
@@ -239,9 +220,15 @@ def gather_performance_inputs(
         flow_valuations=flow_valuations,
         entries=entries,
         trades=trades,
-        fx=load_reference_fx(session, currencies, reporting_currency, first, end),
+        fx=load_reference_fx(
+            session,
+            currencies,
+            reporting_currency,
+            end,
+            window=first - timedelta(days=FX_LOOKBACK_DAYS),
+        ),
         blocked_from=blocked,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
         flow_dates_over_limit=len(flow_dates) > MAX_FLOW_VALUATIONS,
     )
 
@@ -253,8 +240,7 @@ def compute_portfolio_performance(
     end: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PerformanceResult:
     """Read-only performance over ``(start, end]`` (nothing persisted)."""
     return compute_performance(
@@ -264,7 +250,6 @@ def compute_portfolio_performance(
             start,
             end,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
     )

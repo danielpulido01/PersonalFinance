@@ -8,7 +8,6 @@ from decimal import Decimal
 
 import pytest
 
-from app.ingestion.errors import ImportFileError
 from app.market_data.prices import (
     PriceMissing,
     PriceMissingReason,
@@ -17,6 +16,7 @@ from app.market_data.prices import (
     lookup_price,
 )
 from app.market_data.prices_csv import InstrumentKey, parse_instrument_key, parse_prices_csv
+from app.tabular.errors import ImportFileError
 
 HEADER = "date,instrument,currency,close,adjusted_close,source\n"
 
@@ -58,6 +58,15 @@ def test_row_errors(row: str, column: str, code: str) -> None:
     result = parse_prices_csv((HEADER + row + "\n").encode())
     assert [(e.column, e.code) for e in result.errors] == [(column, code)]
     assert result.rows == []
+
+
+def test_trailing_separator_is_not_an_extra_cell() -> None:
+    row = "2026-01-02,ISIN:US0000000001,USD,10"
+    padding = "," * (HEADER.count(",") - row.count(","))
+    accepted = parse_prices_csv(f"{HEADER}{row}{padding},\n".encode(), default_source="S")
+    assert accepted.errors == [] and len(accepted.rows) == 1
+    rejected = parse_prices_csv(f"{HEADER}{row}{padding},extra\n".encode(), default_source="S")
+    assert [(e.row, e.code) for e in rejected.errors] == [(2, "extra_cells")]
 
 
 def test_duplicates_collapse_and_conflicts_are_errors() -> None:

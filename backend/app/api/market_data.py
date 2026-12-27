@@ -25,11 +25,10 @@ from fastapi import APIRouter, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.deps import AppSettings
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import RateStr
-from app.ingestion.errors import CellError, FileErrorCode, ImportFileError
 from app.ingestion.file_validation import format_from_filename, read_bounded
 from app.market_data.fx import (
     CurrencyPair,
@@ -46,6 +45,7 @@ from app.market_data.models import FxRate, PriceKind
 from app.market_data.price_store import import_price_rows, validate_price_rows
 from app.market_data.prices_csv import parse_prices_csv
 from app.market_data.providers import DateRange
+from app.tabular.errors import CellError, FileErrorCode, ImportFileError
 
 router = APIRouter(prefix="/market-data", tags=["market-data"])
 

@@ -14,27 +14,13 @@ from dataclasses import dataclass
 from pathlib import PurePath
 from typing import BinaryIO, Final
 
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.ingestion.profiles import ProfileFormat
+from app.tabular.errors import FileErrorCode, ImportFileError
+from app.tabular.reader import OLE_SIGNATURE, ZIP_SIGNATURE, check_text_content
 
 DEFAULT_MAX_FILE_BYTES: Final = 15 * 1024 * 1024
 _CHUNK = 64 * 1024
 
-ZIP_SIGNATURE: Final = b"PK\x03\x04"
-OLE_SIGNATURE: Final = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"  # legacy .xls / encrypted OOXML
-_BINARY_SIGNATURES: Final = (
-    ZIP_SIGNATURE,
-    b"PK\x05\x06",
-    OLE_SIGNATURE,
-    b"%PDF",
-    b"MZ",
-    b"\x1f\x8b",
-    b"\x7fELF",
-    b"\x89PNG",
-    b"\xff\xd8\xff",
-    b"Rar!",
-    b"7z\xbc\xaf",
-)
 _MACRO_EXTENSIONS: Final = frozenset({".xlsm", ".xltm", ".xlam", ".xlsb", ".xla"})
 _UNSUPPORTED_SPREADSHEETS: Final = frozenset({".xls", ".xlt", ".ods", ".numbers"})
 _EXTENSIONS: Final[dict[str, ProfileFormat]] = {
@@ -80,7 +66,18 @@ def read_bounded(stream: BinaryIO, max_bytes: int = DEFAULT_MAX_FILE_BYTES) -> t
     return buffer.getvalue(), digest.hexdigest()
 
 
-def format_from_filename(filename: str) -> ProfileFormat:
+def unsupported_extension(expected_format: ProfileFormat | None = None) -> ImportFileError:
+    """The error names the extension the chosen import accepts, when that is known."""
+    accepted = next((ext for ext, fmt in _EXTENSIONS.items() if fmt == expected_format), None)
+    return ImportFileError(
+        FileErrorCode.UNSUPPORTED_EXTENSION,
+        message=f"This import only accepts {accepted} files." if accepted else None,
+    )
+
+
+def format_from_filename(
+    filename: str, *, expected_format: ProfileFormat | None = None
+) -> ProfileFormat:
     """Map the (client-supplied) file name's extension to a format; the name is not stored."""
     suffix = PurePath(filename.replace("\\", "/")).suffix.lower()
     if suffix in _MACRO_EXTENSIONS:
@@ -90,7 +87,7 @@ def format_from_filename(filename: str) -> ProfileFormat:
     try:
         return _EXTENSIONS[suffix]
     except KeyError:
-        raise ImportFileError(FileErrorCode.UNSUPPORTED_EXTENSION) from None
+        raise unsupported_extension(expected_format) from None
 
 
 def check_signature(data: bytes, fmt: ProfileFormat) -> None:
@@ -103,10 +100,7 @@ def check_signature(data: bytes, fmt: ProfileFormat) -> None:
         if not data.startswith(ZIP_SIGNATURE):
             raise ImportFileError(FileErrorCode.SIGNATURE_MISMATCH)
         return
-    if any(data.startswith(sig) for sig in _BINARY_SIGNATURES):
-        raise ImportFileError(FileErrorCode.SIGNATURE_MISMATCH)
-    if b"\x00" in data:
-        raise ImportFileError(FileErrorCode.BINARY_CONTENT)
+    check_text_content(data)
 
 
 def _is_macro_member(name: str) -> bool:
@@ -177,7 +171,7 @@ def validate_upload(
 
     ``app.ingestion.staging.create_import`` then stores the bytes encrypted under an opaque id.
     """
-    fmt = format_from_filename(filename)
+    fmt = format_from_filename(filename, expected_format=expected_format)
     if expected_format is not None and fmt != expected_format:
         raise ImportFileError(FileErrorCode.FORMAT_PROFILE_MISMATCH)
     data, sha256 = read_bounded(stream, max_bytes)

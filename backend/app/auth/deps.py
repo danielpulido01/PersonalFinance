@@ -23,8 +23,8 @@ from sqlalchemy import Select
 
 from app.auth.service import hash_token, resolve_session
 from app.core.base import WorkspaceScopedMixin
-from app.core.config import Settings
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError
 from app.core.models import Workspace
 
@@ -34,14 +34,6 @@ CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 S = TypeVar("S", bound=Select[Any])
-
-
-def get_settings_from_app(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
-    return settings
-
-
-AppSettings = Annotated[Settings, Depends(get_settings_from_app)]
 
 
 def _unauthorized() -> AppError:

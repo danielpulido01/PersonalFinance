@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.core.models import AuditEvent, Currency, Workspace
 from app.core.money import MoneyError, to_storage_money
+from app.core.scoped import find_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.domain import (
     AccountInfo,
@@ -56,6 +57,7 @@ from app.ledger.enums import (
     EntryType,
 )
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
+from app.ledger.queries import is_active_booking
 from app.market_data.models import FxRate
 from app.portfolio.models import Instrument
 
@@ -239,12 +241,7 @@ def _check_sources_free(
         taken = session.scalar(
             select(func.count())
             .select_from(EntrySource)
-            .where(
-                EntrySource.workspace_id == workspace_id,
-                EntrySource.source_event_id.in_(exclusive),
-                EntrySource.active.is_(True),
-                EntrySource.role != EntrySourceRole.SPLIT,
-            )
+            .where(is_active_booking(workspace_id), EntrySource.source_event_id.in_(exclusive))
         )
         if taken:
             raise _conflict(
@@ -444,11 +441,7 @@ def balance_with_rounding(
 def _load_entry_for_update(
     session: Session, workspace_id: uuid.UUID, entry_id: uuid.UUID
 ) -> JournalEntry:
-    entry = session.scalars(
-        select(JournalEntry)
-        .where(JournalEntry.workspace_id == workspace_id, JournalEntry.id == entry_id)
-        .with_for_update()
-    ).one_or_none()
+    entry = find_scoped(session, JournalEntry, entry_id, workspace_id, for_update=True)
     if entry is None or entry.status == EntryStatus.DRAFT:
         raise _not_found()
     return entry

@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 
 V1 = "/api/v1"
 # Keys whose values legitimately differ between two instances serving the same data.
@@ -60,7 +60,7 @@ def differences(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
     return sorted(label for label in set(a) | set(b) if a.get(label) != b.get(label))
 
 
-def snapshot(client: httpx.Client) -> dict[str, Any]:
+def snapshot(client: httpx2.Client) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for label, path in ENDPOINTS:
         response = client.get(path)
@@ -96,7 +96,7 @@ def verify_blobs(blob_dir: Path, key_file: Path) -> dict[str, int]:
     return {"decrypted": ok, "failed": failed}
 
 
-def _login(client: httpx.Client, username: str, password: str) -> None:
+def _login(client: httpx2.Client, username: str, password: str) -> None:
     response = client.post(f"{V1}/auth/login", json={"username": username, "password": password})
     if response.status_code != 200:
         raise SystemExit(f"login failed: HTTP {response.status_code}")
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Set WI_DEMO_PASSWORD and --out.", file=sys.stderr)
         return 2
     base = args.api.rstrip("/")
-    with httpx.Client(base_url=base, headers={"Origin": base}, timeout=60.0) as client:
+    with httpx2.Client(base_url=base, headers={"Origin": base}, timeout=60.0) as client:
         _login(client, args.username, password)
         data = snapshot(client)
     args.out.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")

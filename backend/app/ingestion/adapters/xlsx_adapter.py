@@ -28,7 +28,6 @@ import openpyxl
 from openpyxl.worksheet._read_only import ReadOnlyWorksheet
 
 from app.ingestion.contracts import ImportResult
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.ingestion.file_validation import (
     DEFAULT_ARCHIVE_LIMITS,
     DEFAULT_MAX_FILE_BYTES,
@@ -39,14 +38,13 @@ from app.ingestion.file_validation import (
 )
 from app.ingestion.profiles import ImportProfileRef
 from app.ingestion.tabular import (
-    MAX_CELL_CHARS,
-    MAX_COLUMNS,
-    MAX_DATA_ROWS,
     MISSING_CACHED_VALUE,
     Cell,
     Record,
     TabularMapper,
 )
+from app.tabular.errors import FileErrorCode, ImportFileError
+from app.tabular.reader import MAX_CELL_CHARS, MAX_COLUMNS, MAX_DATA_ROWS
 
 ADAPTER_NAME: Final = "xlsx"
 ADAPTER_VERSION: Final = "1.0.0"

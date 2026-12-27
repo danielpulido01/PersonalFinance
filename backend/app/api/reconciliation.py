@@ -13,12 +13,12 @@ from typing import Any
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, ErrorResponse
 from app.core.money import MoneyStr
+from app.core.scoped import get_scoped
 from app.ingestion.enums import ImportStage, ReconciliationStatus
 from app.ledger.models import Account
 from app.ledger.reconciliation import (
@@ -158,11 +158,9 @@ def get_account_reconciliation(
 ) -> AccountReconciliationRead:
     """Statement balance checkpoints vs the ledger, and each imported statement's check."""
     with db.begin():
-        account = db.scalars(
-            select(Account).where(Account.workspace_id == workspace.id, Account.id == account_id)
-        ).first()
-        if account is None:
-            raise AppError("not_found", "The account was not found.", status_code=404)
+        account = get_scoped(
+            db, Account, account_id, workspace.id, message="The account was not found."
+        )
         if account.currency is None:
             raise AppError(
                 "account_not_reconcilable",

@@ -42,8 +42,20 @@ class Quality(StrEnum):
     MISSING_FX = "missing_fx"
     MISSING_OPENING_BALANCE = "missing_opening_balance"
     MARKET_VALUE_UNAVAILABLE = "market_value_unavailable"
+    STALE_PRICE = "stale_price"
     UNRECONCILED = "unreconciled"
     IN_TRANSIT = "in_transit"
+
+
+#: A known value of this quality still makes every total it enters partial.
+PARTIAL_QUALITIES: Final = frozenset(
+    {
+        Quality.STALE_FX,
+        Quality.STALE_PRICE,
+        Quality.UNRECONCILED,
+        Quality.MARKET_VALUE_UNAVAILABLE,
+    }
+)
 
 
 class ReportStatus(StrEnum):
@@ -64,6 +76,11 @@ class MissingInput(BaseModel):
     currency_pair: str | None = Field(default=None, description="e.g. CRC/USD (from/to)")
     date: _dt.date | None = None
     rate_date: _dt.date | None = None
+    instrument_id: uuid.UUID | None = Field(
+        default=None, description="The holding, for kind market_value."
+    )
+    symbol: str | None = None
+    price_date: _dt.date | None = Field(default=None, description="Date of a stale price.")
     count: int = Field(default=1, description="How many postings/items this affects.")
 
 
@@ -123,7 +140,7 @@ class TotalBuilder:
             return
         self._seen = True
         self.value += value
-        if quality in (Quality.STALE_FX, Quality.UNRECONCILED):
+        if quality in PARTIAL_QUALITIES:
             self.partial = True
 
     def total(self) -> Total:

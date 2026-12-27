@@ -11,24 +11,28 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.auth.deps import AppSettings, CurrentWorkspace
+from app.api.params import (
+    RequiredCurrency,
+    StaleAfterDays,
+    check_report_currency,
+    staleness_policy,
+)
+from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
+from app.core.deps import AppSettings
 from app.core.errors import AppError
-from app.core.money import SUPPORTED_CURRENCIES, DecimalStr, MoneyStr, decimal_to_str
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
+from app.core.money import DecimalStr, MoneyStr, decimal_to_str
 from app.portfolio.analytics.fifo import FIFO_DISCLOSURE
 from app.portfolio.analytics.performance import PerformanceResult
 from app.portfolio.analytics.service import compute_portfolio_performance
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
-_Currency = Annotated[str, Query(pattern=r"^[A-Z]{3}$", examples=["USD"])]
-_Stale = Annotated[int | None, Query(ge=0, le=366)]
 MetricStatus = Literal["available", "unavailable"]
 
 
@@ -363,17 +367,11 @@ def get_performance(
     settings: AppSettings,
     start: date,
     end: date,
-    currency: _Currency,
-    price_stale_after_days: _Stale = None,
-    fx_stale_after_days: _Stale = None,
+    currency: RequiredCurrency,
+    price_stale_after_days: StaleAfterDays = None,
+    fx_stale_after_days: StaleAfterDays = None,
 ) -> PerformanceRead:
-    if currency not in SUPPORTED_CURRENCIES:
-        raise AppError(
-            "unsupported_currency",
-            "The report currency is not supported.",
-            status_code=422,
-            field="currency",
-        )
+    check_report_currency(currency)
     if start >= end:
         raise AppError(
             "invalid_period", "start must be before end.", status_code=422, field="start"
@@ -385,11 +383,6 @@ def get_performance(
             start,
             end,
             currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if price_stale_after_days is None
-            else price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if fx_stale_after_days is None
-            else fx_stale_after_days,
+            stale=staleness_policy(settings, price_stale_after_days, fx_stale_after_days),
         )
     return to_read(result)

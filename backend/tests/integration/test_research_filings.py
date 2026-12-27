@@ -7,12 +7,14 @@ LLM key is configured anywhere: research works without one.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -21,9 +23,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.research.edgar.cik import companyfacts_url, filing_url, submissions_url
-from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
+from app.research.edgar.client import FetchResult
+from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG, ChunkConfig
 from app.research.filings.extract import extract_document
 from app.research.filings.public_store import PublicBlobStore
+from app.research.filings.search import SearchFilters, search_chunks
+from app.research.filings.service import IndexResult, list_filings, store_indexed_document
 from app.research.models import (
     Chunk,
     Fact,
@@ -210,6 +215,131 @@ def test_reindex_is_idempotent_and_new_content_adds_revision(
     assert {h["revision"]["revision_id"] for h in old} == {third["revision_id"]}
 
 
+def _fetch(html: str, *, fetched_day: int, validated_day: int | None = None) -> FetchResult:
+    """A synthetic download of March 2024; ``validated_day`` is a later 304 confirmation."""
+    body = html.encode()
+    return FetchResult(
+        url=_doc_url(fx.W_10K_2022),
+        body=body,
+        content_sha256=hashlib.sha256(body).hexdigest(),
+        fetched_at=datetime(2024, 3, fetched_day, tzinfo=UTC),
+        validated_at=datetime(2024, 3, validated_day or fetched_day, tzinfo=UTC),
+        etag=None,
+        last_modified=None,
+        origin="not_modified" if validated_day else "network",
+    )
+
+
+def _store(
+    session_factory: sessionmaker[Session],
+    fetch: FetchResult,
+    config: ChunkConfig = DEFAULT_CHUNK_CONFIG,
+) -> IndexResult:
+    with session_factory() as s, s.begin():
+        filing = s.get(Filing, fx.W_10K_2022)
+        assert filing is not None
+        ref = f"sha256:{fetch.content_sha256}"
+        return store_indexed_document(s, filing=filing, fetch=fetch, blob_ref=ref, config=config)
+
+
+def _current(
+    session_factory: sessionmaker[Session], config: ChunkConfig = DEFAULT_CHUNK_CONFIG
+) -> tuple[uuid.UUID | None, set[uuid.UUID], str | None]:
+    """The 2022 10-K as the listing, the search and ``Filing.content_hash`` see it."""
+    version = config.index_version
+    with session_factory() as s:
+        listed = {f.accession: f for f in list_filings(s, CIK, index_version=version)}
+        filters = SearchFilters(cik=CIK, form="10-K")
+        hits = search_chunks(s, "tungsten vendors", filters, limit=50, index_version=version).hits
+        filing = s.get(Filing, fx.W_10K_2022)
+        assert filing is not None
+        found = {h.revision_id for h in hits if h.accession == fx.W_10K_2022}
+        return listed[fx.W_10K_2022].revision_id, found, filing.content_hash
+
+
+DOC_A = ff.widgets_10k_2022()
+DOC_B = DOC_A.replace("two synthetic vendors", "three synthetic vendors and a molybdenum backup")
+DOC_C = DOC_A.replace("two synthetic vendors", "four synthetic vendors")
+
+
+def test_reverted_filing_becomes_current_again(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """A -> B -> A: the known revision A is current again and keeps its original fetch date."""
+    _synced(api)
+    accession = fx.W_10K_2022
+    a = _index(api, [accession])["results"][0]
+    b = _index(api, [accession], **{accession: DOC_B})["results"][0]
+    assert _search(api, q="molybdenum", cik=CIK)["items"]
+
+    reverted = _index(api, [accession])["results"][0]
+    assert reverted["status"] == "unchanged"  # nothing new was stored
+    assert reverted["revision_id"] == a["revision_id"] != b["revision_id"]
+    assert reverted["retrieved_at"] == a["retrieved_at"]
+
+    assert _search(api, q="molybdenum", cik=CIK)["items"] == []
+    hits = _search(api, q="tungsten vendors", cik=CIK, form="10-K")["items"]
+    assert {h["revision"]["revision_id"] for h in hits} == {a["revision_id"]}
+    assert {h["revision"]["retrieved_at"] for h in hits} == {a["retrieved_at"]}
+    listed = api.get(f"{V1}/issuers/{CIK}/filings").json()["filings"]
+    (row,) = [f for f in listed if f["accession"] == accession]
+    assert (row["revision_id"], row["content_hash"]) == (a["revision_id"], a["content_hash"])
+    assert (row["indexed_at"], row["chunk_count"]) == (a["retrieved_at"], a["chunk_count"])
+    with session_factory() as s:
+        filing = s.get(Filing, accession)
+        assert filing is not None and filing.content_hash == a["content_hash"]
+
+    # Changing once more works in both directions: back to B, then to new content.
+    _index(api, [accession], **{accession: DOC_B})
+    assert _current(session_factory)[0] == uuid.UUID(b["revision_id"])
+    c = _index(api, [accession], **{accession: DOC_C})["results"][0]
+    c_id = uuid.UUID(c["revision_id"])
+    assert _current(session_factory) == (c_id, {c_id}, c["content_hash"])
+
+
+def test_revert_confirmed_by_the_source_becomes_current(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """The revert can also arrive as an old body that SEC has just confirmed (304)."""
+    _synced(api)
+    a = _store(session_factory, _fetch(DOC_A, fetched_day=1))
+    _store(session_factory, _fetch(DOC_B, fetched_day=2))
+    _store(session_factory, _fetch(DOC_A, fetched_day=1, validated_day=3))
+    assert _current(session_factory) == (a.revision_id, {a.revision_id}, a.content_hash)
+
+
+def test_late_store_of_an_older_fetch_does_not_become_current(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """Fetches run outside the transaction, so an older one may be stored last."""
+    _synced(api)
+    a = _store(session_factory, _fetch(DOC_A, fetched_day=1))
+    b = _store(session_factory, _fetch(DOC_B, fetched_day=3))
+    expected = (b.revision_id, {b.revision_id}, b.content_hash)
+    late_new = _store(session_factory, _fetch(DOC_C, fetched_day=2))
+    assert late_new.status == "indexed" and _current(session_factory) == expected
+    late_known = _store(session_factory, _fetch(DOC_A, fetched_day=2))
+    assert late_known.revision_id == a.revision_id and _current(session_factory) == expected
+
+
+def test_current_revision_needs_chunks_of_the_index_version(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    """Readers skip revisions not chunked for their version; ``content_hash`` does not."""
+    _synced(api)
+    other = ChunkConfig(size=900, overlap=90)
+    assert other.index_version != DEFAULT_CHUNK_CONFIG.index_version
+    a = _store(session_factory, _fetch(DOC_A, fetched_day=1))
+    assert _current(session_factory, other) == (None, set(), a.content_hash)
+    b = _store(session_factory, _fetch(DOC_B, fetched_day=2), other)
+    assert _current(session_factory) == (a.revision_id, {a.revision_id}, b.content_hash)
+    assert _current(session_factory, other) == (b.revision_id, {b.revision_id}, b.content_hash)
+    # Of several older revisions with chunks, the newest one is used.
+    c = _store(session_factory, _fetch(DOC_C, fetched_day=3))
+    d = _store(session_factory, _fetch(DOC_A + "<!-- D -->", fetched_day=4), other)
+    assert _current(session_factory) == (c.revision_id, {c.revision_id}, d.content_hash)
+
+
 def test_index_default_selection_and_errors(postgres_url: str, tmp_path: Path) -> None:
     with _client(_settings(postgres_url, tmp_path)) as no_ua:
         assert no_ua.post(f"{V1}/watchlist", json={"cik": CIK}).status_code == 201
@@ -244,7 +374,7 @@ def test_index_default_selection_and_errors(postgres_url: str, tmp_path: Path) -
             pdf = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10Q_2023Q1]}
             )
-            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx.Response(404))
+            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx2.Response(404))
             gone = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10K_2022]}
             )
@@ -253,7 +383,7 @@ def test_index_default_selection_and_errors(postgres_url: str, tmp_path: Path) -
         assert gone.status_code == 200
         assert gone.json()["results"][0]["reason"] == "document_not_found"
         with respx.mock(assert_all_called=False) as mock:
-            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx.Response(418))
+            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx2.Response(418))
             broken = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10K_2022]}
             )
@@ -344,6 +474,7 @@ def test_search_cursor_pagination(api: TestClient) -> None:
     assert other_query.status_code == 422 and other_query.json()["code"] == "invalid_cursor"
     garbage = api.get(f"{V1}/search", params={"q": "tungsten", "cursor": "garbage"})
     assert garbage.status_code == 422
+    assert garbage.json()["message"] == "The cursor is invalid for this query."
 
 
 def test_injection_text_is_inert_data(api: TestClient) -> None:
@@ -373,6 +504,14 @@ def test_chunk_detail(api: TestClient) -> None:
     neighbour = api.get(f"{V1}/chunks/{chunk['previous_chunk_id']}").json()
     assert neighbour["ordinal"] == chunk["ordinal"] - 1
     assert neighbour["next_chunk_id"] == chunk["chunk_id"]
+
+    # Search hits carry the chunk text internally only; the API returns just the excerpt.
+    assert "text" not in hit and "chunk_text" not in hit
+    # A replaced revision is no longer searched, but its cited chunks stay readable.
+    changed = ff.widgets_10k_2023().replace("sprocket", "gearwheel")
+    _index(api, [fx.W_10K_2023], **{fx.W_10K_2023: changed})
+    assert _search(api, q="sprocket line borrowing", cik=CIK, form="10-K")["items"] == []
+    assert api.get(f"{V1}/chunks/{hit['chunk_id']}").json() == chunk
 
     missing = api.get(f"{V1}/chunks/{uuid.uuid4()}")
     assert missing.status_code == 404 and missing.json()["code"] == "chunk_not_found"

@@ -7,7 +7,7 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 
 from app.demo.generator import (
@@ -58,7 +58,7 @@ def test_public_replay_manifest_resolves_and_never_uses_the_network() -> None:
     entries = load_entries(DEMO_PUBLIC)
     assert entries and all(e.path.is_relative_to(DEMO_PUBLIC.resolve()) for e in entries)
     transport = ReplayTransport(DEMO_PUBLIC)
-    with httpx.Client(transport=transport) as client:
+    with httpx2.Client(transport=transport) as client:
         hit = client.get(
             "https://api.stlouisfed.org/fred/series/observations",
             params={"series_id": "SYNCPI", "api_key": "synthetic", "file_type": "json"},

@@ -11,15 +11,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.research import _cik
+from app.api.research_deps import parse_cik
 from app.core.config import Settings
-from app.core.db import DbSession, get_session_factory
-from app.core.errors import AppError, ErrorResponse
+from app.core.db import DbSession
+from app.core.deps import AppSettings, SessionFactory
+from app.core.errors import AppError, error_responses
 from app.core.redaction import settings_secrets
 from app.research.assistant.evidence import utc_today
 from app.research.assistant.parser import MAX_QUESTION_LENGTH
@@ -29,9 +30,7 @@ from app.research.assistant.service import AskInput, Budget, StoredRun, ask, get
 
 router = APIRouter(prefix="/research", tags=["research"])
 
-_ERRORS: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "Research run not found"},
-}
+_ERRORS = error_responses((404, "Research run not found"))
 
 
 def get_research_provider(request: Request) -> LLMProvider | None:
@@ -92,11 +91,11 @@ def _response(stored: StoredRun, model_available: bool) -> ResearchRunResponse:
 )
 def post_ask(
     body: AskRequest,
-    request: Request,
+    settings: AppSettings,
+    factory: SessionFactory,
     provider: Annotated[LLMProvider | None, Depends(get_research_provider)],
 ) -> ResearchRunResponse:
     """Answer a public research question with cited claims, or abstain."""
-    settings: Settings = request.app.state.settings
     question = body.question.strip()
     if len(question) < 3:
         raise AppError(
@@ -108,11 +107,11 @@ def post_ask(
             "validation_error", "as_of cannot be in the future.", status_code=422, field="as_of"
         )
     stored = ask(
-        get_session_factory(request),
+        factory,
         AskInput(
             question=question,
             as_of=as_of,
-            cik=_cik(body.cik) if body.cik else None,
+            cik=parse_cik(body.cik) if body.cik else None,
             use_model=body.use_model,
         ),
         provider=provider,

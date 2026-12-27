@@ -1,14 +1,14 @@
 """Journal patterns for broker activity (pure; blueprint section 3 example journal patterns).
 
 Amounts are native, debit-positive / credit-negative. Every function returns the postings of
-one balanced entry; :mod:`app.portfolio.broker_import` wraps them in a ``DraftEntry`` and posts
+one balanced entry; :mod:`app.portfolio.broker_posting` wraps them in a ``DraftEntry`` and posts
 them through the WI-07 posting service.
 
 =================  ===========================================  ==============================
 Event              Debit                                        Credit
 =================  ===========================================  ==============================
-Deposit            Broker cash                                  Transfer clearing (review)
-Withdrawal         Transfer clearing (review)                   Broker cash
+Deposit            Broker cash                                  Suspense (1)
+Withdrawal         Suspense (1)                                 Broker cash
 Buy                Broker security (cost = -proceeds, + qty)    Broker cash
 Sell (known basis) Broker cash (net proceeds)                   Broker security (carrying
                                                                 value of disposed lots, - qty);
@@ -20,6 +20,9 @@ Fee                Brokerage fees (expense, not consumption)    Broker cash
 Interest received  Broker cash                                  Interest income
 Interest paid      Brokerage fees (expense; MVP policy)         Broker cash
 =================  ===========================================  ==============================
+
+(1) Until the owner confirms the transfer matched with the bank side: both suspense legs are then
+re-pointed to transfer clearing (:mod:`app.ledger.transfers`).
 
 A sale whose basis is incomplete is never turned into postings here: the caller keeps it for
 review instead of fabricating a gain.

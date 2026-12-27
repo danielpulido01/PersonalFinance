@@ -23,6 +23,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
@@ -74,7 +75,7 @@ class RecordingProvider:
         self.calls: list[dict[str, str]] = []
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse:
         self.calls.append({"system": system, "user": user_content})
         body = json.dumps({"claims": [], "limitations": [], "as_of_date": "2024-12-31"})
@@ -108,8 +109,8 @@ def stack(
         anthropic_api_key=FAKE_ANTHROPIC_KEY,
     )
     recorder = ReplayTransport(DEMO_PUBLIC)
-    monkeypatch.setattr("app.api.research.replay_transport", lambda _d: recorder)
-    monkeypatch.setattr("app.api.research_macro.replay_transport", lambda _d: recorder)
+    monkeypatch.setattr("app.research.edgar.client.replay_transport", lambda _d: recorder)
+    monkeypatch.setattr("app.research.fred.client.replay_transport", lambda _d: recorder)
     wipe_owner(demo_session_factory)
     wipe_research(demo_session_factory)
     provider = RecordingProvider()
@@ -286,6 +287,8 @@ def test_outbound_payloads_carry_no_private_data(stack: Stack) -> None:
     assert requests, "no outbound research requests were recorded"
     hosts = {r.url.host for r in requests}
     assert hosts <= {"data.sec.gov", "www.sec.gov", "api.stlouisfed.org"}, hosts
+    # Both clients went through the recorder (the fixture patches each of them).
+    assert "api.stlouisfed.org" in hosts and hosts & {"data.sec.gov", "www.sec.gov"}, hosts
     for request in requests:
         assert request.method == "GET" and not request.content
         outbound = str(request.url) + json.dumps(dict(request.headers))

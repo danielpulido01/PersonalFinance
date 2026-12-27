@@ -84,6 +84,8 @@ class Filing(Base):
     fetched_at: Mapped[datetime] = mapped_column(
         TIMESTAMPTZ, nullable=False, server_default=text("now()")
     )
+    #: Content seen last, whatever the index version. It may name an older revision again: one
+    #: whose content came back keeps its original ``FilingRevision.fetched_at``.
     content_hash: Mapped[str | None] = mapped_column(String(64))
 
 

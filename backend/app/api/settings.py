@@ -20,11 +20,12 @@ from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.auth import _clear_session_cookies, _client_key, _limiter
 from app.api.jobs import JobRead
-from app.auth.deps import AppSettings, CurrentAuth, CurrentWorkspace
+from app.auth.cookies import clear_session_cookies
+from app.auth.deps import CurrentAuth, CurrentWorkspace
 from app.auth.models import OwnerAccount
 from app.auth.passwords import verify_password
+from app.auth.ratelimit import client_key, login_limiter
 from app.backup.errors import BackupError
 from app.backup.keys import check_backup_dir, load_backup_key
 from app.backup.purge import CONFIRMATION_PHRASE, REMNANTS, purge_all
@@ -36,14 +37,18 @@ from app.backup.retention import (
 )
 from app.backup.service import BACKUP_JOB_TYPE
 from app.core.config import Settings
-from app.core.db import DbSession, get_session_factory
+from app.core.db import DbSession
+from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, ErrorResponse
-from app.ingestion.models import SourceEvent, SourceFile
-from app.jobs.enums import JobState
-from app.jobs.models import Job
-from app.jobs.queue import enqueue
-from app.market_data.models import FxRate, SecurityPrice
-from app.research.models import Issuer, MacroObservation, SourceCache
+from app.ingestion.models import SourceFile
+from app.jobs.queue import enqueue_exclusive, latest_job
+from app.providers import (
+    ConnectorFreshness,
+    SecretStatus,
+    connector_freshness,
+    outbound_provider_names,
+    secret_statuses,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -59,25 +64,8 @@ class LocalOnlyStatus(BaseModel):
     secure_cookies: bool
     allowed_origins: list[str]
     telemetry_enabled: bool = False
-    #: Public providers the app may contact (only when the owner triggers a sync).
+    #: Configured external services the app may contact (only when the owner triggers it).
     outbound_providers: list[str]
-
-
-class SecretStatus(BaseModel):
-    name: str
-    env_vars: list[str]
-    configured: bool
-    required_for: str
-    guidance: str
-
-
-class ConnectorFreshness(BaseModel):
-    connector: str
-    label: str
-    records: int
-    last_success_at: datetime | None
-    latest_data_date: date | None
-    scope: str = Field(description="private (this workspace) or public (shared reference data)")
 
 
 class BackupStatus(BaseModel):
@@ -134,127 +122,6 @@ class PurgeResponse(BaseModel):
 # ----------------------------------------------------------------------------- helpers
 
 
-def _secrets(settings: Settings) -> list[SecretStatus]:
-    blob = settings.blob_key_file is not None or settings.blob_key is not None
-    backup = settings.backup_key_file is not None or settings.backup_key is not None
-    return [
-        SecretStatus(
-            name="Blob encryption key",
-            env_vars=["WI_BLOB_KEY_FILE", "WI_BLOB_KEY"],
-            configured=blob,
-            required_for="Statement uploads (encrypted raw sources)",
-            guidance=(
-                "Generate with scripts/generate_blob_key.py and point WI_BLOB_KEY_FILE at it. "
-                "Keep it outside the blob directory, the database volume and backups."
-            ),
-        ),
-        SecretStatus(
-            name="Backup key",
-            env_vars=["WI_BACKUP_KEY_FILE", "WI_BACKUP_KEY"],
-            configured=backup,
-            required_for="Encrypted backups and restore",
-            guidance=(
-                "A SEPARATE key from the blob key (generate it the same way). Store a copy "
-                "offline: without it a backup cannot be restored."
-            ),
-        ),
-        SecretStatus(
-            name="FRED API key",
-            env_vars=["WI_FRED_API_KEY"],
-            configured=settings.fred_api_key is not None,
-            required_for="Macro series sync (public data)",
-            guidance="Free key from the St. Louis Fed; set it in the untracked .env file.",
-        ),
-        SecretStatus(
-            name="SEC User-Agent",
-            env_vars=["WI_SEC_USER_AGENT"],
-            configured=bool(settings.sec_user_agent),
-            required_for="SEC EDGAR sync (public data)",
-            guidance="A descriptive User-Agent with a contact e-mail, per SEC fair-access rules.",
-        ),
-    ]
-
-
-def _latest_job(db: DbSession, workspace_id: uuid.UUID, job_type: str) -> Job | None:
-    return db.scalars(
-        select(Job)
-        .where(Job.workspace_id == workspace_id, Job.job_type == job_type)
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .limit(1)
-    ).first()
-
-
-def _connectors(db: DbSession, workspace_id: uuid.UUID) -> list[ConnectorFreshness]:
-    imports = db.execute(
-        select(func.count(), func.max(SourceFile.imported_at)).where(
-            SourceFile.workspace_id == workspace_id
-        )
-    ).one()
-    booked = db.scalar(
-        select(func.max(SourceEvent.booked_date)).where(SourceEvent.workspace_id == workspace_id)
-    )
-    fx = db.execute(
-        select(func.count(), func.max(FxRate.retrieved_at), func.max(FxRate.rate_date))
-    ).one()
-    prices = db.execute(
-        select(
-            func.count(), func.max(SecurityPrice.retrieved_at), func.max(SecurityPrice.price_date)
-        )
-    ).one()
-    sec = db.execute(select(func.count(), func.max(SourceCache.validated_at))).one()
-    issuers = db.scalar(select(func.count()).select_from(Issuer)) or 0
-    fred = db.execute(
-        select(
-            func.count(),
-            func.max(MacroObservation.retrieved_at),
-            func.max(MacroObservation.observation_date),
-        )
-    ).one()
-    # TODO(WI-14): add the IBKR Flex connector (last successful sync job) when it lands.
-    return [
-        ConnectorFreshness(
-            connector="statement_imports",
-            label="Statement imports (CSV/XLSX)",
-            records=imports[0],
-            last_success_at=imports[1],
-            latest_data_date=booked,
-            scope="private",
-        ),
-        ConnectorFreshness(
-            connector="fx_rates",
-            label="USD/CRC and other FX rates",
-            records=fx[0],
-            last_success_at=fx[1],
-            latest_data_date=fx[2],
-            scope="public",
-        ),
-        ConnectorFreshness(
-            connector="security_prices",
-            label="Security prices",
-            records=prices[0],
-            last_success_at=prices[1],
-            latest_data_date=prices[2],
-            scope="public",
-        ),
-        ConnectorFreshness(
-            connector="sec_edgar",
-            label=f"SEC EDGAR ({issuers} issuers)",
-            records=sec[0],
-            last_success_at=sec[1],
-            latest_data_date=None,
-            scope="public",
-        ),
-        ConnectorFreshness(
-            connector="fred",
-            label="FRED macro series",
-            records=fred[0],
-            last_success_at=fred[1],
-            latest_data_date=fred[2],
-            scope="public",
-        ),
-    ]
-
-
 def _backup_status(db: DbSession, workspace_id: uuid.UUID, settings: Settings) -> BackupStatus:
     key_error: str | None = None
     try:
@@ -266,17 +133,8 @@ def _backup_status(db: DbSession, workspace_id: uuid.UUID, settings: Settings) -
         location_ok = True
     except BackupError:
         location_ok = False
-    last_ok = db.scalars(
-        select(Job)
-        .where(
-            Job.workspace_id == workspace_id,
-            Job.job_type == BACKUP_JOB_TYPE,
-            Job.state == JobState.SUCCEEDED,
-        )
-        .order_by(Job.finished_at.desc().nulls_last())
-        .limit(1)
-    ).first()
-    last = _latest_job(db, workspace_id, BACKUP_JOB_TYPE)
+    last_ok = latest_job(db, workspace_id, BACKUP_JOB_TYPE, succeeded=True)
+    last = latest_job(db, workspace_id, BACKUP_JOB_TYPE)
     return BackupStatus(
         key_configured=key_error is None,
         key_error=key_error,
@@ -303,7 +161,7 @@ def _retention_status(
             in_ws, SourceFile.encrypted_blob_ref != RAW_EXPIRED_REF
         )
     )
-    last = _latest_job(db, workspace_id, RETENTION_JOB_TYPE)
+    last = latest_job(db, workspace_id, RETENTION_JOB_TYPE)
     return RetentionStatus(
         raw_retention_days=settings.raw_retention_days,
         keep_forever=settings.raw_retention_days == 0,
@@ -322,11 +180,6 @@ def _retention_status(
 def get_settings_overview(
     workspace: CurrentWorkspace, db: DbSession, settings: AppSettings
 ) -> SettingsOverview:
-    providers = []
-    if settings.sec_user_agent:
-        providers.append("SEC EDGAR")
-    if settings.fred_api_key is not None:
-        providers.append("FRED")
     with db.begin():
         return SettingsOverview(
             local_only=LocalOnlyStatus(
@@ -334,10 +187,10 @@ def get_settings_overview(
                 api_docs_enabled=settings.docs_enabled,
                 secure_cookies=settings.cookie_secure,
                 allowed_origins=list(settings.allowed_origins),
-                outbound_providers=providers,
+                outbound_providers=outbound_provider_names(settings),
             ),
-            secrets=_secrets(settings),
-            connectors=_connectors(db, workspace.id),
+            secrets=secret_statuses(settings),
+            connectors=connector_freshness(db, workspace.id),
             backup=_backup_status(db, workspace.id, settings),
             retention=_retention_status(db, workspace.id, settings),
             purge=PurgeInfo(confirmation_phrase=CONFIRMATION_PHRASE, remnants=list(REMNANTS)),
@@ -360,26 +213,9 @@ def post_backup(workspace: CurrentWorkspace, db: DbSession, settings: AppSetting
             exc.code, "Backups are not configured; see the backup guidance.", status_code=409
         ) from None
     with db.begin():
-        active = db.scalars(
-            select(Job)
-            .where(
-                Job.workspace_id == workspace.id,
-                Job.job_type == BACKUP_JOB_TYPE,
-                Job.state.in_([JobState.QUEUED, JobState.RUNNING]),
-            )
-            .limit(1)
-        ).first()
-        if active is not None:
-            return JobRead.of(active)
-        job, _ = enqueue(
-            db,
-            job_type=BACKUP_JOB_TYPE,
-            idempotency_key=f"{BACKUP_JOB_TYPE}:{workspace.id}:{uuid.uuid4()}",
-            workspace_id=workspace.id,
-            max_attempts=1,
+        job, _ = enqueue_exclusive(
+            db, job_type=BACKUP_JOB_TYPE, workspace_id=workspace.id, max_attempts=1
         )
-        db.flush()
-        db.refresh(job)
         return JobRead.of(job)
 
 
@@ -415,6 +251,7 @@ def post_purge(
     auth: CurrentAuth,
     db: DbSession,
     settings: AppSettings,
+    factory: SessionFactory,
 ) -> PurgeResponse:
     """IRREVERSIBLY delete all private data. Needs the exact phrase and the owner's password."""
     if body.confirmation != CONFIRMATION_PHRASE:
@@ -424,8 +261,8 @@ def post_purge(
             status_code=400,
             field="confirmation",
         )
-    limiter = _limiter(request)
-    client = PURGE_LIMIT_PREFIX + _client_key(request)
+    limiter = login_limiter(request)
+    client = PURGE_LIMIT_PREFIX + client_key(request)
     retry_after = limiter.retry_after(client)
     if retry_after is not None:
         raise StarletteHTTPException(429, headers={"Retry-After": str(retry_after)})
@@ -439,14 +276,12 @@ def post_purge(
         )
     limiter.reset(client)
     try:
-        report = purge_all(
-            get_session_factory(request), settings, delete_backups=body.delete_backups
-        )
+        report = purge_all(factory, settings, delete_backups=body.delete_backups)
     except BackupError as exc:
         raise AppError(
             exc.code, "Purge refused: a private directory overlaps other data.", status_code=409
         ) from None
-    _clear_session_cookies(response, settings)
+    clear_session_cookies(response, settings)
     return PurgeResponse(
         purged=True,
         rows_deleted=report.total_rows,

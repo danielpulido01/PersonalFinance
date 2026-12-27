@@ -19,7 +19,7 @@ module docstrings are the authoritative detail.
 | Presentation | 2 dp `ROUND_HALF_EVEN`, only at the output edge. The API sends decimal strings; the UI formats strings and never converts money to `number` |
 | Unknown | `null` plus a reason, never zero. A total over partly unknown items sums the known values and is labeled `partial` |
 | Sign (ledger) | debit-positive, credit-negative. Assets held > 0, liabilities owed < 0, income < 0, expense > 0 |
-| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v1`, `portfolio-analytics-v1`, `fifo-2026.1`) |
+| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v1`, `portfolio-analytics-v2`, `fifo-2026.1`) |
 
 ### Report envelope
 
@@ -32,7 +32,8 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 
 ## FX (ADR 007)
 
-`app/market_data/fx.py`, `app/finance/conversion.py`.
+`app/market_data/fx.py`, `app/market_data/reference_fx.py` (the converter every report uses),
+`app/finance/conversion.py`.
 
 * `BASE/QUOTE` rate = QUOTE per 1 BASE. **USD/CRC = CRC per USD.**
 * `BASE -> QUOTE`: `amount x rate`. `QUOTE -> BASE`: `amount / rate` (division by the source
@@ -43,11 +44,19 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 * **As-of**: latest observation with `rate_date <= date`; only the highest revision per
   `(pair, date, source, kind)` counts. Future observations are never used (`only_future`).
 * **Stale**: `as_of - rate_date > WI_FX_STALE_AFTER_DAYS` (default 5 calendar days).
+* **How far back rates are read** (`load_reference_fx`): cash flow, balances and valuations use the
+  latest rate however old, so a sparse series is *stale*. Performance flows and FIFO trades read
+  from 30 days before the period or the first trade, so an older rate is *missing* for them.
+  Missing rates name a reason: `no_observation`, `only_future_observations` or
+  `no_usable_observation` (for example a buy without its sell).
 * **Round trip** with one rate `r`: `BASE -> QUOTE -> BASE` stays within
   `q/2 + q/(2r)`, `q = 1e-8` (`roundtrip_tolerance`, property-tested).
 * **Book vs presentation**: a posting's book amount uses the immutable rate recorded at booking.
   A report in the book currency uses that stored amount; any other report currency uses the
   reference rate on the posting date (flows) or on `as_of` (balances, valuations).
+* **Ledger selections** (the fallback rate of an opening anchor, the plausibility check of a
+  cross-currency transfer) take one stored rate: newest day first, then `reference` before `mid`.
+  There is no midpoint, because that is not one stored rate.
 * **Executed conversion**: gross rate = `quote amount / base amount`; the effective rate includes
   fees. Recorded as `actual` executions, never as reference rates.
 
@@ -70,7 +79,8 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 | Account balance (per currency) | `sum(postings with effective_date <= as_of)`, posted and reversed entries both counted so corrections net out |
 | Opening anchor | cash-like accounts (checking, savings, cash, card, loan, broker cash) need a booked opening balance on or before `as_of`; without it the movement sum is shown but `reporting_value = null` (`missing_opening_balance`) and the total is partial |
 | Converted balance | native balance x reference rate as of `as_of` |
-| Brokerage | `broker_security` carrying accounts are never added at cost. With a market value source their value is replaced by market value; without it the item is `market_value_unavailable` and the total partial. Broker cash counts once |
+| Brokerage | `broker_security` carrying accounts are never added at cost. The holdings of the portfolio valuation (below) replace it, summed per account and price currency (`app/portfolio/market_values.py`). A holding without a price is listed in `missing_inputs`, never 0: the item is `market_value_unavailable` and the total partial. An account whose holdings were all sold is 0. Broker cash counts once, at its ledger balance |
+| Stale price | the last price is used, the item is `stale_price` and the total partial. The holdings report stays `complete` in that case and only flags the line |
 | Suspense | included so the total matches the ledger, flagged `unreconciled` (report partial) |
 | Transfer clearing | included, labeled `in_transit` |
 | Debts | sum of signed liability balances (<= 0 when owed) |
@@ -106,6 +116,10 @@ Only the classifying leg of each entry counts; the cash leg is the other side.
 
 * Candidate: an outflow and an inflow in two owner accounts, same absolute amount and currency,
   within 3 business days (Mon-Fri; holidays not excluded). A matching reference raises confidence.
+* Events: bank/card statement rows and broker cash deposits/withdrawals, whichever side is imported
+  first. Broker dividends, withholding tax, interest and fees are never candidates.
+* A confirmed bank-broker transfer is internal for the household and still one external flow
+  (contribution or withdrawal) for the portfolio.
 * Cross-currency: only with both executed amounts, and a matching reference or an implied rate
   within 3 % of a recorded reference rate. The reference rate is never booked.
 * Nothing is confirmed automatically; ambiguous candidates are flagged.
@@ -142,6 +156,11 @@ outside the portfolio (bank, transfer clearing, opening equity) is an **external
 net of its broker cash legs, at the reference rate of the flow date. A security leg in an
 external entry (in-kind transfer) has unknown value: the flow is unsupported and `null`.
 
+A correction does not change contributions, withdrawals or the flow count: an entry and its
+reversal on the same date cancel and are not flows. A reversal dated later, or of an entry before
+the period, stays a dated flow (returns need it) but counts in the direction of the entry it
+reverses, so undoing a deposit lowers contributions instead of adding a withdrawal.
+
 ### Gain and returns (`app/portfolio/analytics/returns.py`)
 
 Timing convention: **flows happen at the end of their day**. A valuation as of `d` is the
@@ -174,10 +193,16 @@ with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S0
 
 * Categorization (`app/intelligence/categorization`): owner rules first (priority order), then
   built-in keywords (`keywords-v1`) over the normalized merchant; suggestions only, applied after
-  review. Evaluation: synthetic time-ordered holdout and merchant holdout, per-category metrics.
+  review. Only bank and card rows can be categorized: broker activity is booked by its kind, and
+  confirmed transfer legs stay on transfer clearing. Evaluation: synthetic time-ordered holdout and
+  merchant holdout, per-category metrics.
 * Research (`app/research/assistant/calculations.py`): differences, growth rates and ratios over
   cited XBRL facts or FRED observations, computed with `Decimal`, units normalized
   (e.g. millions). The model never computes a number.
+* Percent change (`app/research/percent_change.py`, shared by the assistant and the macro API's
+  `yoy_pct_change`): `(later - earlier) / |earlier| x 100`. The absolute base makes the sign follow
+  the direction of the move when the base is negative, e.g. a yield spread: -2 to -1 is +50 %, -1 to
+  -2 is -100 %. A zero or missing base gives `null`, never zero.
 
 ## Known approximations and gaps
 
@@ -189,7 +214,6 @@ with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S0
   and analytics realized P&L can differ by the commissions.
 * Corporate actions (splits, spin-offs, in-kind transfers) are not supported; they block the
   affected instrument instead of being guessed.
-* The `GET /finance/net-worth` endpoint does not yet receive valuation market values for
-  brokerage security accounts, so with holdings it reports them as `market_value_unavailable` and
-  the total as partial (TODO(WI-16) in `app/api/finance.py`); the Investments page shows the
-  valued holdings.
+* Net worth and the holdings report can pick a different FX rate in one rare case: when the newest
+  stored rate is unusable (a buy without its sell), net worth goes back to any older rate and labels
+  it stale, while the valuation only looks 31 days further back and may report the rate missing.

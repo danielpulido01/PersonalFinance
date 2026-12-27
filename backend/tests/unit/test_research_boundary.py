@@ -20,10 +20,16 @@ ALLOWED_PREFIXES = (
     "app.core.base",
     "app.core.config",
     "app.core.db",
+    # Settings and session factory dependencies (no authentication, no private data).
+    "app.core.deps",
     "app.core.errors",
+    # Outbound HTTP safety rules (allowed hosts, size limit, retry delays, rate limit).
+    "app.core.http",
     # Pure helpers with no private-schema access (used by the WI-20 FRED module).
     "app.core.money",
     "app.core.redaction",
+    # Cursor encoding and page trimming.
+    "app.core.pagination",
     # The public research API modules share helpers (CIK parsing, SEC client dependency).
     "app.api.research",
 )
@@ -43,6 +49,8 @@ RESEARCH_API_FILES = [
     APP_DIR / "api" / "research.py",
     APP_DIR / "api" / "research_filings.py",
     APP_DIR / "api" / "research_assistant.py",
+    APP_DIR / "api" / "research_deps.py",
+    APP_DIR / "api" / "research_macro.py",
 ]
 RESEARCH_FILES = [*sorted((APP_DIR / "research").rglob("*.py")), *RESEARCH_API_FILES]
 ASSISTANT_DIR = APP_DIR / "research" / "assistant"

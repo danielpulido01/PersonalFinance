@@ -8,10 +8,11 @@ from __future__ import annotations
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
-import httpx
+import httpx2
 import pytest
 import respx
 
+from app.core.http import RateLimiter
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.cik import companyfacts_url, submissions_url
 from app.research.edgar.client import (
@@ -24,7 +25,7 @@ from app.research.edgar.client import (
     EdgarUnavailableError,
     validate_user_agent,
 )
-from app.research.edgar.ratelimit import RateLimiter, shared_sec_limiter
+from app.research.edgar.ratelimit import shared_sec_limiter
 from tests.support.sec_fixtures import WIDGETS_CIK, load
 
 UA = "Synthetic Research Test test-owner@example.com"
@@ -73,7 +74,7 @@ def _client(
 
 
 @pytest.mark.parametrize(
-    "value", [None, "", "   ", "python-httpx/0.29", "test@example.com", "Bot\nx a@b.co"]
+    "value", [None, "", "   ", "python-httpx2/2.18", "test@example.com", "Bot\nx a@b.co"]
 )
 def test_user_agent_is_required_and_descriptive(value: str | None) -> None:
     with pytest.raises(EdgarConfigError):
@@ -163,9 +164,9 @@ def test_429_backs_off_with_retry_after_then_succeeds(fake: FakeTime) -> None:
     with respx.mock() as mock, _client(fake) as client:
         route = mock.get(SUB_URL)
         route.side_effect = [
-            httpx.Response(429, headers={"Retry-After": "7"}),
-            httpx.Response(503),
-            httpx.Response(200, content=SUB_BODY),
+            httpx2.Response(429, headers={"Retry-After": "7"}),
+            httpx2.Response(503),
+            httpx2.Response(200, content=SUB_BODY),
         ]
         result = client.get(SUB_URL)
     assert result.origin == "network"
@@ -186,7 +187,7 @@ def test_retries_are_bounded(fake: FakeTime) -> None:
 def test_transport_errors_are_retried(fake: FakeTime) -> None:
     with respx.mock() as mock, _client(fake) as client:
         route = mock.get(SUB_URL)
-        route.side_effect = [httpx.ConnectError("down"), httpx.Response(200, content=SUB_BODY)]
+        route.side_effect = [httpx2.ConnectError("down"), httpx2.Response(200, content=SUB_BODY)]
         assert client.get(SUB_URL).body == SUB_BODY
     assert fake.sleeps == [1.0]
 
@@ -204,7 +205,7 @@ def test_oversized_body_is_rejected_while_streaming(
 
     cache = MemoryResponseCache()
     with respx.mock() as mock, _client(fake, cache) as client:
-        mock.get(SUB_URL).mock(return_value=httpx.Response(200, content=chunks()))
+        mock.get(SUB_URL).mock(return_value=httpx2.Response(200, content=chunks()))
         with pytest.raises(EdgarHttpError) as excinfo:
             client.get(SUB_URL)
     assert excinfo.value.status_code == 413
@@ -215,13 +216,13 @@ def test_oversized_body_is_rejected_while_streaming(
 def test_body_broken_mid_read_is_retried(fake: FakeTime) -> None:
     def broken() -> Iterator[bytes]:
         yield b"{"
-        raise httpx.ReadError("connection reset")
+        raise httpx2.ReadError("connection reset")
 
     with respx.mock() as mock, _client(fake) as client:
         route = mock.get(SUB_URL)
         route.side_effect = [
-            httpx.Response(200, content=broken()),
-            httpx.Response(200, content=SUB_BODY),
+            httpx2.Response(200, content=broken()),
+            httpx2.Response(200, content=SUB_BODY),
         ]
         assert client.get(SUB_URL).body == SUB_BODY
     assert route.call_count == 2
@@ -232,12 +233,12 @@ def test_conditional_request_304_serves_cached_body(fake: FakeTime) -> None:
     with respx.mock() as mock, _client(fake, cache) as client:
         route = mock.get(SUB_URL)
         route.side_effect = [
-            httpx.Response(
+            httpx2.Response(
                 200,
                 content=SUB_BODY,
                 headers={"ETag": '"v1"', "Last-Modified": "Mon, 01 Dec 2026 00:00:00 GMT"},
             ),
-            httpx.Response(304),
+            httpx2.Response(304),
         ]
         first = client.get(SUB_URL)
         fake.wall += timedelta(hours=2)
@@ -274,8 +275,8 @@ def test_changed_source_replaces_cache_with_new_hash(fake: FakeTime) -> None:
     with respx.mock() as mock, _client(fake, cache) as client:
         route = mock.get(url)
         route.side_effect = [
-            httpx.Response(200, content=b'{"v": 1}', headers={"ETag": '"a"'}),
-            httpx.Response(200, content=b'{"v": 2}', headers={"ETag": '"b"'}),
+            httpx2.Response(200, content=b'{"v": 1}', headers={"ETag": '"a"'}),
+            httpx2.Response(200, content=b'{"v": 2}', headers={"ETag": '"b"'}),
         ]
         a = client.get(url)
         b = client.get(url)

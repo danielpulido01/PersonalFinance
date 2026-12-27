@@ -2,7 +2,8 @@
 
 * Query: ``websearch_to_tsquery('english', q)`` (quoted phrases, ``-exclusions``, ``or``)
   against the generated, GIN-indexed ``research.chunk.search_vector``.
-* Scope: chunks of the current index version, of the newest indexed revision of each filing.
+* Scope: chunks of the current index version, of the current revision of each filing
+  (:func:`current_revision_ids`).
 * Filters: issuer CIK, form, report period end range, and ``as_of`` (only filings *filed* on
   or before that date, for point-in-time research).
 * Order: ``ts_rank_cd`` descending, then chunk id; keyset cursor pagination on that pair.
@@ -13,7 +14,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import uuid
@@ -21,10 +21,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import REAL, Float, and_, cast, func, literal, or_, select
+from pydantic import BaseModel
+from sqlalchemy import REAL, Float, Select, and_, cast, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import REGCONFIG, distinct_on
 from sqlalchemy.orm import Session
 
+from app.core.pagination import InvalidCursorError, split_page
+from app.core.pagination import decode_cursor as decode_payload
+from app.core.pagination import encode_cursor as encode_payload
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
 from app.research.models import SEARCH_CONFIG, Chunk, Filing, FilingRevision, Issuer
 
@@ -36,10 +40,6 @@ _HEADLINE_OPTIONS = (
     f"StartSel={_START_SEL}, StopSel={_STOP_SEL}, MaxWords=45, MinWords=20, ShortWord=2,"
     " MaxFragments=0"
 )
-
-
-class InvalidCursorError(ValueError):
-    code = "invalid_cursor"
 
 
 @dataclass(frozen=True)
@@ -80,6 +80,8 @@ class SearchHit:
     content_hash: str
     retrieved_at: datetime
     excerpt: Excerpt
+    #: Full chunk text, for internal readers (the assistant); the search API does not return it.
+    chunk_text: str
 
 
 @dataclass(frozen=True)
@@ -89,6 +91,18 @@ class SearchPage:
     index_version: str
 
 
+@dataclass(frozen=True)
+class ChunkDetail:
+    """One chunk with its source filing and its neighbours in the same revision and version."""
+
+    chunk: Chunk
+    revision: FilingRevision
+    filing: Filing
+    issuer_name: str
+    previous_chunk_id: uuid.UUID | None
+    next_chunk_id: uuid.UUID | None
+
+
 def _fingerprint(q: str, filters: SearchFilters, index_version: str) -> str:
     raw = json.dumps(
         [q, index_version, *[str(v) for v in filters.__dict__.values()]], sort_keys=True
@@ -96,23 +110,26 @@ def _fingerprint(q: str, filters: SearchFilters, index_version: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
+class _SearchCursor(BaseModel):
+    """``s``: exact ``repr`` of the score; ``f``: fingerprint of the query and its filters."""
+
+    s: str
+    id: uuid.UUID
+    f: str
+
+
 def encode_cursor(score: float, chunk_id: uuid.UUID, fingerprint: str) -> str:
-    payload = json.dumps({"s": repr(score), "id": str(chunk_id), "f": fingerprint})
-    return base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+    return encode_payload(_SearchCursor(s=repr(score), id=chunk_id, f=fingerprint))
 
 
 def decode_cursor(cursor: str, fingerprint: str) -> tuple[float, uuid.UUID]:
-    try:
-        padded = cursor + "=" * (-len(cursor) % 4)
-        data: Any = json.loads(base64.urlsafe_b64decode(padded.encode()))
-        score = float(data["s"])
-        chunk_id = uuid.UUID(str(data["id"]))
-        same_query = data["f"] == fingerprint
-    except (ValueError, KeyError, TypeError):
-        raise InvalidCursorError from None
-    if not same_query:  # a cursor only continues the query (and filters) it came from
+    payload = decode_payload(cursor, _SearchCursor)
+    if payload.f != fingerprint:  # a cursor only continues the query (and filters) it came from
         raise InvalidCursorError
-    return score, chunk_id
+    try:
+        return float(payload.s), payload.id
+    except ValueError:
+        raise InvalidCursorError from None
 
 
 def parse_headline(marked: str) -> tuple[str, tuple[tuple[int, int], ...]]:
@@ -151,8 +168,13 @@ def _config() -> Any:
     return cast(literal(SEARCH_CONFIG), REGCONFIG)
 
 
-def newest_revision_ids(index_version: str) -> Any:
-    """Subquery: id of the newest revision per accession that has chunks of ``index_version``."""
+def current_revision_ids(index_version: str) -> Select[uuid.UUID]:
+    """Subquery: id of the current revision of each filing, for readers of ``index_version``.
+
+    ``Filing.content_hash`` names the content seen last, which may be an older revision again
+    (a filing changed from A to B and back to A). Revisions without chunks of ``index_version``
+    are ignored; if the content seen last has none, the latest downloaded one that does is used.
+    """
     has_chunks = (
         select(Chunk.id)
         .where(Chunk.filing_revision_id == FilingRevision.id, Chunk.index_version == index_version)
@@ -160,9 +182,51 @@ def newest_revision_ids(index_version: str) -> Any:
     )
     return (
         select(FilingRevision.id)
+        .join(Filing, Filing.accession == FilingRevision.accession)
         .where(has_chunks)
         .ext(distinct_on(FilingRevision.accession))
-        .order_by(FilingRevision.accession, FilingRevision.fetched_at.desc(), FilingRevision.id)
+        .order_by(
+            FilingRevision.accession,
+            FilingRevision.content_hash.is_not_distinct_from(Filing.content_hash).desc(),
+            FilingRevision.fetched_at.desc(),
+            FilingRevision.id,
+        )
+        .correlate(None)  # the outer query reads the same tables
+    )
+
+
+def _with_source[*Ts](stmt: Select[*Ts]) -> Select[*Ts]:
+    """Join chunks to their revision, filing and issuer."""
+    return (
+        stmt.join(FilingRevision, FilingRevision.id == Chunk.filing_revision_id)
+        .join(Filing, Filing.accession == FilingRevision.accession)
+        .join(Issuer, Issuer.cik == Filing.cik)
+    )
+
+
+def get_chunk(session: Session, chunk_id: uuid.UUID) -> ChunkDetail | None:
+    """One chunk of any revision (citations may point to replaced ones), or ``None``."""
+    row = session.execute(
+        _with_source(select(Chunk, FilingRevision, Filing, Issuer.name)).where(Chunk.id == chunk_id)
+    ).first()
+    if row is None:
+        return None
+    chunk, revision, filing, issuer_name = row
+    sibling_rows = session.execute(
+        select(Chunk.ordinal, Chunk.id).where(
+            Chunk.filing_revision_id == chunk.filing_revision_id,
+            Chunk.index_version == chunk.index_version,
+            Chunk.ordinal.in_([chunk.ordinal - 1, chunk.ordinal + 1]),
+        )
+    )
+    siblings = {ordinal: sibling_id for ordinal, sibling_id in sibling_rows}
+    return ChunkDetail(
+        chunk=chunk,
+        revision=revision,
+        filing=filing,
+        issuer_name=issuer_name,
+        previous_chunk_id=siblings.get(chunk.ordinal - 1),
+        next_chunk_id=siblings.get(chunk.ordinal + 1),
     )
 
 
@@ -182,7 +246,7 @@ def search_chunks(
 
     tsquery = func.websearch_to_tsquery(_config(), q)
     rank = func.ts_rank_cd(Chunk.search_vector, tsquery)
-    stmt = (
+    stmt = _with_source(
         select(
             Chunk,
             cast(rank, Float).label("score"),
@@ -190,14 +254,10 @@ def search_chunks(
             Issuer.name,
             FilingRevision,
         )
-        .join(FilingRevision, FilingRevision.id == Chunk.filing_revision_id)
-        .join(Filing, Filing.accession == FilingRevision.accession)
-        .join(Issuer, Issuer.cik == Filing.cik)
-        .where(
-            Chunk.search_vector.op("@@")(tsquery),
-            Chunk.index_version == index_version,
-            FilingRevision.id.in_(newest_revision_ids(index_version)),
-        )
+    ).where(
+        Chunk.search_vector.op("@@")(tsquery),
+        Chunk.index_version == index_version,
+        FilingRevision.id.in_(current_revision_ids(index_version)),
     )
     if filters.cik:
         stmt = stmt.where(Filing.cik == filters.cik)
@@ -219,7 +279,7 @@ def search_chunks(
     stmt = stmt.order_by(rank.desc(), Chunk.id).limit(limit + 1)
     rows = session.execute(stmt).all()
 
-    page = rows[:limit]
+    page, last = split_page(rows, limit)
     headlines: dict[uuid.UUID, str] = {}
     if page:
         ids = [r[0].id for r in page]
@@ -246,11 +306,11 @@ def search_chunks(
             content_hash=revision.content_hash,
             retrieved_at=revision.fetched_at,
             excerpt=_excerpt(chunk.text, chunk.start_offset, headlines.get(chunk.id)),
+            chunk_text=chunk.text,
         )
         for chunk, score, filing, issuer_name, revision in page
     ]
     next_cursor = None
-    if len(rows) > limit and page:
-        last_chunk, last_score = page[-1][0], page[-1][1]
-        next_cursor = encode_cursor(float(last_score), last_chunk.id, fingerprint)
+    if last is not None:
+        next_cursor = encode_cursor(float(last[1]), last[0].id, fingerprint)
     return SearchPage(hits=hits, next_cursor=next_cursor, index_version=index_version)

@@ -10,10 +10,12 @@ Flow for one filing (``index_filings``):
 4. Extract canonical text + sections and chunk them (deterministic, versioned).
 5. In one transaction (filing row locked ``FOR UPDATE``): insert the ``filing_revision``
    (unique per accession + content hash), insert the chunks for the current index version
-   unless they already exist, and point ``filing.content_hash`` at the newest content.
+   unless they already exist, and point ``filing.content_hash`` at the content seen last.
 
 Re-indexing unchanged content is a no-op (``unchanged``). New content adds a new revision; old
-revisions and chunks are kept (citations may reference them) and search uses the newest one.
+revisions and chunks are kept (citations may reference them) and search uses the current one
+(``search.current_revision_ids``). When a filing returns to content that is already stored, that
+revision becomes current again and keeps its original ``fetched_at`` (its provenance).
 
 TODO(WI-05): run indexing as a background job instead of inside the request.
 """
@@ -31,12 +33,14 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.errors import AppError
 from app.research.edgar.client import EdgarClient, EdgarNotFoundError, FetchResult
 from app.research.edgar.parse import FILING_FORMS
 from app.research.edgar.service import IssuerNotFoundError, NotOnWatchlistError
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG, ChunkConfig, chunk_document
 from app.research.filings.extract import extract_document
 from app.research.filings.public_store import PublicBlobStore
+from app.research.filings.search import current_revision_ids
 from app.research.models import Chunk, Filing, FilingRevision, Issuer, Watchlist
 
 logger = logging.getLogger("app.research.filings")
@@ -50,8 +54,11 @@ _INSERT_BATCH = 500
 IndexStatus = Literal["indexed", "unchanged", "skipped"]
 
 
-class FilingNotFoundError(Exception):
-    code = "filing_not_found"
+class FilingNotFoundError(AppError):
+    def __init__(self) -> None:
+        super().__init__(
+            "filing_not_found", "The filing is not known for this issuer.", status_code=404
+        )
 
 
 @dataclass(frozen=True)
@@ -95,25 +102,20 @@ def _indexable(f: Filing) -> bool:
 def current_revisions(
     session: Session, accessions: Sequence[str], index_version: str
 ) -> dict[str, tuple[FilingRevision, int]]:
-    """Newest revision (with chunks of ``index_version``) per accession, plus its chunk count."""
+    """Current revision (with chunks of ``index_version``) per accession, plus its chunk count."""
     if not accessions:
         return {}
-    counts = (
-        select(Chunk.filing_revision_id, func.count().label("n"))
-        .where(Chunk.index_version == index_version)
-        .group_by(Chunk.filing_revision_id)
-        .subquery()
-    )
     rows = session.execute(
-        select(FilingRevision, counts.c.n)
-        .join(counts, counts.c.filing_revision_id == FilingRevision.id)
-        .where(FilingRevision.accession.in_(list(accessions)))
-        .order_by(FilingRevision.accession, FilingRevision.fetched_at.desc(), FilingRevision.id)
+        select(FilingRevision, func.count())
+        .join(Chunk, Chunk.filing_revision_id == FilingRevision.id)
+        .where(
+            Chunk.index_version == index_version,
+            FilingRevision.accession.in_(list(accessions)),
+            FilingRevision.id.in_(current_revision_ids(index_version)),
+        )
+        .group_by(FilingRevision.id)
     ).all()
-    found: dict[str, tuple[FilingRevision, int]] = {}
-    for rev, n in rows:
-        found.setdefault(rev.accession, (rev, int(n)))
-    return found
+    return {rev.accession: (rev, n) for rev, n in rows}
 
 
 def list_filings(
@@ -169,15 +171,14 @@ def select_filings(
     if session.get(Watchlist, cik) is None:
         raise NotOnWatchlistError
     if session.get(Issuer, cik) is None:
-        raise IssuerNotFoundError
+        raise IssuerNotFoundError("Sync the issuer before indexing filings.")
     limit = max(1, min(limit, MAX_INDEX_PER_REQUEST))
     stmt = select(Filing).where(Filing.cik == cik)
     if accessions:
         unique = list(dict.fromkeys(accessions))[:MAX_INDEX_PER_REQUEST]
         found = {f.accession: f for f in session.scalars(stmt.where(Filing.accession.in_(unique)))}
-        missing = [a for a in unique if a not in found]
-        if missing:
-            raise FilingNotFoundError(missing[0])
+        if len(found) < len(unique):
+            raise FilingNotFoundError
         return [found[a] for a in unique]
     wanted = sorted(set(forms) & INDEXABLE_FORMS) if forms else sorted(INDEXABLE_FORMS)
     stmt = (
@@ -260,13 +261,16 @@ def store_indexed_document(
         ]
         for i in range(0, len(rows), _INSERT_BATCH):
             session.execute(insert(Chunk).values(rows[i : i + _INSERT_BATCH]))
-    newest = session.execute(
-        select(FilingRevision.content_hash)
-        .where(FilingRevision.accession == locked.accession)
-        .order_by(FilingRevision.fetched_at.desc(), FilingRevision.id)
-        .limit(1)
-    ).scalar_one()
-    locked.content_hash = newest
+    # Fetches run outside the transaction, so an older one may arrive after a newer download.
+    # ``validated_at`` is when the source last confirmed this body, also for known content.
+    last_download = session.scalar(
+        select(FilingRevision.fetched_at).where(
+            FilingRevision.accession == locked.accession,
+            FilingRevision.content_hash == locked.content_hash,
+        )
+    )
+    if last_download is None or fetch.validated_at >= last_download:
+        locked.content_hash = fetch.content_sha256
     sections = tuple(dict.fromkeys(c.section for c in chunks if c.section))
     return IndexResult(
         accession=locked.accession,

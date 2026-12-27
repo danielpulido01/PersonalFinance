@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from app.ingestion.errors import FileErrorCode, ImportFileError
 from app.market_data.fx import USD_CRC, CurrencyPair
 from app.market_data.fx_csv import FxCsvLayout, FxCsvParseResult, parse_fx_csv
 from app.market_data.models import PriceKind
+from app.tabular.errors import FileErrorCode, ImportFileError
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "market_data"
 D = Decimal
@@ -94,6 +94,21 @@ def test_row_errors_are_reported_with_row_and_column(row: str, column: str, code
     result = _long(row + "\n")
     assert result.rows == []
     assert (2, column, code) in [(e.row, e.column, e.code) for e in result.errors]
+
+
+@pytest.mark.parametrize("trailing", [",", ",,", ", "])
+def test_trailing_separators_are_not_extra_cells(trailing: str) -> None:
+    result = _long(f"2026-01-02,USD,CRC,mid,500,S,{trailing}\n")
+    assert result.errors == [] and result.rows[0].rate == D("500")
+
+
+def test_bccr_trailing_separator_is_accepted() -> None:
+    result = parse_fx_csv(
+        b"fecha;compra;venta\n02/01/2026;500,00;510,00;\n",
+        layout=FxCsvLayout.BCCR,
+        default_source="SYNTHETIC-BCCR",
+    )
+    assert result.errors == [] and [r.rate for r in result.rows] == [D("500"), D("510")]
 
 
 def test_kinds_are_case_insensitive_and_extra_columns_ignored() -> None:

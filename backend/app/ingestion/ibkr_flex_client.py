@@ -14,9 +14,9 @@ Security
     * The token and query id are URL parameters. They come from a secret file/env (never the
       database), are registered with :func:`app.core.redaction.register_secret` so every log
       handler masks them, and a :class:`~app.core.redaction.RedactionFilter` is installed on
-      the ``httpx``/``httpcore`` loggers (which log full URLs). The client's own logs carry the
+      the ``httpx2``/``httpcore2`` loggers (which log full URLs). The client's own logs carry the
       step, host, path, HTTP status and IBKR error code only. Error messages are fixed strings
-      and errors are raised ``from None`` so no httpx exception (whose text holds the URL)
+      and errors are raised ``from None`` so no httpx2 exception (whose text holds the URL)
       leaks through chaining.
 
 Rate limiting and retries
@@ -36,7 +36,6 @@ import hashlib
 import logging
 import threading
 import time
-from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
@@ -47,10 +46,19 @@ from xml.etree.ElementTree import Element, ParseError
 
 import defusedxml
 import defusedxml.ElementTree as SafeET
-import httpx
+import httpx2
 from pydantic import SecretStr
+from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
 from app.core.config import Settings
+from app.core.http import (
+    RateLimiter,
+    ResponseTooLargeError,
+    UrlNotAllowedError,
+    check_url,
+    exponential_backoff,
+    read_capped,
+)
 from app.core.redaction import RedactionFilter, redact_text, register_secret
 
 logger = logging.getLogger("app.ingestion.ibkr_flex")
@@ -64,12 +72,13 @@ BACKOFF_BASE_SECONDS: Final = 2.0
 BACKOFF_CAP_SECONDS: Final = 60.0
 #: Loggers of the HTTP stack that may print request URLs (with the token query parameter).
 HTTP_LOGGERS: Final = (
-    "httpx",
-    "httpcore",
-    "httpcore.connection",
-    "httpcore.http11",
-    "httpcore.http2",
-    "httpcore.proxy",
+    "httpx2",
+    "httpcore2",
+    "httpcore2.connection",
+    "httpcore2.http11",
+    "httpcore2.http2",
+    "httpcore2.proxy",
+    "httpcore2.socks",
 )
 
 # IBKR Flex Web Service error codes (v3 documentation).
@@ -188,40 +197,18 @@ def flex_configured(settings: Settings) -> bool:
 # --------------------------------------------------------------------------- rate limiting
 
 
-class FlexRateLimiter:
-    """At most one request per ``min_interval`` and ``per_minute`` per rolling 60 s window."""
+class FlexRateLimiter(RateLimiter):
+    """IBKR's limits: one request per second and ten per rolling minute."""
 
     def __init__(
         self,
         *,
-        min_interval: float = MIN_INTERVAL_SECONDS,
-        per_minute: int = MAX_PER_MINUTE,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.min_interval = min_interval
-        self.per_minute = per_minute
-        self._clock = clock
-        self._sleep = sleep
-        self._sent: deque[float] = deque()
-        self._lock = threading.Lock()
-
-    def acquire(self) -> None:
-        # The lock is held while waiting: callers sharing a token are served one at a time.
-        with self._lock:
-            while True:
-                now = self._clock()
-                while self._sent and now - self._sent[0] >= 60.0:
-                    self._sent.popleft()
-                wait = 0.0
-                if self._sent:
-                    wait = self._sent[-1] + self.min_interval - now
-                if len(self._sent) >= self.per_minute:
-                    wait = max(wait, self._sent[0] + 60.0 - now)
-                if wait <= 0:
-                    self._sent.append(now)
-                    return
-                self._sleep(wait)
+        super().__init__(
+            1 / MIN_INTERVAL_SECONDS, per_minute=MAX_PER_MINUTE, clock=clock, sleep=sleep
+        )
 
 
 _limiters: dict[str, FlexRateLimiter] = {}
@@ -354,7 +341,7 @@ def _install_http_log_redaction(secrets: Iterable[str]) -> None:
         lg.addFilter(RedactionFilter(secrets))
 
 
-def _log_request(request: httpx.Request) -> None:
+def _log_request(request: httpx2.Request) -> None:
     # Host and path only: the query string carries the token.
     logger.debug(
         "ibkr_flex_http_request",
@@ -362,16 +349,11 @@ def _log_request(request: httpx.Request) -> None:
     )
 
 
-def _log_response(response: httpx.Response) -> None:
+def _log_response(response: httpx2.Response) -> None:
     logger.debug(
         "ibkr_flex_http_response",
         extra={"host": response.request.url.host, "status": response.status_code},
     )
-
-
-def backoff_delay(attempt: int, *, base: float, cap: float) -> float:
-    """Delay after failed attempt ``attempt`` (1-based): ``base * 2**(attempt-1)``, capped."""
-    return float(min(cap, base * (2 ** min(attempt - 1, 20))))
 
 
 class IbkrFlexClient:
@@ -390,15 +372,16 @@ class IbkrFlexClient:
         backoff_cap: float = BACKOFF_CAP_SECONDS,
         limiter: FlexRateLimiter | None = None,
         sleep: Callable[[float], None] = time.sleep,
-        transport: httpx.BaseTransport | None = None,
+        transport: httpx2.BaseTransport | None = None,
     ) -> None:
-        parts = urlsplit(base_url)
-        hosts = {h.lower() for h in allowed_hosts}
-        if parts.scheme != "https" or (parts.hostname or "").lower() not in hosts:
+        try:
+            check_url(base_url, {h.lower() for h in allowed_hosts})
+        except UrlNotAllowedError:
             raise FlexConfigError(
                 "ibkr_flex_unpinned_host", "The Flex base URL must be HTTPS on a pinned IBKR host."
-            )
-        if parts.query or parts.fragment or parts.username or parts.password:
+            ) from None
+        parts = urlsplit(base_url)
+        if parts.query or parts.fragment:
             raise FlexConfigError("ibkr_flex_bad_base_url", "The Flex base URL is not valid.")
         if max_attempts < 1:
             raise ValueError("max_attempts must be >= 1")
@@ -416,7 +399,7 @@ class IbkrFlexClient:
         register_secret(token)
         register_secret(query_id)
         _install_http_log_redaction({token, query_id})
-        self._http = httpx.Client(
+        self._http = httpx2.Client(
             timeout=timeout,
             follow_redirects=False,
             transport=transport,
@@ -514,33 +497,44 @@ class IbkrFlexClient:
         params: dict[str, str],
         handle: Callable[[Element, bytes], T],
     ) -> T:
-        last: FlexError | None = None
-        for attempt in range(1, self.max_attempts + 1):
-            try:
-                data = self._get(endpoint, params)
-                return handle(_parse_xml(data), data)
-            except FlexRetryableError as exc:
-                last = exc
-                logger.info(
-                    "ibkr_flex_retry",
-                    extra={
-                        "step": step,
-                        "attempt": attempt,
-                        "error_code": exc.code,
-                        "ibkr_code": exc.ibkr_code,
-                    },
-                )
-                if attempt < self.max_attempts:
-                    self._sleep(
-                        backoff_delay(attempt, base=self.backoff_base, cap=self.backoff_cap)
-                    )
-            except FlexError as exc:
-                logger.warning(
-                    "ibkr_flex_failed",
-                    extra={"step": step, "error_code": exc.code, "ibkr_code": exc.ibkr_code},
-                )
-                raise
-        assert last is not None  # noqa: S101 - the loop ran at least once
+        def attempt() -> T:
+            data = self._get(endpoint, params)
+            return handle(_parse_xml(data), data)
+
+        def log_failed_attempt(state: RetryCallState) -> None:
+            exc = state.outcome.exception() if state.outcome is not None else None
+            assert isinstance(exc, FlexRetryableError)  # noqa: S101 - the only error retried
+            logger.info(
+                "ibkr_flex_retry",
+                extra={
+                    "step": step,
+                    "attempt": state.attempt_number,
+                    "error_code": exc.code,
+                    "ibkr_code": exc.ibkr_code,
+                },
+            )
+
+        retrying = Retrying(
+            retry=retry_if_exception_type(FlexRetryableError),
+            stop=stop_after_attempt(self.max_attempts),
+            # IBKR's Retry-After, if any, is ignored on purpose.
+            wait=lambda state: exponential_backoff(
+                state.attempt_number, base=self.backoff_base, cap=self.backoff_cap
+            ),
+            after=log_failed_attempt,
+            sleep=self._sleep,
+            reraise=True,
+        )
+        try:
+            return retrying(attempt)
+        except FlexRetryableError as exc:
+            last = exc
+        except FlexError as exc:
+            logger.warning(
+                "ibkr_flex_failed",
+                extra={"step": step, "error_code": exc.code, "ibkr_code": exc.ibkr_code},
+            )
+            raise
         logger.warning(
             "ibkr_flex_attempts_exhausted",
             extra={"step": step, "attempts": self.max_attempts, "error_code": last.code},
@@ -573,29 +567,19 @@ class IbkrFlexClient:
                     raise FlexPermanentError(
                         "ibkr_flex_http_error", "The Flex service rejected the request."
                     )
-                declared = response.headers.get("content-length")
-                if declared is not None and declared.isdigit() and int(declared) > self.max_bytes:
-                    raise FlexResponseError(
-                        "ibkr_flex_response_too_large", "The Flex response is too large."
-                    )
-                chunks: list[bytes] = []
-                total = 0
-                for chunk in response.iter_bytes():
-                    total += len(chunk)
-                    if total > self.max_bytes:
-                        raise FlexResponseError(
-                            "ibkr_flex_response_too_large", "The Flex response is too large."
-                        )
-                    chunks.append(chunk)
-        except httpx.TimeoutException:
+                return read_capped(response, self.max_bytes)
+        except ResponseTooLargeError:
+            raise FlexResponseError(
+                "ibkr_flex_response_too_large", "The Flex response is too large."
+            ) from None
+        except httpx2.TimeoutException:
             raise FlexRetryableError("ibkr_flex_timeout", "The Flex service timed out.") from None
-        except httpx.TransportError:
+        except httpx2.TransportError:
             raise FlexRetryableError(
                 "ibkr_flex_network_error", "The Flex service could not be reached."
             ) from None
-        except httpx.HTTPError:
+        except httpx2.HTTPError:
             raise FlexPermanentError("ibkr_flex_http_error", "The Flex request failed.") from None
-        return b"".join(chunks)
 
 
 def build_flex_client(
@@ -604,7 +588,7 @@ def build_flex_client(
     credentials: FlexCredentials | None = None,
     sleep: Callable[[float], None] = time.sleep,
     limiter: FlexRateLimiter | None = None,
-    transport: httpx.BaseTransport | None = None,
+    transport: httpx2.BaseTransport | None = None,
 ) -> IbkrFlexClient:
     """A client configured from settings (credentials from the secret file/env)."""
     return IbkrFlexClient(

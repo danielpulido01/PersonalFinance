@@ -21,13 +21,15 @@ import pytest
 import respx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.workspaces import create_workspace
 from app.main import create_app
+from app.research.assistant.evidence import MAX_PASSAGE_CHARS, gather_evidence
 from app.research.assistant.provider import AnthropicProvider, ProviderResponse
+from app.research.assistant.schemas import ParsedQuestion
 from app.research.edgar.cik import companyfacts_url, filing_url, submissions_url
 from app.research.models import (
     Chunk,
@@ -292,6 +294,22 @@ def test_narrative_without_model_returns_cited_passages(api: TestClient) -> None
     assert all(ff.SCRIPT_MARKER not in (e["quote"] or "") for e in answer["evidence"])
 
 
+def test_narrative_passages_are_the_text_of_the_cited_chunks(
+    api: TestClient, session_factory: sessionmaker[Session]
+) -> None:
+    _seed_sec(api, index=True)
+    parsed = ParsedQuestion(
+        kind="narrative", as_of=date(2024, 12, 31), cik=CIK, search_query="tungsten supply"
+    )
+    with session_factory() as s:
+        packet = gather_evidence(s, parsed)
+        assert packet.evidence and set(packet.passages) == set(packet.by_id())
+        for ev in packet.evidence:
+            chunk = s.get(Chunk, ev.chunk_id)
+            assert chunk is not None
+            assert packet.passages[ev.source_id] == chunk.text[:MAX_PASSAGE_CHARS]
+
+
 def test_macro_point_in_time_with_vintage(
     api: TestClient, session_factory: sessionmaker[Session]
 ) -> None:
@@ -337,7 +355,7 @@ class FakeProvider:
         self.calls: list[str] = []
 
     def generate(
-        self, *, system: str, user_content: str, schema: dict[str, object]
+        self, *, system: str, user_content: str, output_model: type[BaseModel]
     ) -> ProviderResponse:
         self.calls.append(user_content)
         text = self.payload if isinstance(self.payload, str) else json.dumps(self.payload)
@@ -369,7 +387,7 @@ def test_valid_model_answer_is_accepted(app: FastAPI, api: TestClient) -> None:
     assert body["model_available"] is True
     assert (answer["status"], answer["mode"]) == ("answered", "model")
     assert (
-        answer["model"] | {"used": True, "model_id": "fake-model", "prompt_version": "p1"}
+        answer["model"] | {"used": True, "model_id": "fake-model", "prompt_version": "p2"}
         == (answer["model"])
     )
     assert answer["model"]["input_tokens"] == 100 and "Annual data only." in answer["limitations"]

@@ -12,9 +12,7 @@ from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
 
-from app.core.money import DECIMAL_CONTEXT
-
-_HUNDRED = Decimal(100)
+from app.research.percent_change import percent_change
 
 
 def one_year_earlier(day: date) -> date:
@@ -38,10 +36,5 @@ def yoy_pct_change(
     out: dict[date, Decimal | None] = {}
     for day, value in values.items():
         base = values.get(one_year_earlier(day))
-        if value is None or base is None or base == 0:
-            out[day] = None
-            continue
-        out[day] = DECIMAL_CONTEXT.multiply(
-            DECIMAL_CONTEXT.divide(DECIMAL_CONTEXT.subtract(value, base), base), _HUNDRED
-        )
+        out[day] = None if value is None or base is None else percent_change(base, value)
     return out

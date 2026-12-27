@@ -14,25 +14,29 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from app.auth.deps import AppSettings, CurrentWorkspace
+from app.api.params import (
+    RequiredCurrency,
+    StaleAfterDays,
+    check_report_currency,
+    staleness_policy,
+)
+from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
-from app.core.errors import AppError, ErrorResponse
-from app.core.money import SUPPORTED_CURRENCIES, DecimalStr, MoneyStr
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
+from app.core.deps import AppSettings
+from app.core.errors import ErrorResponse
+from app.core.money import DecimalStr, MoneyStr
+from app.core.scoped import get_scoped
 from app.portfolio.models import ValuationItem, ValuationRun
 from app.portfolio.valuation import Comparison, ValuationLine, ValuationResult
 from app.portfolio.valuation_service import compute_valuation, persist_valuation
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
-
-_Currency = Annotated[str, Query(pattern=r"^[A-Z]{3}$", examples=["USD"])]
-_Stale = Annotated[int | None, Query(ge=0, le=366)]
 
 
 class ComparisonRead(BaseModel):
@@ -187,39 +191,24 @@ def _holdings(result: ValuationResult, run_id: uuid.UUID | None = None) -> Holdi
     )
 
 
-def _check_currency(currency: str) -> None:
-    if currency not in SUPPORTED_CURRENCIES:
-        raise AppError(
-            "unsupported_currency",
-            "The report currency is not supported.",
-            status_code=422,
-            field="currency",
-        )
-
-
 @router.get("/holdings", operation_id="getHoldings")
 def get_holdings(
     db: DbSession,
     workspace: CurrentWorkspace,
     settings: AppSettings,
     as_of: date,
-    currency: _Currency,
-    price_stale_after_days: _Stale = None,
-    fx_stale_after_days: _Stale = None,
+    currency: RequiredCurrency,
+    price_stale_after_days: StaleAfterDays = None,
+    fx_stale_after_days: StaleAfterDays = None,
 ) -> HoldingsRead:
-    _check_currency(currency)
+    check_report_currency(currency)
     with db.begin():
         result = compute_valuation(
             db,
             workspace.id,
             as_of,
             currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if price_stale_after_days is None
-            else price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if fx_stale_after_days is None
-            else fx_stale_after_days,
+            stale=staleness_policy(settings, price_stale_after_days, fx_stale_after_days),
         )
     return _holdings(result)
 
@@ -228,19 +217,14 @@ def get_holdings(
 def create_valuation(
     body: ValuationCreate, db: DbSession, workspace: CurrentWorkspace, settings: AppSettings
 ) -> HoldingsRead:
-    _check_currency(body.currency)
+    check_report_currency(body.currency)
     with db.begin():
         result = compute_valuation(
             db,
             workspace.id,
             body.as_of,
             body.currency,
-            price_stale_after_days=DEFAULT_PRICE_STALE_AFTER_DAYS
-            if body.price_stale_after_days is None
-            else body.price_stale_after_days,
-            fx_stale_after_days=settings.fx_stale_after_days
-            if body.fx_stale_after_days is None
-            else body.fx_stale_after_days,
+            stale=staleness_policy(settings, body.price_stale_after_days, body.fx_stale_after_days),
         )
         persisted = persist_valuation(db, workspace.id, result)
         run_id = persisted.run.id
@@ -256,11 +240,9 @@ def get_valuation(
     run_id: uuid.UUID, db: DbSession, workspace: CurrentWorkspace
 ) -> ValuationRunRead:
     with db.begin():
-        run = db.scalars(
-            workspace.scope(select(ValuationRun), ValuationRun).where(ValuationRun.id == run_id)
-        ).first()
-        if run is None:
-            raise AppError("not_found", "The valuation run was not found.", status_code=404)
+        run = get_scoped(
+            db, ValuationRun, run_id, workspace.id, message="The valuation run was not found."
+        )
         items = db.scalars(
             workspace.scope(select(ValuationItem), ValuationItem)
             .where(ValuationItem.run_id == run.id)

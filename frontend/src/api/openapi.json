@@ -560,6 +560,10 @@
           "value": {
             "anyOf": [
               {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
                 "type": "string"
               },
               {
@@ -733,7 +737,7 @@
         "properties": {
           "accept_suggestions": {
             "default": false,
-            "description": "Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense).",
+            "description": "Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense). No effect on broker reports.",
             "title": "Accept Suggestions",
             "type": "boolean"
           },
@@ -2313,7 +2317,7 @@
                 "type": "null"
               }
             ],
-            "description": "Confirmed category for an accepted row (books its income/expense leg).",
+            "description": "Confirmed category for an accepted row (books its income/expense leg). No effect on broker reports, whose events have no category.",
             "title": "Category Id"
           },
           "row_number": {
@@ -3187,6 +3191,10 @@
             "type": "string"
           },
           "value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Value",
             "type": "string"
           }
@@ -4701,6 +4709,18 @@
             ],
             "title": "File Error"
           },
+          "file_error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text for `file_error`, naming the missing or repeated columns when known.",
+            "title": "File Error Message"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5100,6 +5120,18 @@
             ],
             "title": "File Error"
           },
+          "file_error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text for `file_error`, naming the missing or repeated columns when known.",
+            "title": "File Error Message"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5413,7 +5445,7 @@
         "type": "object"
       },
       "ImportStage": {
-        "description": "Import batch lifecycle.\n\n``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.\n``validated -> approved`` skips review when nothing needs it; ``failed`` is the terminal\nstate for files that cannot be parsed/validated at all. A re-run is a new batch revision.",
+        "description": "Import batch lifecycle.\n\n``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.\nA file with errors, duplicates or report issues goes straight from ``uploaded`` to\n``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``\nis the terminal state for files that cannot be parsed/validated at all. A re-run is a new\nbatch revision.",
         "enum": [
           "uploaded",
           "validated",
@@ -6842,10 +6874,36 @@
             ],
             "title": "Date"
           },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The holding, for kind market_value.",
+            "title": "Instrument Id"
+          },
           "kind": {
             "description": "fx_rate / opening_balance / market_value / classification",
             "title": "Kind",
             "type": "string"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Date of a stale price.",
+            "title": "Price Date"
           },
           "rate_date": {
             "anyOf": [
@@ -6862,6 +6920,17 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
           }
         },
         "required": [
@@ -7037,7 +7106,7 @@
                 "type": "null"
               }
             ],
-            "description": "Ledger-signed balance (or market value) in ``currency``; null if unknown.",
+            "description": "Ledger-signed balance (or market value) in ``currency``; null if unknown. With some holdings unpriced it is the value of the priced ones.",
             "title": "Native Balance"
           },
           "opening_anchor_date": {
@@ -7078,6 +7147,7 @@
                 "type": "null"
               }
             ],
+            "description": "Date of the oldest price in the market value.",
             "title": "Price Date"
           },
           "price_ids": {
@@ -7932,6 +8002,7 @@
           "missing_fx",
           "missing_opening_balance",
           "market_value_unavailable",
+          "stale_price",
           "unreconciled",
           "in_transit"
         ],
@@ -12553,7 +12624,7 @@
     },
     "/api/v1/finance/net-worth": {
       "get": {
-        "description": "Balances, debts and net worth as of ``as_of`` (default today), converted as of then.",
+        "description": "Balances, holdings at market value, debts and net worth as of ``as_of`` (default today),\nconverted as of then. Holdings without a price are listed in ``missing_inputs``.",
         "operationId": "getNetWorthReport",
         "parameters": [
           {

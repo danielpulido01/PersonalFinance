@@ -1,4 +1,4 @@
-"""Ingestion error codes.
+"""Error codes of file imports (bank and broker files, FX and prices).
 
 Two levels, both with fixed machine-readable codes (never echoing file content):
 
@@ -72,13 +72,24 @@ _FILE_MESSAGES: dict[FileErrorCode, str] = {
 }
 
 
-class ImportFileError(ValueError):
-    """The file cannot be imported at all. ``detail`` is safe to show (column names only)."""
+def file_error_message(code: FileErrorCode, detail: str | None = None) -> str:
+    """User-facing text; ``detail`` (column or section names) is appended when known."""
+    message = _FILE_MESSAGES[code]
+    return f"{message.removesuffix('.')}: {detail}." if detail else message
 
-    def __init__(self, code: FileErrorCode, detail: str | None = None) -> None:
+
+class ImportFileError(ValueError):
+    """The file cannot be imported at all.
+
+    ``detail`` is safe to show (names of columns or sections only) and is part of ``message``.
+    """
+
+    def __init__(
+        self, code: FileErrorCode, detail: str | None = None, *, message: str | None = None
+    ) -> None:
         super().__init__(code.value)
         self.code = code
-        self.message = _FILE_MESSAGES[code]
+        self.message = message or file_error_message(code, detail)
         self.detail = detail
 
 

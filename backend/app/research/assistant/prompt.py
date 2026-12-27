@@ -12,7 +12,9 @@ from typing import Any
 
 from app.research.assistant.evidence import EvidencePacket
 
-PROMPT_VERSION = "p1"
+#: Identifies everything the model sees: bump it when the prompt, the payload or the output
+#: schema (``ModelAnswer``) changes.
+PROMPT_VERSION = "p2"
 
 SYSTEM_PROMPT = """\
 You answer questions about public companies and public macroeconomic data for a personal \
