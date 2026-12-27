@@ -6,7 +6,6 @@ SYNTHETIC data only (``tests/support`` statement and IBKR fixtures).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -18,7 +17,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.db import transaction
-from app.core.models import Workspace
 from app.ingestion.models import SourceEvent
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import IbkrFlexProfileConfig
@@ -31,9 +29,7 @@ from app.portfolio.models import CostLot
 from tests.support import ibkr_fixtures as ibkr
 from tests.support import reconciliation_fixtures as fx
 from tests.support.imports import (
-    api_client,
     drain,
-    import_settings,
     make_account,
     make_profile,
     upload,
@@ -47,11 +43,6 @@ LEDGER_CHECKS = Path(__file__).resolve().parents[2] / "scripts" / "ledger_checks
 BANK_PAYMENT = "CARD PAYMENT"
 CARD_PAYMENT = "PAYMENT RECEIVED PAY-0310 THANK YOU"
 GROCERY = "SYNTHETIC GROCERY"
-
-
-@pytest.fixture(scope="module")
-def blob_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("blobs-cat-guards")
 
 
 class Harness:
@@ -202,14 +193,9 @@ class Harness:
 
 @pytest.fixture
 def h(
-    postgres_url: str,
-    blob_dir: Path,
-    session_factory: sessionmaker[Session],
-    new_workspace: Workspace,
-) -> Iterator[Harness]:
-    settings = import_settings(postgres_url, blob_dir)
-    with api_client(settings, new_workspace.id) as client:
-        yield Harness(client, session_factory, settings, new_workspace.id)
+    api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings, ws: uuid.UUID
+) -> Harness:
+    return Harness(api, session_factory, settings_db, ws)
 
 
 def _buy(commission: str = "0") -> tuple[str, dict[str, str]]:
