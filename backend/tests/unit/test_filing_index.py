@@ -5,6 +5,7 @@ All documents are synthetic (tests/support/filing_fixtures.py); no network.
 
 from __future__ import annotations
 
+import base64
 import itertools
 import uuid
 from pathlib import Path
@@ -234,6 +235,15 @@ def test_excerpt_offsets_point_into_document() -> None:
     assert ex.highlights == ((5, 13),)
     fallback = _excerpt(chunk, 100, "not in chunk")
     assert fallback.text == chunk and fallback.highlights == () and fallback.start_offset == 100
+
+
+def test_cursor_format_is_stable() -> None:
+    """Clients may hold a cursor from before an upgrade: its exact bytes are pinned."""
+    chunk_id = uuid.UUID("00000000-0000-4000-8000-000000000001")
+    raw = b'{"s": "0.10000000149011612", "id": "00000000-0000-4000-8000-000000000001", "f": "ab"}'
+    cursor = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    assert encode_cursor(0.10000000149011612, chunk_id, "ab") == cursor
+    assert decode_cursor(cursor, "ab") == (0.10000000149011612, chunk_id)
 
 
 def test_cursor_roundtrip_and_binding() -> None:
