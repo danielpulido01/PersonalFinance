@@ -18,7 +18,7 @@ from app.market_data.fx import (
 )
 
 #: ``calculation_version`` of the performance envelope.
-CALCULATION_VERSION: Final = "portfolio-analytics-v1"
+CALCULATION_VERSION: Final = "portfolio-analytics-v2"
 
 #: Returns and weights are decimal fractions (``0.05`` = 5 %) at this scale.
 RATIO_QUANTUM: Final = Decimal("0.0000000001")

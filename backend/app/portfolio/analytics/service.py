@@ -5,7 +5,8 @@
   exact TWR is unavailable with reason ``too_many_flow_dates`` instead of slow).
 * Journal entries dated in ``(start, end]`` that touch a broker cash/security account, with all
   their postings (``posted`` and ``reversed`` entries: a reversal is itself posted, so the pair
-  nets out), each leg tagged with its role for flow classification.
+  nets out), each leg tagged with its role for flow classification. Reversals carry the entry
+  they reverse, so a correction does not inflate contributions and withdrawals.
 * Broker trades (``broker_event`` kind ``buy``/``sell`` with a resolved instrument) through
   ``end``. Broker event rows are only written when an import batch is approved (WI-15), so no
   status filter is needed; this includes sales kept for review because of unknown basis -
@@ -37,7 +38,7 @@ from app.market_data.fx_store import load_fx_rows, to_observation
 from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
 from app.market_data.providers import DateRange
 from app.portfolio.analytics.fifo import Key, TradeInput
-from app.portfolio.analytics.flows import EntryLeg, EntryLegs, LegRole, is_external
+from app.portfolio.analytics.flows import EntryLeg, EntryLegs, LegRole, external_entries
 from app.portfolio.analytics.performance import (
     PerformanceInputs,
     PerformanceResult,
@@ -86,7 +87,9 @@ def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> lis
         .distinct()
     )
     rows = session.execute(
-        select(JournalEntry.id, JournalEntry.effective_date, Posting, Account)
+        select(
+            JournalEntry.id, JournalEntry.effective_date, JournalEntry.reversal_of, Posting, Account
+        )
         .join(
             Posting,
             (Posting.workspace_id == JournalEntry.workspace_id)
@@ -100,9 +103,9 @@ def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> lis
         .order_by(JournalEntry.effective_date, JournalEntry.id, Posting.id)
     ).all()
     legs: dict[uuid.UUID, list[EntryLeg]] = {}
-    dates: dict[uuid.UUID, date] = {}
-    for entry_id, day, posting, account in rows:
-        dates[entry_id] = day
+    heads: dict[uuid.UUID, tuple[date, uuid.UUID | None]] = {}
+    for entry_id, day, reversal_of, posting, account in rows:
+        heads[entry_id] = (day, reversal_of)
         legs.setdefault(entry_id, []).append(
             EntryLeg(
                 account_id=posting.account_id,
@@ -111,7 +114,9 @@ def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> lis
                 amount=Decimal(posting.signed_amount_native),
             )
         )
-    return [EntryLegs(i, dates[i], tuple(legs[i])) for i in legs]
+    return [
+        EntryLegs(i, day, tuple(legs[i]), reversal_of) for i, (day, reversal_of) in heads.items()
+    ]
 
 
 def _security_accounts(session: Session, ws: uuid.UUID) -> dict[uuid.UUID, uuid.UUID]:
@@ -221,7 +226,7 @@ def gather_performance_inputs(
         )
 
     entries = load_entries(session, ws, start, end)
-    flow_dates = sorted({e.effective_date for e in entries if is_external(e)} - {end})
+    flow_dates = sorted({e.effective_date for e in external_entries(entries)} - {end})
     flow_valuations = (
         {d: valuation(d) for d in flow_dates} if len(flow_dates) <= MAX_FLOW_VALUATIONS else {}
     )

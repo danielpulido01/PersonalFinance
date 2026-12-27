@@ -180,6 +180,7 @@ def manifest_hash(inputs: PerformanceInputs) -> str:
             [
                 str(e.entry_id),
                 e.effective_date.isoformat(),
+                str(e.reversal_of) if e.reversal_of else None,
                 sorted(
                     [str(x.account_id), x.role, x.currency, decimal_to_str(x.amount)]
                     for x in e.legs
