@@ -62,43 +62,49 @@ def _role(account: Account) -> LegRole:
 
 
 def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> list[EntryLegs]:
-    """Counted entries in ``(start, end]`` touching the portfolio, with all their legs."""
-    entry_ids = (
+    """Counted entries in ``(start, end]`` touching the portfolio, with all their legs.
+
+    The entry ids come from a ``MATERIALIZED`` CTE so that they are always computed once. As a
+    plain subquery the planner may run them again for every entry and account: it did so until
+    the first ``ANALYZE`` after an import, which took seconds with a few hundred entries.
+    """
+    accounts = {a.id: a for a in session.scalars(select(Account).where(Account.workspace_id == ws))}
+    portfolio = [i for i, a in accounts.items() if a.subtype in _PORTFOLIO]
+    touching = (
         counted_postings(ws, through=end)
         .with_only_columns(Posting.entry_id)
-        .join(
-            Account,
-            (Account.workspace_id == Posting.workspace_id) & (Account.id == Posting.account_id),
-        )
-        .where(JournalEntry.effective_date > start, Account.subtype.in_(_PORTFOLIO))
+        .where(JournalEntry.effective_date > start, Posting.account_id.in_(portfolio))
         .distinct()
+        .cte("portfolio_entry")
+        .prefix_with("MATERIALIZED")
     )
     rows = session.execute(
         select(
-            JournalEntry.id, JournalEntry.effective_date, JournalEntry.reversal_of, Posting, Account
+            JournalEntry.id,
+            JournalEntry.effective_date,
+            JournalEntry.reversal_of,
+            Posting.account_id,
+            Posting.currency,
+            Posting.signed_amount_native,
         )
         .join(
             Posting,
             (Posting.workspace_id == JournalEntry.workspace_id)
             & (Posting.entry_id == JournalEntry.id),
         )
-        .join(
-            Account,
-            (Account.workspace_id == Posting.workspace_id) & (Account.id == Posting.account_id),
-        )
-        .where(JournalEntry.workspace_id == ws, JournalEntry.id.in_(entry_ids))
+        .where(JournalEntry.workspace_id == ws, JournalEntry.id.in_(select(touching.c.entry_id)))
         .order_by(JournalEntry.effective_date, JournalEntry.id, Posting.id)
     ).all()
     legs: dict[uuid.UUID, list[EntryLeg]] = {}
     heads: dict[uuid.UUID, tuple[date, uuid.UUID | None]] = {}
-    for entry_id, day, reversal_of, posting, account in rows:
+    for entry_id, day, reversal_of, account_id, currency, amount in rows:
         heads[entry_id] = (day, reversal_of)
         legs.setdefault(entry_id, []).append(
             EntryLeg(
-                account_id=posting.account_id,
-                role=_role(account),
-                currency=posting.currency,
-                amount=Decimal(posting.signed_amount_native),
+                account_id=account_id,
+                role=_role(accounts[account_id]),
+                currency=currency,
+                amount=Decimal(amount),
             )
         )
     return [
