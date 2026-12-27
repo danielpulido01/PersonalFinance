@@ -1,4 +1,4 @@
-import { formatMoney, isNegative } from "../../lib/money";
+import { formatMoney, isNegative, roundForDisplay } from "../../lib/money";
 import type { DecimalString } from "../../types/money";
 import { reasonLabel } from "./format";
 import type { Quality, Total } from "./api";
@@ -17,7 +17,10 @@ export function MissingValue({ reason }: { reason?: string | null | undefined })
   );
 }
 
-/** A report-currency amount; `null` renders as {@link MissingValue}. */
+/**
+ * A report-currency amount at cent precision (the exact value is in the tooltip when it has more
+ * decimals); `null` renders as {@link MissingValue}.
+ */
 export function Amount({
   value,
   currency,
@@ -28,9 +31,13 @@ export function Amount({
   reason?: string | null | undefined;
 }) {
   if (value === null || value === undefined) return <MissingValue reason={reason} />;
+  const shown = roundForDisplay(value);
   return (
-    <span className={`amount${isNegative(value) ? " amount-negative" : ""}`}>
-      {formatMoney(value, currency)}
+    <span
+      className={`amount${isNegative(value) ? " amount-negative" : ""}`}
+      title={shown === value ? undefined : `Exact: ${formatMoney(value, currency)}`}
+    >
+      {formatMoney(shown, currency)}
     </span>
   );
 }
@@ -59,7 +66,7 @@ export function TotalValue({ total, currency }: { total: Total | undefined; curr
 }
 
 export function QualityBadge({ quality, reason }: { quality: Quality; reason?: string | null | undefined }) {
-  if (quality === "ok") return <span className="badge">OK</span>;
+  if (quality === "ok") return <span className="badge badge-ok">OK</span>;
   return <ReasonBadge reason={reason || quality} />;
 }
 

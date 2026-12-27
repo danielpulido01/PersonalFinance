@@ -1,9 +1,26 @@
+import { CoverageFloor } from "../../components/Mosaic";
+import type { CoverageTile } from "../../components/mosaicTiles";
 import { formatDecimal } from "../../lib/money";
 import { errorText } from "../overview/errors";
 import { Amount, MissingValue, Skeleton } from "../overview/parts";
 import type { Holding, HoldingsReport } from "./api";
 import { cashByCurrency, holdingBadges, portfolioReason, str } from "./format";
 import { Badges, CoverageLabel } from "./parts";
+
+function toTile(h: Holding): CoverageTile {
+  const state =
+    h.status === "missing" || h.market_value === null
+      ? "missing"
+      : h.status === "stale"
+        ? "check"
+        : "known";
+  const name = h.kind === "cash" ? `Cash (${h.native_currency})` : (h.symbol ?? "Unknown");
+  return {
+    id: `${h.account_id}-${h.instrument_id ?? h.native_currency}`,
+    label: state === "known" ? `${name}: known` : `${name}: ${holdingBadges(h).join(", ")}`,
+    state,
+  };
+}
 
 function count(coverage: Record<string, unknown>, key: string): number | null {
   const v = coverage[key];
@@ -54,7 +71,8 @@ export function PortfolioValueCard({
           {valued !== null && total !== null ? `${valued} of ${total} lines valued` : ""}
           {stale ? ` · ${stale} stale` : ""}
         </CoverageLabel>
-        <dl className="counters">
+        <CoverageFloor tiles={report.items.map(toTile)} noun="lines" />
+        <dl className="counters counters-row">
           <dt>Securities (known)</dt>
           <dd>
             <Amount value={report.known_holdings} currency={c} />
@@ -77,7 +95,7 @@ export function PortfolioValueCard({
   const partial = report?.status === "partial";
   return (
     <section
-      className={`card ${report ? (partial ? "card-partial" : "card-complete") : ""}`}
+      className={`card card-lead ${report ? (partial ? "card-partial" : "card-complete") : ""}`}
       aria-labelledby="pv-title"
       data-status={report?.status}
     >
@@ -122,7 +140,7 @@ export function HoldingsTable({
       securities.length === 0 ? (
         <p className="muted">No security positions as of {report.as_of}. Import a broker statement to see holdings.</p>
       ) : (
-        <table className="data-table" aria-label="Holdings">
+        <div className="table-scroll"><table className="data-table" aria-label="Holdings">
           <thead>
             <tr>
               <th scope="col">Symbol</th>
@@ -170,7 +188,7 @@ export function HoldingsTable({
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       );
   }
   return (
@@ -204,7 +222,7 @@ export function CashTable({ report, isPending, error }: { report: HoldingsReport
       rows.length === 0 ? (
         <p className="muted">No broker cash accounts.</p>
       ) : (
-        <table className="data-table" aria-label="Cash by currency">
+        <div className="table-scroll"><table className="data-table" aria-label="Cash by currency">
           <thead>
             <tr>
               <th scope="col">Currency</th>
@@ -235,11 +253,11 @@ export function CashTable({ report, isPending, error }: { report: HoldingsReport
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       );
   }
   return (
-    <section className="card" aria-labelledby="cash-title">
+    <section className="card card-wide" aria-labelledby="cash-title">
       <h2 id="cash-title">Cash by currency</h2>
       {body}
     </section>

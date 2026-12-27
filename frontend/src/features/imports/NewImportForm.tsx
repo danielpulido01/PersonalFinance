@@ -85,7 +85,7 @@ function AccountForm({ onCreated, onCancel }: { onCreated: (id: string) => void;
       </label>
       <p className="muted">Use an alias only; never enter an account or card number.</p>
       {/* TODO(WI-08): opening balance / statement anchor input. */}
-      <button type="submit" disabled={create.isPending || label.trim() === ""}>
+      <button type="submit" className="btn-primary" disabled={create.isPending || label.trim() === ""}>
         Create account
       </button>
       <button type="button" onClick={onCancel}>
@@ -130,6 +130,8 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
         <li>Approve explicitly (nothing is posted before that)</li>
       </ol>
 
+      <div className="import-columns">
+      <div>
       <h3>1. Account</h3>
       {accounts.isPending && <p className="muted">Loading accounts…</p>}
       {accounts.isError && (
@@ -167,6 +169,8 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
         </button>
       )}
 
+      </div>
+
       <form aria-label="Upload statement" onSubmit={onSubmit}>
         <h3>2. Import profile and file</h3>
         {profiles.isPending && <p className="muted">Loading profiles…</p>}
@@ -200,7 +204,7 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); }}
           />
         </label>
-        <button type="submit" disabled={upload.isPending || !file || !accountId || !profileId}>
+        <button type="submit" className="btn-primary" disabled={upload.isPending || !file || !accountId || !profileId}>
           {upload.isPending ? "Uploading…" : "Upload"}
         </button>
         {upload.isError && (
@@ -209,6 +213,7 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
           </p>
         )}
       </form>
+      </div>
     </section>
   );
 }

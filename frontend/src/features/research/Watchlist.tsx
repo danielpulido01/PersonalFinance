@@ -38,8 +38,8 @@ function IssuerRow({ item }: { item: WatchlistItem }) {
         >
           {index.isPending ? "Indexing…" : "Index latest 10-K/10-Q"}
         </button>
-        {sync.isError && <p role="alert">{errorText(sync.error)}</p>}
-        {index.isError && <p role="alert">{errorText(index.error)}</p>}
+        {sync.isError && <p role="alert" className="error">{errorText(sync.error)}</p>}
+        {index.isError && <p role="alert" className="error">{errorText(index.error)}</p>}
         {index.data && (
           <p className="muted">
             {index.data.results
@@ -87,12 +87,12 @@ export function Watchlist() {
           Add issuer
         </button>
       </form>
-      {add.isError && <p role="alert">{errorText(add.error)}</p>}
+      {add.isError && <p role="alert" className="error">{errorText(add.error)}</p>}
       {watchlist.isPending && <p>Loading watchlist…</p>}
-      {watchlist.isError && <p role="alert">{errorText(watchlist.error)}</p>}
+      {watchlist.isError && <p role="alert" className="error">{errorText(watchlist.error)}</p>}
       {watchlist.data?.length === 0 && <p>No issuers yet. Add one by CIK or ticker.</p>}
       {watchlist.data && watchlist.data.length > 0 && (
-        <table className="data-table">
+        <div className="table-scroll"><table className="data-table">
           <thead>
             <tr>
               <th scope="col">Issuer</th>
@@ -107,7 +107,7 @@ export function Watchlist() {
               <IssuerRow key={item.cik} item={item} />
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );

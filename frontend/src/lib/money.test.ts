@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDecimal, formatMoney, isNegative, sumDecimals } from "./money";
+import { formatDecimal, formatMoney, isNegative, roundForDisplay, sumDecimals } from "./money";
 
 describe("formatDecimal", () => {
   it("groups digits and trims trailing zeros using strings only", () => {
@@ -47,5 +47,25 @@ describe("sumDecimals", () => {
 
   it("returns null instead of guessing when a value is not a decimal", () => {
     expect(sumDecimals(["1.00", "abc"])).toBeNull();
+  });
+});
+
+describe("roundForDisplay", () => {
+  it("rounds half away from zero without floats", () => {
+    expect(roundForDisplay("5633.10247364")).toBe("5633.10");
+    expect(roundForDisplay("-1.005")).toBe("-1.01");
+    expect(roundForDisplay("99999999999999999.995")).toBe("100000000000000000.00");
+    expect(roundForDisplay("-1.48333", 4)).toBe("-1.4833");
+  });
+
+  it("leaves short, zero and non-decimal input alone", () => {
+    expect(roundForDisplay("12.5")).toBe("12.5");
+    expect(roundForDisplay("0.00000000")).toBe("0.00000000");
+    expect(roundForDisplay("n/a")).toBe("n/a");
+  });
+
+  it("never shows a nonzero value as zero", () => {
+    expect(roundForDisplay("0.00400000")).toBe("0.00400000");
+    expect(roundForDisplay("-0.001")).toBe("-0.001");
   });
 });

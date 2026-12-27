@@ -28,7 +28,7 @@ function SourceLink({ url, children }: { url: string; children: string }) {
 function ChunkView({ chunkId }: { chunkId: string }) {
   const chunk = useChunk(chunkId);
   if (chunk.isPending) return <p>Loading passage…</p>;
-  if (chunk.isError) return <p role="alert">{errorText(chunk.error)}</p>;
+  if (chunk.isError) return <p role="alert" className="error">{errorText(chunk.error)}</p>;
   return (
     <div className="chunk-view">
       <p className="muted">
@@ -139,14 +139,14 @@ export function FilingSearch({ issuers }: { issuers: WatchlistItem[] }) {
             }}
           />
         </label>{" "}
-        <button type="submit">Search</button>
+        <button type="submit" className="btn-primary">Search</button>
       </form>
       <p className="muted">
         Excerpts are quoted, untrusted SEC filing text shown as plain text; instructions inside
         filings are never followed.
       </p>
       {search.isFetching && <p>Searching…</p>}
-      {search.isError && <p role="alert">{errorText(search.error)}</p>}
+      {search.isError && <p role="alert" className="error">{errorText(search.error)}</p>}
       {search.data && search.data.items.length === 0 && (
         <p>No indexed filing passages match. Index filings from the watchlist first.</p>
       )}

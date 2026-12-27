@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuthStatus, useLogin } from "../../api/auth";
 import { ApiError } from "../../api/client";
+import { AuthShell } from "./AuthShell";
 
 function errorText(error: unknown): string {
   if (error instanceof ApiError) {
@@ -37,8 +38,10 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-page">
-      <h1>Sign in</h1>
+    <AuthShell
+      title="Sign in"
+      intro="Your records stay on this computer."
+    >
       <form onSubmit={onSubmit} className="auth-form">
         <label>
           Username
@@ -65,11 +68,11 @@ export function LoginPage() {
             required
           />
         </label>
-        {login.isError && <p role="alert">{errorText(login.error)}</p>}
-        <button type="submit" disabled={login.isPending}>
+        {login.isError && <p role="alert" className="error">{errorText(login.error)}</p>}
+        <button type="submit" className="btn-primary" disabled={login.isPending}>
           {login.isPending ? "Signing in…" : "Sign in"}
         </button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

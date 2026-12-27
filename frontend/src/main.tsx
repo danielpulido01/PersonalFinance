@@ -4,6 +4,7 @@ import { createBrowserRouter } from "react-router";
 import { App } from "./App";
 import { createQueryClient } from "./api/queryClient";
 import { routes } from "./routes";
+import "@fontsource-variable/archivo/wdth.css";
 import "./index.css";
 
 const container = document.getElementById("root");

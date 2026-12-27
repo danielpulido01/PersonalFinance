@@ -228,13 +228,13 @@ export function AskResearch({ issuers }: { issuers: WatchlistItem[] }) {
   }
 
   return (
-    <section aria-labelledby="ask-title" className="research-panel">
+    <section aria-labelledby="ask-title" className="research-panel panel-ask">
       <h2 id="ask-title">Ask a research question</h2>
       <p className="muted">
         Answers use only public SEC and FRED data with citations. Numbers come from reported facts
         and deterministic calculations; when the evidence is insufficient the assistant abstains.
       </p>
-      <form onSubmit={onSubmit} className="inline-form" aria-label="Ask form">
+      <form onSubmit={onSubmit} className="inline-form ask-form" aria-label="Ask form">
         <label>
           Research question{" "}
           <textarea
@@ -272,12 +272,12 @@ export function AskResearch({ issuers }: { issuers: WatchlistItem[] }) {
             }}
           />
         </label>{" "}
-        <button type="submit" disabled={ask.isPending}>
+        <button type="submit" className="btn-primary" disabled={ask.isPending}>
           Ask
         </button>
       </form>
       {ask.isPending && <p>Retrieving evidence…</p>}
-      {ask.isError && <p role="alert">{errorText(ask.error)}</p>}
+      {ask.isError && <p role="alert" className="error">{errorText(ask.error)}</p>}
       {ask.data && <AnswerView answer={ask.data.answer} />}
     </section>
   );

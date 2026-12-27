@@ -69,10 +69,12 @@ export function OverviewPage() {
 
   return (
     <section aria-labelledby="overview-title">
-      <h1 id="overview-title">Overview</h1>
-      <p className="muted">
-        Report currency: <strong>{currency ?? "home currency"}</strong> (switch in the header).
-      </p>
+      <header className="page-head">
+        <h1 id="overview-title">Overview</h1>
+        <p className="muted">
+          Reported in <strong>{currency ?? "home currency"}</strong>
+        </p>
+      </header>
       <div className="overview-grid">
         <NetWorthCard report={netWorth.data} isPending={nwPending} error={netWorth.error} />
         <SavingsRateCard report={cashFlow.data} isPending={cfPending} error={cfError} />
@@ -96,7 +98,7 @@ export function OverviewPage() {
           reconciliations={recon.results}
         />
       </div>
-      <p role="status" className="muted">
+      <p role="status" className="muted page-foot">
         {apiStatus}
       </p>
     </section>

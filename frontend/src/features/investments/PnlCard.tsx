@@ -34,7 +34,7 @@ export function PnlCard({
         <p className="muted">
           {methodLabel(realized.method)}. {disclosure}
         </p>
-        <dl className="counters">
+        <dl className="counters counters-row">
           <dt>Realized ({report.start} to {report.end})</dt>
           <dd data-testid="realized-value">
             <MetricValue metric={realized} kind="money" currency={c} />
@@ -58,7 +58,7 @@ export function PnlCard({
           </dd>
         </dl>
         {unrealized.items.length > 0 && (
-          <table className="data-table" aria-label="Unrealized by position">
+          <div className="table-scroll"><table className="data-table" aria-label="Unrealized by position">
             <thead>
               <tr>
                 <th scope="col">Symbol</th>
@@ -85,10 +85,10 @@ export function PnlCard({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
         {realized.items.length > 0 ? (
-          <table className="data-table" aria-label="Realized disposals">
+          <div className="table-scroll"><table className="data-table" aria-label="Realized disposals">
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -117,7 +117,7 @@ export function PnlCard({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         ) : (
           <p className="muted">No disposals in this period.</p>
         )}

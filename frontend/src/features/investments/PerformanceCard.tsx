@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { AXIS, CHART_MARGIN, GRID_COLOR, SERIES, ZERO_LINE_COLOR } from "../../lib/chartTheme";
 import { errorText } from "../overview/errors";
 import { formatPercent } from "../overview/format";
 import { Amount, Skeleton } from "../overview/parts";
@@ -15,8 +16,8 @@ import type { PerformanceReport } from "./api";
 import { growthPoints, methodLabel, portfolioReason, type GrowthPoint } from "./format";
 import { CoverageLabel, MetricValue, NotAvailable } from "./parts";
 
-/** Single series, so one hue (dataviz reference slot 1) and no legend; the title names it. */
-export const PERFORMANCE_COLOR = "#257de0";
+/** Single series, so one hue and no legend; the title names it. */
+const PERFORMANCE_COLOR = SERIES.petrol;
 
 function ValuePoint({ point, currency }: { point: PerformanceReport["start_value"]; currency: string }) {
   if (point.value !== null) return <Amount value={point.value} currency={currency} />;
@@ -56,7 +57,7 @@ export function FlowsGainCard({
         <CoverageLabel status={report.status}>
           {f.unknown > 0 ? `${f.unknown} of ${f.count} external flows have no known amount` : ""}
         </CoverageLabel>
-        <table className="data-table" aria-label="Net flows versus gain">
+        <div className="table-scroll"><table className="data-table statement" aria-label="Net flows versus gain">
           <tbody>
             <tr>
               <th scope="row">Start value ({report.start})</th>
@@ -95,7 +96,7 @@ export function FlowsGainCard({
               </td>
             </tr>
           </tbody>
-        </table>
+        </table></div>
         <p className="muted">
           Gain = {methodLabel(report.absolute_gain.method)}. It includes price changes, income kept in
           the portfolio, fees and currency effects; dividends and reinvestment are internal, not flows.
@@ -104,7 +105,7 @@ export function FlowsGainCard({
     );
   }
   return (
-    <section className="card" aria-labelledby="flows-title">
+    <section className="card card-flows" aria-labelledby="flows-title">
       <h2 id="flows-title">Net flows vs gain</h2>
       {body}
     </section>
@@ -152,7 +153,7 @@ export function PerformanceCard({
         <p className="muted">
           {report.start} to {report.end} in {report.report_currency} · flows counted at end of day
         </p>
-        <dl className="counters">
+        <dl className="counters counters-row">
           <dt>
             Time-weighted return <span className="badge">Method: TWR</span>
           </dt>
@@ -178,11 +179,11 @@ export function PerformanceCard({
             </figcaption>
             <div className="trend-chart">
               <ResponsiveContainer width="100%" height={240}>
-                <LineChart data={points} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-                  <CartesianGrid stroke="#e7e7e7" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fill: "#666666", fontSize: 12 }} minTickGap={24} />
-                  <YAxis unit="%" tick={{ fill: "#666666", fontSize: 12 }} width={64} />
-                  <ReferenceLine y={0} stroke="#999999" />
+                <LineChart data={points} margin={CHART_MARGIN}>
+                  <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+                  <XAxis dataKey="date" {...AXIS} minTickGap={24} />
+                  <YAxis unit="%" {...AXIS} width={64} />
+                  <ReferenceLine y={0} stroke={ZERO_LINE_COLOR} />
                   <Tooltip content={<GrowthTooltip />} />
                   <Line
                     type="linear"
@@ -190,7 +191,7 @@ export function PerformanceCard({
                     name="Cumulative TWR"
                     stroke={PERFORMANCE_COLOR}
                     strokeWidth={2}
-                    dot={{ r: 4 }}
+                    dot={{ r: 3 }}
                     activeDot={{ r: 5 }}
                     isAnimationActive={false}
                   />
@@ -199,7 +200,7 @@ export function PerformanceCard({
             </div>
             <details>
               <summary>Table view ({twr.subperiods.length} sub-periods)</summary>
-              <table className="data-table" aria-label="TWR sub-periods">
+              <div className="table-scroll"><table className="data-table" aria-label="TWR sub-periods">
                 <thead>
                   <tr>
                     <th scope="col">From</th>
@@ -228,7 +229,7 @@ export function PerformanceCard({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </details>
           </figure>
         ) : (
@@ -242,7 +243,7 @@ export function PerformanceCard({
     );
   }
   return (
-    <section className="card card-wide" aria-labelledby="perf-title">
+    <section className="card card-perf" aria-labelledby="perf-title">
       <h2 id="perf-title">Performance</h2>
       {report && !isPending && !error ? <CoverageLabel status={report.status} /> : null}
       {body}

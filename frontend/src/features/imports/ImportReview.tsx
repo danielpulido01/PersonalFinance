@@ -44,7 +44,7 @@ function Counters({ detail }: { detail: ImportDetail }) {
   const c = detail.counters;
   const show = (v: number | null | undefined) => (v === null || v === undefined ? "—" : String(v));
   return (
-    <dl className="counters">
+    <dl className="counters counters-row">
       <dt>Rows</dt>
       <dd>{show(c.rows)}</dd>
       <dt>Valid</dt>
@@ -72,7 +72,7 @@ function Counters({ detail }: { detail: ImportDetail }) {
 /** Side-by-side: the row in this file vs the event that was already imported. */
 function DuplicateComparison({ row, matched }: { row: StagedRow; matched: MatchedEvent | null }) {
   return (
-    <table className="data-table comparison" aria-label={`Row ${row.row_number} comparison`}>
+    <div className="table-scroll"><table className="data-table comparison" aria-label={`Row ${row.row_number} comparison`}>
       <thead>
         <tr>
           <th scope="col">Field</th>
@@ -110,7 +110,7 @@ function DuplicateComparison({ row, matched }: { row: StagedRow; matched: Matche
           : "The matched event is no longer available."}{" "}
         Accept keeps both as separate occurrences; Skip keeps only the existing event.
       </caption>
-    </table>
+    </table></div>
   );
 }
 
@@ -124,7 +124,7 @@ interface RowsTableProps {
 function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
   if (rows.length === 0) return <p className="muted">No rows match this filter.</p>;
   return (
-    <table className="data-table rows-table">
+    <div className="table-scroll"><table className="data-table rows-table">
       <caption>Staged rows</caption>
       <thead>
         <tr>
@@ -132,7 +132,7 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
           <th scope="col">Status</th>
           <th scope="col">Booked</th>
           <th scope="col">Description</th>
-          <th scope="col">Amount</th>
+          <th scope="col" className="num">Amount</th>
           <th scope="col">Errors</th>
           <th scope="col">Decision</th>
         </tr>
@@ -151,7 +151,7 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
                 </td>
                 <td>{row.booked_date ?? "—"}</td>
                 <td>{row.description ?? "—"}</td>
-                <td>
+                <td className="num">
                   <Amount value={row.amount} currency={row.currency} />
                 </td>
                 <td>
@@ -198,7 +198,7 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
           );
         })}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -252,7 +252,7 @@ function Review({ detail }: { detail: ImportDetail }) {
           Only the first {rows.length} rows are shown; remaining rows use their default decision.
         </p>
       )}
-      <div className="inline-form" role="group" aria-label="Row filter">
+      <div className="segmented" role="group" aria-label="Row filter">
         {(["all", "errors", "duplicates"] as const).map((f) => (
           <label key={f}>
             <input type="radio" name="row-filter" checked={filter === f} onChange={() => { setFilter(f); }} />
@@ -297,6 +297,7 @@ function Review({ detail }: { detail: ImportDetail }) {
           <p className="muted">Nothing is posted until you approve.</p>
           <button
             type="button"
+            className="btn-primary"
             onClick={onApprove}
             disabled={approve.isPending || totals.undecided > 0}
           >
@@ -337,7 +338,7 @@ export function ImportReview({ importId, reimport }: { importId: string; reimpor
           This exact file was already uploaded; showing the existing import (no new rows created).
         </p>
       )}
-      <p>
+      <p className="status-line">
         <StageBadge status={d.status} /> <ReconciliationBadge status={d.reconciliation.status} />{" "}
         <JobStatus job={d.job} />
       </p>

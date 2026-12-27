@@ -80,7 +80,7 @@ export function BalancesTable({
         );
         if (items.length === 0) return null;
         return (
-          <table className="data-table balances" key={g.title}>
+          <div className="table-scroll" key={g.title}><table className="data-table balances">
             <caption>{g.title}</caption>
             <thead>
               <tr>
@@ -127,7 +127,7 @@ export function BalancesTable({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         );
       })}
     </section>

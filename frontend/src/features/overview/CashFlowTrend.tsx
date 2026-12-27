@@ -10,7 +10,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatMoney } from "../../lib/money";
+import {
+  AXIS,
+  CHART_MARGIN,
+  GRID_COLOR,
+  ZERO_LINE_COLOR,
+  formatTick,
+} from "../../lib/chartTheme";
+import { formatMoney, roundForDisplay } from "../../lib/money";
 import type { CashFlowReport, Total } from "./api";
 import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
 import { errorText } from "./errors";
@@ -43,7 +50,7 @@ function TrendTooltip({
             return (
               <li key={s.key}>
                 <span className="swatch" style={{ background: s.color }} /> {s.label}:{" "}
-                {t?.value != null ? formatMoney(t.value, currency) : "—"}
+                {t?.value != null ? formatMoney(roundForDisplay(t.value), currency) : "—"}
                 {t && t.status !== "complete" ? ` (${t.status})` : ""}
               </li>
             );
@@ -96,7 +103,7 @@ export function CashFlowTrend({
     body = <TrendBody report={report} />;
   }
   return (
-    <section className="card card-wide" aria-labelledby="cf-title">
+    <section className="card card-main" aria-labelledby="cf-title">
       <h2 id="cf-title">Monthly cash flow</h2>
       <form className="inline-form range-filter" onSubmit={(e) => {
           e.preventDefault();
@@ -161,14 +168,14 @@ function TrendBody({ report }: { report: CashFlowReport }) {
       </p>
       <figure className="trend-figure" aria-label="Monthly cash flow trend">
         <div className="trend-chart">
-          <ResponsiveContainer width="100%" height={280}>
-            <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-              <CartesianGrid stroke="#e6e6e6" vertical={false} />
-              <XAxis dataKey="month" tick={{ fill: "#666666", fontSize: 12 }} minTickGap={24} />
-              <YAxis tick={{ fill: "#666666", fontSize: 12 }} width={72} />
-              <ReferenceLine y={0} stroke="#999999" />
+          <ResponsiveContainer width="100%" height={390}>
+            <LineChart data={data} margin={CHART_MARGIN}>
+              <CartesianGrid stroke={GRID_COLOR} vertical={false} />
+              <XAxis dataKey="month" {...AXIS} padding={{ left: 12, right: 12 }} minTickGap={24} />
+              <YAxis {...AXIS} tickFormatter={formatTick} width={52} />
+              <ReferenceLine y={0} stroke={ZERO_LINE_COLOR} />
               <Tooltip content={<TrendTooltip rows={rows} currency={currency} />} />
-              <Legend wrapperStyle={{ color: "#191919" }} />
+              <Legend itemSorter={null} formatter={(name: string) => <span className="legend-label">{name}</span>} />
               {TREND_SERIES.map((s) => (
                 <Line
                   key={s.key}
@@ -177,7 +184,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
                   name={s.label}
                   stroke={s.color}
                   strokeWidth={2}
-                  dot={{ r: 4 }}
+                  dot={{ r: 3 }}
                   activeDot={{ r: 5 }}
                   connectNulls={false}
                   isAnimationActive={false}
@@ -194,7 +201,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
       </figure>
       <details>
         <summary>Table view ({rows.length} months)</summary>
-        <table className="data-table">
+        <div className="table-scroll"><table className="data-table">
           <thead>
             <tr>
               <th scope="col">Month</th>
@@ -231,7 +238,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </details>
     </>
   );
@@ -250,7 +257,9 @@ export function RateValue({ total }: { total: Total | undefined }) {
   if (total.value === null) return <MissingValue reason={total.reason} />;
   return (
     <>
-      <span className="amount">{formatPercent(total.value)}</span>
+      <span className="amount" title={`Exact: ${formatPercent(total.value)}`}>
+        {formatPercent(roundForDisplay(total.value, 4))}
+      </span>
       {total.status === "partial" && (
         <>
           {" "}
@@ -271,7 +280,7 @@ export function SavingsRateCard({
   error: unknown;
 }) {
   return (
-    <section className="card" aria-labelledby="sr-title">
+    <section className="card card-side" aria-labelledby="sr-title">
       <h2 id="sr-title">Savings rate</h2>
       {isPending ? (
         <Skeleton label="Loading savings rate" />

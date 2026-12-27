@@ -1,7 +1,9 @@
 import { NavLink, Outlet, useNavigate, useSearchParams } from "react-router";
 import { useLogout } from "../api/auth";
 import { CURRENCY_PARAM, parseReportCurrency } from "../lib/reportCurrency";
+import { BrandMark } from "./Mosaic";
 import { CurrencySwitch } from "./CurrencySwitch";
+import { Icon } from "./Icon";
 import { NAV_ITEMS } from "./nav";
 
 export function Layout() {
@@ -18,25 +20,35 @@ export function Layout() {
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <span className="app-title">Wealth Intelligence</span>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <header className="app-rail">
+        <span className="app-title">
+          <BrandMark />
+          Wealth Intelligence
+        </span>
         <nav aria-label="Main">
           <ul className="nav-list">
             {NAV_ITEMS.map((item) => (
               <li key={item.to}>
                 <NavLink to={`${item.to}${suffix}`} end={item.to === "/"}>
+                  <Icon name={item.icon} />
                   {item.label}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
-        <CurrencySwitch />
-        <button type="button" className="logout" onClick={onLogout} disabled={logout.isPending}>
-          Log out
-        </button>
+        <div className="rail-tools">
+          <CurrencySwitch />
+          <button type="button" className="logout" onClick={onLogout} disabled={logout.isPending}>
+            <Icon name="logout" />
+            Log out
+          </button>
+        </div>
       </header>
-      <main className="app-main">
+      <main id="main" className="app-main" tabIndex={-1}>
         <Outlet />
       </main>
     </div>

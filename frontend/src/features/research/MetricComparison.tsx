@@ -99,14 +99,14 @@ export function MetricComparison({ issuers }: { issuers: WatchlistItem[] }) {
       {results.some((r) => r.isPending) && <p>Loading metrics…</p>}
       {results.map((r, i) =>
         r.isError ? (
-          <p role="alert" key={synced[i]?.cik ?? i}>
+          <p role="alert" className="error" key={synced[i]?.cik ?? i}>
             {synced[i]?.cik}: {errorText(r.error)}
           </p>
         ) : null,
       )}
       {loaded.length > 0 &&
         METRICS.map((m) => (
-          <table className="data-table" key={m.key} aria-label={m.label}>
+          <div className="table-scroll" key={m.key}><table className="data-table metrics" aria-label={m.label}>
             <caption>{m.label}</caption>
             <thead>
               <tr>
@@ -141,7 +141,7 @@ export function MetricComparison({ issuers }: { issuers: WatchlistItem[] }) {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         ))}
     </section>
   );

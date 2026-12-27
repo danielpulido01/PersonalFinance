@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuthStatus, useSetup } from "../../api/auth";
 import { ApiError } from "../../api/client";
+import { AuthShell } from "./AuthShell";
 
 export const MIN_PASSWORD_LENGTH = 12;
 
@@ -43,9 +44,10 @@ export function SetupPage() {
     setup.error instanceof ApiError ? setup.error.message : setup.isError ? "Setup failed." : null;
 
   return (
-    <main className="auth-page">
-      <h1>Set up Wealth Intelligence</h1>
-      <p>Create the single local owner account. Data stays on this computer.</p>
+    <AuthShell
+      title="Set up Wealth Intelligence"
+      intro="Create the single local owner account. Data stays on this computer."
+    >
       <form onSubmit={onSubmit} className="auth-form">
         <label>
           Username
@@ -112,11 +114,11 @@ export function SetupPage() {
             <option value="CRC">CRC</option>
           </select>
         </label>
-        {(localError ?? serverError) && <p role="alert">{localError ?? serverError}</p>}
-        <button type="submit" disabled={setup.isPending}>
+        {(localError ?? serverError) && <p role="alert" className="error">{localError ?? serverError}</p>}
+        <button type="submit" className="btn-primary" disabled={setup.isPending}>
           {setup.isPending ? "Creating…" : "Create owner"}
         </button>
       </form>
-    </main>
+    </AuthShell>
   );
 }

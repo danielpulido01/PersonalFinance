@@ -23,12 +23,12 @@ export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
         <p className="muted">No imports yet. Upload a statement to get started.</p>
       )}
       {history.isSuccess && history.data.length > 0 && (
-        <table className="data-table">
+        <div className="table-scroll"><table className="data-table">
           <thead>
             <tr>
               <th scope="col">Uploaded</th>
               <th scope="col">Account</th>
-              <th scope="col">Rows</th>
+              <th scope="col" className="num">Rows</th>
               <th scope="col">Status</th>
               <th scope="col">Reconciliation</th>
               <th scope="col">Job</th>
@@ -42,7 +42,7 @@ export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
               <tr key={imp.id}>
                 <td>{day(imp.created_at)}</td>
                 <td>{imp.account_id ? (labels.get(imp.account_id) ?? "Unknown account") : "—"}</td>
-                <td>{imp.counters.rows ?? "—"}</td>
+                <td className="num">{imp.counters.rows ?? "—"}</td>
                 <td>
                   <StageBadge status={imp.status} />
                 </td>
@@ -60,7 +60,7 @@ export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );
