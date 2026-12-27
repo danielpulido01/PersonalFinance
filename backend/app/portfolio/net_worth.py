@@ -27,11 +27,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.money import decimal_to_str
+from app.ledger import queries
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account
 from app.market_data.fx import FxMissing, RateBasis, ResolvedRate, convert, resolve_rate
 from app.portfolio.valuation import ValuationResult
-from app.portfolio.valuation_service import compute_valuation, ledger_balances, load_fx_for
+from app.portfolio.valuation_service import compute_valuation, load_fx_for
 
 #: Subtypes whose ledger balances never enter net worth directly (valued by the valuation).
 BROKERAGE_SUBTYPES: Final = frozenset({AccountSubtype.BROKER_SECURITY, AccountSubtype.BROKER_CASH})
@@ -134,7 +135,7 @@ def compute_net_worth(
             )
         ).all()
     }
-    balances = ledger_balances(session, ws, accounts, as_of)
+    balances = queries.balances(session, ws, accounts, through=as_of)
     fx = load_fx_for(
         session, {a.currency for a in accounts.values() if a.currency}, currency, as_of
     )

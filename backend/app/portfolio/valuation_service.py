@@ -21,13 +21,14 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.ingestion.models import SourceFile
-from app.ledger.enums import AccountSubtype, EntryStatus
-from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
+from app.ledger import queries
+from app.ledger.enums import AccountSubtype
+from app.ledger.models import Account, BalanceSnapshot
 from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
 from app.market_data.fx_store import load_as_of_candidates
 from app.market_data.models import SecurityPrice
@@ -44,64 +45,12 @@ from app.portfolio.valuation import (
     value_portfolio,
 )
 
-_COUNTED = (EntryStatus.POSTED, EntryStatus.REVERSED)
-
 
 def _accounts(session: Session, ws: uuid.UUID, subtype: AccountSubtype) -> dict[uuid.UUID, Account]:
     rows = session.scalars(
         select(Account).where(Account.workspace_id == ws, Account.subtype == subtype)
     ).all()
     return {a.id: a for a in rows}
-
-
-def _posted(ws: uuid.UUID, day: date) -> tuple[object, ...]:
-    return (
-        Posting.workspace_id == ws,
-        JournalEntry.status.in_(_COUNTED),
-        JournalEntry.effective_date <= day,
-    )
-
-
-def _join_entry() -> object:
-    return (JournalEntry.workspace_id == Posting.workspace_id) & (
-        JournalEntry.id == Posting.entry_id
-    )
-
-
-def ledger_quantities(
-    session: Session, ws: uuid.UUID, account_ids: Iterable[uuid.UUID], day: date
-) -> dict[tuple[uuid.UUID, uuid.UUID], Decimal]:
-    """Posted signed quantity per (account, instrument) through ``day``."""
-    ids = list(account_ids)
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Posting.account_id, Posting.instrument_id, func.sum(Posting.signed_quantity))
-        .join(JournalEntry, _join_entry())  # type: ignore[arg-type]
-        .where(
-            *_posted(ws, day),  # type: ignore[arg-type]
-            Posting.account_id.in_(ids),
-            Posting.instrument_id.is_not(None),
-        )
-        .group_by(Posting.account_id, Posting.instrument_id)
-    )
-    return {(a, i): Decimal(q) for a, i, q in rows if i is not None and q is not None}
-
-
-def ledger_balances(
-    session: Session, ws: uuid.UUID, account_ids: Iterable[uuid.UUID], day: date
-) -> dict[uuid.UUID, Decimal]:
-    """Posted signed native balance per account through ``day`` (accounts with postings)."""
-    ids = list(account_ids)
-    if not ids:
-        return {}
-    rows = session.execute(
-        select(Posting.account_id, func.sum(Posting.signed_amount_native))
-        .join(JournalEntry, _join_entry())  # type: ignore[arg-type]
-        .where(*_posted(ws, day), Posting.account_id.in_(ids))  # type: ignore[arg-type]
-        .group_by(Posting.account_id)
-    )
-    return {a: Decimal(v) for a, v in rows}
 
 
 def _latest_snapshots(
@@ -190,7 +139,7 @@ def gather_inputs(
 ) -> ValuationInputs:
     security = _accounts(session, ws, AccountSubtype.BROKER_SECURITY)
     cash_accounts = _accounts(session, ws, AccountSubtype.BROKER_CASH)
-    quantities = ledger_quantities(session, ws, security, as_of)
+    quantities = queries.quantities(session, ws, security, through=as_of)
     snapshots = _latest_snapshots(session, ws, list(security), as_of)
     keys = set(quantities) | set(snapshots)
     instruments = {
@@ -201,7 +150,7 @@ def gather_inputs(
     }
     at_snapshot: dict[date, dict[tuple[uuid.UUID, uuid.UUID], Decimal]] = {}
     for day in {s.as_of_date for s in snapshots.values()}:
-        at_snapshot[day] = ledger_quantities(session, ws, security, day)
+        at_snapshot[day] = queries.quantities(session, ws, security, through=day)
     positions = []
     for key in sorted(keys, key=lambda k: (str(k[0]), str(k[1]))):
         account_id, instrument_id = key
@@ -231,7 +180,7 @@ def gather_inputs(
             )
         )
 
-    balances = ledger_balances(session, ws, cash_accounts, as_of)
+    balances = queries.balances(session, ws, cash_accounts, through=as_of)
     cash_snaps = _latest_cash_snapshots(session, ws, cash_accounts, as_of)
     cash = []
     for account_id in sorted(set(balances) | set(cash_snaps), key=str):
@@ -241,7 +190,7 @@ def gather_inputs(
         snap_row = cash_snaps.get(account_id)
         cash_snapshot = None
         if snap_row is not None:
-            at = ledger_balances(session, ws, [account_id], snap_row.as_of_date)
+            at = queries.balances(session, ws, [account_id], through=snap_row.as_of_date)
             cash_snapshot = CashSnapshotRef(
                 id=snap_row.id,
                 as_of_date=snap_row.as_of_date,

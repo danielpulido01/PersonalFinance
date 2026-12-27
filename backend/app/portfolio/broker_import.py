@@ -86,9 +86,10 @@ from app.ingestion.contracts import (
 )
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ledger import queries
 from app.ledger.domain import DraftEntry, SourceLink
-from app.ledger.enums import AccountStatus, AccountSubtype, AccountType, EntryStatus, EntryType
-from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting
+from app.ledger.enums import AccountStatus, AccountSubtype, AccountType, EntryType
+from app.ledger.models import Account, BalanceSnapshot, Posting
 from app.ledger.service import (
     _system_account,
     audit,
@@ -859,29 +860,13 @@ class _Approver:
             bal = closing.get((alias, currency))
             cash = self.book.cash(alias, currency)
             as_of = bal.as_of if bal else self.period_end
-            conds = [
-                Posting.workspace_id == self.ws,
-                Posting.account_id == cash.id,
-                JournalEntry.status.in_([EntryStatus.POSTED, EntryStatus.REVERSED]),
-            ]
-            if as_of is not None:
-                conds.append(JournalEntry.effective_date <= as_of)
-            ledger = self.session.scalar(
-                select(func.coalesce(func.sum(Posting.signed_amount_native), 0))
-                .join(
-                    JournalEntry,
-                    (JournalEntry.workspace_id == Posting.workspace_id)
-                    & (JournalEntry.id == Posting.entry_id),
-                )
-                .where(*conds)
-            )
             items.append(
                 reconcile_cash(
                     account_id=cash.id,
                     currency=currency,
                     as_of=as_of,
                     reported=bal.amount if bal is not None and cash_reported else None,
-                    ledger=Decimal(ledger or 0),
+                    ledger=queries.balance(self.session, self.ws, cash.id, through=as_of),
                     pending=pending.get(cash.id, Decimal(0)),
                 )
             )

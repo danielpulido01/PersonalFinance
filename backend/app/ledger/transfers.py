@@ -52,13 +52,12 @@ from app.ledger.enums import (
     AccountStatus,
     AccountSubtype,
     AccountType,
-    EntrySourceRole,
-    EntryStatus,
     EntryType,
     TransferKind,
     TransferMatchStatus,
 )
-from app.ledger.models import Account, EntrySource, JournalEntry, TransferMatch
+from app.ledger.models import Account, JournalEntry, TransferMatch
+from app.ledger.queries import active_entry
 from app.ledger.service import (
     audit,
     balance_with_rounding,
@@ -479,22 +478,8 @@ def _lock_match(session: Session, workspace_id: uuid.UUID, match_id: uuid.UUID) 
     return match
 
 
-def _active_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:
-    entry = session.scalars(
-        select(JournalEntry)
-        .join(
-            EntrySource,
-            (EntrySource.workspace_id == JournalEntry.workspace_id)
-            & (EntrySource.entry_id == JournalEntry.id),
-        )
-        .where(
-            EntrySource.workspace_id == workspace_id,
-            EntrySource.source_event_id == event_id,
-            EntrySource.active.is_(True),
-            EntrySource.role != EntrySourceRole.SPLIT,
-            JournalEntry.status == EntryStatus.POSTED,
-        )
-    ).first()
+def _booked_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:
+    entry = active_entry(session, workspace_id, event_id)
     if entry is None:
         raise _err("event_not_booked", "A transfer leg is not booked in the ledger.", 409)
     return entry
@@ -581,7 +566,7 @@ def confirm_transfer(
     assert workspace is not None and out_event is not None and in_event is not None  # noqa: S101
     outflow, inflow = _leg_from_event(session, out_event), _leg_from_event(session, in_event)
     entries = {
-        leg.event_id: _active_entry(session, workspace_id, leg.event_id)
+        leg.event_id: _booked_entry(session, workspace_id, leg.event_id)
         for leg in (outflow, inflow)
     }
     first, second = sorted((outflow, inflow), key=lambda leg: (leg.booked_date, leg.amount >= 0))

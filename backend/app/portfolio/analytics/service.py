@@ -31,8 +31,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ingestion.models import SourceEvent
-from app.ledger.enums import AccountSubtype, AccountType, EntryStatus
+from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, JournalEntry, Posting
+from app.ledger.queries import counted_postings
 from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
 from app.market_data.fx_store import load_fx_rows, to_observation
 from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
@@ -50,7 +51,6 @@ from app.portfolio.valuation_service import compute_valuation
 
 MAX_FLOW_VALUATIONS = 120
 FX_LOOKBACK_DAYS = 30
-_COUNTED = (EntryStatus.POSTED, EntryStatus.REVERSED)
 _PORTFOLIO = (AccountSubtype.BROKER_CASH, AccountSubtype.BROKER_SECURITY)
 
 
@@ -67,23 +67,13 @@ def _role(account: Account) -> LegRole:
 def load_entries(session: Session, ws: uuid.UUID, start: date, end: date) -> list[EntryLegs]:
     """Counted entries in ``(start, end]`` touching the portfolio, with all their legs."""
     entry_ids = (
-        select(Posting.entry_id)
-        .join(
-            JournalEntry,
-            (JournalEntry.workspace_id == Posting.workspace_id)
-            & (JournalEntry.id == Posting.entry_id),
-        )
+        counted_postings(ws, through=end)
+        .with_only_columns(Posting.entry_id)
         .join(
             Account,
             (Account.workspace_id == Posting.workspace_id) & (Account.id == Posting.account_id),
         )
-        .where(
-            Posting.workspace_id == ws,
-            JournalEntry.status.in_(_COUNTED),
-            JournalEntry.effective_date > start,
-            JournalEntry.effective_date <= end,
-            Account.subtype.in_(_PORTFOLIO),
-        )
+        .where(JournalEntry.effective_date > start, Account.subtype.in_(_PORTFOLIO))
         .distinct()
     )
     rows = session.execute(

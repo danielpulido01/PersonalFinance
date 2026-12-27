@@ -50,6 +50,7 @@ from app.intelligence.categorization.engine import (
 )
 from app.intelligence.categorization.seed import DEFAULT_KEYWORDS, category_paths
 from app.intelligence.models import CategoryFeedback, CategoryRule
+from app.ledger import queries
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import (
     AccountSubtype,
@@ -734,9 +735,7 @@ def _review_query(
             EntrySource,
             and_(
                 EntrySource.source_event_id == SourceEvent.id,
-                EntrySource.workspace_id == workspace_id,
-                EntrySource.active.is_(True),
-                EntrySource.role != "split",
+                queries.is_active_booking(workspace_id),
             ),
         )
         .where(SourceEvent.workspace_id == workspace_id)
@@ -847,16 +846,7 @@ def _load_event(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) 
 
 
 def _active_link(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> EntrySource:
-    link = session.scalars(
-        select(EntrySource)
-        .where(
-            EntrySource.workspace_id == workspace_id,
-            EntrySource.source_event_id == event_id,
-            EntrySource.active.is_(True),
-            EntrySource.role != "split",
-        )
-        .with_for_update()
-    ).one_or_none()
+    link = queries.active_booking(session, workspace_id, event_id, lock=True)
     if link is None:
         raise _err("event_not_booked", "The transaction has no active journal entry.", status=409)
     return link

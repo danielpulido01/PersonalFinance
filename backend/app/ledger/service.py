@@ -56,6 +56,7 @@ from app.ledger.enums import (
     EntryType,
 )
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
+from app.ledger.queries import is_active_booking
 from app.market_data.models import FxRate
 from app.portfolio.models import Instrument
 
@@ -239,12 +240,7 @@ def _check_sources_free(
         taken = session.scalar(
             select(func.count())
             .select_from(EntrySource)
-            .where(
-                EntrySource.workspace_id == workspace_id,
-                EntrySource.source_event_id.in_(exclusive),
-                EntrySource.active.is_(True),
-                EntrySource.role != EntrySourceRole.SPLIT,
-            )
+            .where(is_active_booking(workspace_id), EntrySource.source_event_id.in_(exclusive))
         )
         if taken:
             raise _conflict(

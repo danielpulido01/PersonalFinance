@@ -1,8 +1,8 @@
 """Which postings and bookings every reader of the ledger counts (issue #54). SYNTHETIC data only.
 
-The tests go through the readers (finance snapshot, valuation, net worth, performance, statement
-and broker reconciliation, transfers, categorization), not through the shared queries, so they
-hold whatever those readers use inside.
+Except for the last section, the tests go through the readers (finance snapshot, valuation, net
+worth, performance, statement and broker reconciliation, transfers, categorization), not through
+the shared queries, so they hold whatever those readers use inside.
 
 One ledger, all in March 2026, USD:
 
@@ -39,6 +39,7 @@ from app.intelligence.categorization.service import (
     create_category,
     review_items,
 )
+from app.ledger import queries
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import (
     AccountSubtype,
@@ -546,3 +547,38 @@ def test_active_booking_follows_corrections_and_only_categorizing_locks_it(
         assert s.get_one(JournalEntry, moved.entry_id).status == EntryStatus.REVERSED
         assert _review(s, ws, out).entry_id in confirmed.entry_ids
     assert locks == []
+
+
+# --------------------------------------------------------------------------- shared queries
+
+
+def test_shared_queries_at_their_edges(session_factory: Factory, books: Books) -> None:
+    ws, cash, security = books.ws, books.chart["cash"], books.chart["security"]
+    instrument = books.chart.instrument_id
+    with transaction(session_factory) as s:
+        # Accounts without counted postings: absent from the many-account form, 0 in the other.
+        ids = [cash, books.netted, books.unused]
+        assert queries.balances(s, ws, ids) == {cash: 407, books.netted: 0}
+        assert queries.balances(s, ws, []) == {}
+        assert queries.balance(s, ws, books.unused) == 0
+        assert queries.balance(s, ws, cash, through=_day(31)) == 407
+        assert queries.balance(s, ws, cash, before=_day(31)) == 400
+        assert queries.balance(s, ws, cash, through=_day(31), before=_day(5)) == 1000
+        assert not queries.has_history_before(s, ws, cash, _day(2))
+        assert queries.has_history_before(s, ws, cash, _day(3))
+
+        # A sold-out position stays listed with quantity 0.
+        sale = _move(
+            security,
+            books.chart["broker_cash"],
+            "-50",
+            31,
+            quantity=Decimal(-1),
+            instrument_id=instrument,
+        )
+        _post(s, ws, sale)
+        assert queries.quantities(s, ws, [security], through=_day(30)) == {
+            (security, instrument): 1
+        }
+        assert queries.quantities(s, ws, [security, cash]) == {(security, instrument): 0}
+        assert queries.quantities(s, ws, []) == {}
