@@ -6,7 +6,7 @@ import logging
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 
-import httpx
+import httpx2
 import pytest
 import respx
 from pydantic import SecretStr
@@ -151,7 +151,7 @@ def test_pagination_with_offset_and_limit(sleeps: Sleeps) -> None:
     client = FredClient(FAKE_KEY, page_limit=2, sleep=sleeps)
     rows = [(f"2024-0{m}-01", str(m)) for m in range(1, 6)]
     pages = [
-        httpx.Response(200, json=observations_payload(rows[i : i + 2], count=5, offset=i, limit=2))
+        httpx2.Response(200, json=observations_payload(rows[i : i + 2], count=5, offset=i, limit=2))
         for i in (0, 2, 4)
     ]
     route = respx.get(f"{FRED}/series/observations").mock(side_effect=pages)
@@ -193,7 +193,7 @@ def test_vintage_parameters(client: FredClient) -> None:
 @respx.mock
 def test_429_is_retried_with_retry_after(client: FredClient, sleeps: Sleeps) -> None:
     respx.get(f"{FRED}/series").mock(
-        side_effect=[rate_limited_response("3"), httpx.Response(200, json=series_payload("DGS10"))]
+        side_effect=[rate_limited_response("3"), httpx2.Response(200, json=series_payload("DGS10"))]
     )
     assert client.get_series("DGS10").series_id == "DGS10"
     assert sleeps == [3.0]
@@ -211,7 +211,7 @@ def test_persistent_429_raises_rate_limited(client: FredClient, sleeps: Sleeps) 
 
 @respx.mock
 def test_5xx_retried_then_unavailable(client: FredClient) -> None:
-    respx.get(f"{FRED}/series").mock(return_value=httpx.Response(503))
+    respx.get(f"{FRED}/series").mock(return_value=httpx2.Response(503))
     with pytest.raises(FredUnavailableError):
         client.get_series("DGS10")
 
@@ -247,8 +247,8 @@ def test_bad_key_is_redacted_everywhere(
 def test_transport_error_does_not_leak_url(
     client: FredClient, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def boom(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError(f"connection failed for {request.url}", request=request)
+    def boom(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError(f"connection failed for {request.url}", request=request)
 
     respx.get(f"{FRED}/series").mock(side_effect=boom)
     with (
@@ -272,7 +272,7 @@ def test_redact_masks_literal_key(client: FredClient) -> None:
 @respx.mock
 def test_redirect_is_not_followed(client: FredClient) -> None:
     respx.get(f"{FRED}/series").mock(
-        return_value=httpx.Response(302, headers={"Location": "https://evil.example.com/"})
+        return_value=httpx2.Response(302, headers={"Location": "https://evil.example.com/"})
     )
     with pytest.raises(FredRequestError) as info:
         client.get_series("CPIAUCSL")

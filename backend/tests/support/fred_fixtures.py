@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-import httpx
+import httpx2
 
 FAKE_KEY = "synthetic0fred0key0abcdef12345678"  # 32 chars like a real key; not a real key
 OTHER_FAKE_KEY = "synthetic0fred0key0zzzzzz99999999"
@@ -95,9 +95,9 @@ def vintage_observations_payload(
     }
 
 
-def bad_key_response() -> httpx.Response:
+def bad_key_response() -> httpx2.Response:
     # FRED answers an unregistered key with HTTP 400 and this kind of message.
-    return httpx.Response(
+    return httpx2.Response(
         400,
         json={
             "error_code": 400,
@@ -107,15 +107,15 @@ def bad_key_response() -> httpx.Response:
     )
 
 
-def not_found_response() -> httpx.Response:
-    return httpx.Response(
+def not_found_response() -> httpx2.Response:
+    return httpx2.Response(
         400,
         json={"error_code": 400, "error_message": "Bad Request.  The series does not exist."},
     )
 
 
-def rate_limited_response(retry_after: str = "3") -> httpx.Response:
-    return httpx.Response(
+def rate_limited_response(retry_after: str = "3") -> httpx2.Response:
+    return httpx2.Response(
         429,
         headers={"Retry-After": retry_after},
         json={"error_code": 429, "error_message": "Too Many Requests.  Exceeded Rate Limit"},

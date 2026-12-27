@@ -10,7 +10,7 @@ import gzip
 import logging
 from datetime import timedelta
 
-import httpx
+import httpx2
 import pytest
 import respx
 
@@ -58,8 +58,8 @@ def client(fake: FakeTime) -> EdgarClient:
     )
 
 
-def _redirect(to: str) -> httpx.Response:
-    return httpx.Response(302, headers={"Location": to})
+def _redirect(to: str) -> httpx2.Response:
+    return httpx2.Response(302, headers={"Location": to})
 
 
 # --- redirects
@@ -98,6 +98,7 @@ def test_a_fourth_redirect_is_rejected(client: EdgarClient) -> None:
         "https://user:pw@www.sec.gov/x",
         "https://www.sec.gov:8443/x",
         "//evil.example/x",
+        "https://www.sec.gov:notaport/x",
         "https://[www.sec.gov/x",
     ],
 )
@@ -126,9 +127,9 @@ def test_a_redirect_is_not_an_attempt_and_retries_stay_on_its_target(
 
 @respx.mock
 def test_redirects_are_counted_across_retries(client: EdgarClient) -> None:
-    respx.get(URL).mock(side_effect=[httpx.Response(503), _redirect(HOP.format(1))])
+    respx.get(URL).mock(side_effect=[httpx2.Response(503), _redirect(HOP.format(1))])
     respx.get(HOP.format(1)).mock(
-        side_effect=[httpx.Response(503), _redirect(HOP.format(2)), _redirect(HOP.format(2))]
+        side_effect=[httpx2.Response(503), _redirect(HOP.format(2)), _redirect(HOP.format(2))]
     )
     respx.get(HOP.format(2)).mock(return_value=_redirect(HOP.format(1)))
     with pytest.raises(EdgarRedirectError):
@@ -142,7 +143,7 @@ def test_redirects_are_counted_across_retries(client: EdgarClient) -> None:
 @respx.mock
 @pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
 def test_retried_statuses(client: EdgarClient, fake: FakeTime, status: int) -> None:
-    respx.get(URL).mock(side_effect=[httpx.Response(status), httpx.Response(200, content=BODY)])
+    respx.get(URL).mock(side_effect=[httpx2.Response(status), httpx2.Response(200, content=BODY)])
     assert client.get(URL).body == BODY
     assert fake.sleeps == [1.0]
 
@@ -161,7 +162,7 @@ def test_other_statuses_are_not_retried(client: EdgarClient, status: int) -> Non
 def test_connection_errors_are_retried_then_unavailable(
     client: EdgarClient, fake: FakeTime
 ) -> None:
-    route = respx.get(URL).mock(side_effect=httpx.ConnectTimeout("synthetic"))
+    route = respx.get(URL).mock(side_effect=httpx2.ConnectTimeout("synthetic"))
     with pytest.raises(EdgarUnavailableError):
         client.get(URL)
     assert route.call_count == 4
@@ -185,8 +186,8 @@ def test_delay_is_the_larger_of_backoff_and_retry_after(
 ) -> None:
     respx.get(URL).mock(
         side_effect=[
-            httpx.Response(429, headers={"Retry-After": retry_after}),
-            httpx.Response(200, content=BODY),
+            httpx2.Response(429, headers={"Retry-After": retry_after}),
+            httpx2.Response(200, content=BODY),
         ]
     )
     client.get(URL)

@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi.testclient import TestClient
@@ -244,7 +244,7 @@ def test_index_default_selection_and_errors(postgres_url: str, tmp_path: Path) -
             pdf = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10Q_2023Q1]}
             )
-            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx.Response(404))
+            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx2.Response(404))
             gone = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10K_2022]}
             )
@@ -253,7 +253,7 @@ def test_index_default_selection_and_errors(postgres_url: str, tmp_path: Path) -
         assert gone.status_code == 200
         assert gone.json()["results"][0]["reason"] == "document_not_found"
         with respx.mock(assert_all_called=False) as mock:
-            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx.Response(418))
+            mock.get(_doc_url(fx.W_10K_2022)).mock(return_value=httpx2.Response(418))
             broken = api.post(
                 f"{V1}/issuers/{CIK}/filings/index", json={"accessions": [fx.W_10K_2022]}
             )

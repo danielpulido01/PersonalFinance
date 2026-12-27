@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-import httpx
+import httpx2
 import pytest
 import respx
 from fastapi import FastAPI
@@ -71,7 +71,7 @@ def _mock_fred(
     router.get(f"{FRED}/series").respond(json=series_payload(series_id, **series_kw))
     pages = pages if isinstance(pages, list) else [pages]
     return router.get(f"{FRED}/series/observations").mock(
-        side_effect=[httpx.Response(200, json=p) for p in pages]
+        side_effect=[httpx2.Response(200, json=p) for p in pages]
     )
 
 

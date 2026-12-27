@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-import httpx
+import httpx2
 import pytest
 import respx
 
@@ -40,11 +40,11 @@ def _client(cache: MemoryResponseCache, clock: Clock) -> EdgarClient:
     )
 
 
-def _corrupt_gzip(_request: httpx.Request) -> httpx.Response:
+def _corrupt_gzip(_request: httpx2.Request) -> httpx2.Response:
     def body() -> Iterator[bytes]:  # streamed, so decoding fails while the client reads it
         yield b"this is not a gzip stream"
 
-    return httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=body())
+    return httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=body())
 
 
 def test_non_json_200_is_not_cached() -> None:
@@ -52,8 +52,8 @@ def test_non_json_200_is_not_cached() -> None:
     with respx.mock() as mock, _client(cache, Clock()) as client:
         route = mock.get(URL)
         route.side_effect = [
-            httpx.Response(200, content=HTML, headers={"ETag": '"error-page"'}),
-            httpx.Response(200, content=GOOD),
+            httpx2.Response(200, content=HTML, headers={"ETag": '"error-page"'}),
+            httpx2.Response(200, content=GOOD),
         ]
         with pytest.raises(EdgarHttpError) as excinfo:
             client.get_json(URL)
@@ -70,9 +70,9 @@ def test_non_json_200_keeps_the_previous_good_entry() -> None:
     with respx.mock() as mock, _client(cache, clock) as client:
         route = mock.get(URL)
         route.side_effect = [
-            httpx.Response(200, content=GOOD, headers={"ETag": '"good"'}),
-            httpx.Response(200, content=HTML, headers={"ETag": '"error-page"'}),
-            httpx.Response(304),
+            httpx2.Response(200, content=GOOD, headers={"ETag": '"good"'}),
+            httpx2.Response(200, content=HTML, headers={"ETag": '"error-page"'}),
+            httpx2.Response(304),
         ]
         client.get_json(URL)
         clock.now += 2 * TTL
@@ -113,7 +113,7 @@ def test_non_json_documents_are_still_cached_by_get() -> None:
 def test_corrupt_compressed_body_is_retried() -> None:
     with respx.mock() as mock, _client(MemoryResponseCache(), Clock()) as client:
         route = mock.get(URL)
-        replies = iter([_corrupt_gzip, lambda _r: httpx.Response(200, content=GOOD)])
+        replies = iter([_corrupt_gzip, lambda _r: httpx2.Response(200, content=GOOD)])
         route.side_effect = lambda request: next(replies)(request)
         assert client.get(URL).body == GOOD
     assert route.call_count == 2
