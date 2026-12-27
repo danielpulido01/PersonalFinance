@@ -1,21 +1,6 @@
-"""Statement reconciliation per account and currency (blueprint section 4, step 7).
+"""Reconcile an import batch with its statement balances and with the ledger.
 
-Sign convention: every amount here is in **ledger sign** (debit-positive): an asset balance held
-is positive, a liability owed (card) is negative, a statement row's ``amount`` (> 0 = money into
-the account) is its ledger movement. Statements report balances in their *natural* sign
-(positive = money held for assets, owed for liabilities), converted by
-:func:`ledger_signed_balance` - the same convention as account opening balances.
-
-* **Statement check** (per import batch): ``opening + booked movements = closing``, where booked
-  movements are every statement row that is in the ledger (posted rows, and duplicate rows
-  skipped because the existing event is already booked). Fees, interest and all other statement
-  rows count like any row. Rows that are not booked (rejected, invalid, not yet approved) are
-  listed as ``unmatched_rows``.
-* **Ledger check**: the ledger balance of the account at ``period_end`` (all posted entries,
-  reversals included, so corrections net out) must equal the closing balance. It only applies
-  when the ledger is anchored before ``period_start`` (earlier history, or the opening anchor).
-* Missing opening or closing balance -> ``unverified`` (never ``reconciled``); a nonzero
-  difference in either check -> ``discrepancy`` with the amount.
+The arithmetic and the sign convention are in :mod:`app.ingestion.reconciliation_math`.
 
 Opening anchor: statement balances are persisted as ``private.balance_snapshot`` rows (dated
 ones; ``source_file_id`` provenance). When an approved statement is the first ledger history of
@@ -32,7 +17,6 @@ ledger check cannot run (missing anchor, e.g. no FX rate) is ``unverified``, nev
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -44,13 +28,14 @@ from sqlalchemy.orm import Session
 
 from app.core.models import Workspace
 from app.ingestion.contracts import ImportResult
-from app.ingestion.enums import (
-    ImportStage,
-    ReconciliationStatus,
-    StagedRowStatus,
-    can_transition,
-)
+from app.ingestion.enums import ImportStage, ReconciliationStatus, can_transition
 from app.ingestion.models import ImportBatch, StagedRow
+from app.ingestion.reconciliation_math import (
+    RowAmount,
+    StatementReconciliation,
+    ledger_signed_balance,
+    reconcile_statement,
+)
 from app.ledger import queries
 from app.ledger.domain import LedgerError
 from app.ledger.enums import AccountType, EntryStatus, EntryType
@@ -71,143 +56,6 @@ RECONCILIATION_KEY: Final = "reconciliation"
 POSTED_STAGES: Final = frozenset(
     {ImportStage.POSTED, ImportStage.RECONCILED, ImportStage.DISCREPANCY}
 )
-#: Staged row statuses whose amount is in the ledger.
-BOOKED_ROW_STATUSES: Final = frozenset({StagedRowStatus.POSTED, StagedRowStatus.SKIPPED})
-
-
-def ledger_signed_balance(account_type: str, natural: Decimal) -> Decimal:
-    """Natural-sign statement balance -> ledger sign (liabilities credit-negative)."""
-    return -natural if account_type == AccountType.LIABILITY else natural
-
-
-# --------------------------------------------------------------------------- pure arithmetic
-
-
-@dataclass(frozen=True)
-class RowAmount:
-    row_number: int
-    status: str
-    booked_date: date | None
-    amount: Decimal | None
-
-
-@dataclass(frozen=True)
-class UnmatchedRow:
-    row_number: int
-    status: str
-    booked_date: date | None
-    amount: Decimal | None
-
-
-@dataclass(frozen=True)
-class StatementReconciliation:
-    status: ReconciliationStatus
-    basis: str  # "booked" (approved batch) or "statement_preview" (not yet approved)
-    period_start: date | None
-    period_end: date | None
-    opening_balance: Decimal | None
-    closing_balance: Decimal | None
-    statement_movement: Decimal | None
-    booked_movement: Decimal
-    expected_closing: Decimal | None
-    difference: Decimal | None
-    ledger_closing: Decimal | None = None
-    ledger_difference: Decimal | None = None
-    unmatched_rows: tuple[UnmatchedRow, ...] = ()
-    missing_inputs: tuple[str, ...] = ()
-
-    def summary(self) -> dict[str, Any]:
-        def s(v: Decimal | None) -> str | None:
-            return None if v is None else format(v, "f")
-
-        return {
-            "status": self.status.value,
-            "difference": s(self.difference),
-            "ledger_difference": s(self.ledger_difference),
-            "unmatched_rows": len(self.unmatched_rows),
-            "missing_inputs": list(self.missing_inputs),
-        }
-
-
-def reconcile_statement(
-    *,
-    opening: Decimal | None,
-    closing: Decimal | None,
-    rows: Sequence[RowAmount],
-    approved: bool,
-    period_start: date | None = None,
-    period_end: date | None = None,
-    ledger_closing: Decimal | None = None,
-    ledger_check_missing: str | None = None,
-) -> StatementReconciliation:
-    """Pure statement arithmetic (all values in ledger sign).
-
-    ``approved=False`` previews the file itself: every row with an amount counts as a movement.
-    ``ledger_closing`` is the ledger balance at ``period_end`` when the ledger check applies;
-    ``ledger_check_missing`` names the input that prevents it; an approved statement is then
-    ``unverified`` (or ``discrepancy`` if its own arithmetic fails), never ``reconciled``.
-    """
-    known = [r.amount for r in rows if r.amount is not None]
-    statement_movement = sum(known, Decimal(0)) if len(known) == len(rows) else None
-    if approved:
-        booked = [r for r in rows if r.status in BOOKED_ROW_STATUSES and r.amount is not None]
-        unmatched = tuple(
-            UnmatchedRow(r.row_number, r.status, r.booked_date, r.amount)
-            for r in rows
-            if r.status not in BOOKED_ROW_STATUSES
-        )
-    else:
-        booked = [r for r in rows if r.amount is not None]
-        unmatched = tuple(
-            UnmatchedRow(r.row_number, r.status, r.booked_date, r.amount)
-            for r in rows
-            if r.amount is None
-        )
-    booked_movement = sum((r.amount for r in booked if r.amount is not None), Decimal(0))
-    missing = [
-        name
-        for name, value in (("opening_balance", opening), ("closing_balance", closing))
-        if value is None
-    ]
-    expected = difference = ledger_difference = None
-    if opening is not None:
-        expected = opening + booked_movement
-    if expected is not None and closing is not None:
-        difference = closing - expected
-    if ledger_closing is not None and closing is not None:
-        ledger_difference = closing - ledger_closing
-    if approved and ledger_check_missing and not missing:
-        missing.append(ledger_check_missing)
-    if opening is None or closing is None:
-        status = ReconciliationStatus.UNVERIFIED
-    elif not approved:
-        status = ReconciliationStatus.PENDING
-    elif difference != 0 or (ledger_difference is not None and ledger_difference != 0):
-        status = ReconciliationStatus.DISCREPANCY
-    elif ledger_check_missing:
-        # The statement adds up, but the ledger could not be checked: never "reconciled".
-        status = ReconciliationStatus.UNVERIFIED
-    else:
-        status = ReconciliationStatus.RECONCILED
-    return StatementReconciliation(
-        status=status,
-        basis="booked" if approved else "statement_preview",
-        period_start=period_start,
-        period_end=period_end,
-        opening_balance=opening,
-        closing_balance=closing,
-        statement_movement=statement_movement,
-        booked_movement=booked_movement,
-        expected_closing=expected,
-        difference=difference,
-        ledger_closing=ledger_closing,
-        ledger_difference=ledger_difference,
-        unmatched_rows=unmatched,
-        missing_inputs=tuple(missing),
-    )
-
-
-# --------------------------------------------------------------------------- persistence (parse)
 
 
 def statement_balances(account: Account, result: ImportResult) -> dict[str, Any]:
@@ -258,9 +106,6 @@ def persist_statement_balances(
 
 def has_statement_balances(balances: dict[str, Any]) -> bool:
     return "opening" in balances and "closing" in balances
-
-
-# --------------------------------------------------------------------------- batch reconciliation
 
 
 @dataclass(frozen=True)
@@ -536,107 +381,3 @@ def reconcile_import(
     )
     session.flush()
     return result
-
-
-# --------------------------------------------------------------------------- account view
-
-
-@dataclass(frozen=True)
-class Checkpoint:
-    snapshot_id: uuid.UUID
-    as_of_date: date
-    kind: str
-    source_file_id: uuid.UUID | None
-    statement_balance: Decimal
-    ledger_balance: Decimal
-    difference: Decimal
-    status: ReconciliationStatus
-
-
-@dataclass(frozen=True)
-class AccountReconciliation:
-    account_id: uuid.UUID
-    currency: str
-    status: ReconciliationStatus
-    ledger_balance: Decimal
-    last_reconciled_date: date | None
-    checkpoints: tuple[Checkpoint, ...]
-    statements: tuple[tuple[ImportBatch, StatementReconciliation], ...]
-    missing_inputs: tuple[str, ...]
-
-
-def account_reconciliation(
-    session: Session, workspace_id: uuid.UUID, account: Account
-) -> AccountReconciliation:
-    """Read-only: every statement balance checkpoint vs the ledger, plus each statement check.
-
-    An opening snapshot dated D is compared with the ledger balance *before* D, a closing
-    snapshot with the balance at the end of D.
-    """
-    assert account.currency is not None  # noqa: S101 - caller checks
-    snaps = session.scalars(
-        select(BalanceSnapshot)
-        .where(
-            BalanceSnapshot.workspace_id == workspace_id,
-            BalanceSnapshot.account_id == account.id,
-            BalanceSnapshot.currency == account.currency,
-            BalanceSnapshot.kind.in_(["opening", "closing"]),
-        )
-        .order_by(BalanceSnapshot.as_of_date, BalanceSnapshot.kind.desc(), BalanceSnapshot.id)
-    )
-    checkpoints = []
-    for snap in snaps:
-        if snap.kind == "opening":
-            ledger = queries.balance(session, workspace_id, account.id, before=snap.as_of_date)
-        else:
-            ledger = queries.balance(session, workspace_id, account.id, through=snap.as_of_date)
-        diff = snap.signed_amount_native - ledger
-        checkpoints.append(
-            Checkpoint(
-                snapshot_id=snap.id,
-                as_of_date=snap.as_of_date,
-                kind=snap.kind,
-                source_file_id=snap.source_file_id,
-                statement_balance=snap.signed_amount_native,
-                ledger_balance=ledger,
-                difference=diff,
-                status=ReconciliationStatus.RECONCILED
-                if diff == 0
-                else ReconciliationStatus.DISCREPANCY,
-            )
-        )
-    batches = session.scalars(
-        select(ImportBatch)
-        .where(
-            ImportBatch.workspace_id == workspace_id,
-            ImportBatch.account_id == account.id,
-            ImportBatch.status.in_(sorted(POSTED_STAGES)),
-        )
-        .order_by(ImportBatch.created_at, ImportBatch.id)
-    )
-    statements = tuple((b, compute_batch_reconciliation(session, b)) for b in batches)
-    statuses = [c.status for c in checkpoints] + [s.status for _, s in statements]
-    missing: list[str] = []
-    if not checkpoints:
-        missing.append("statement_balances")
-    if ReconciliationStatus.DISCREPANCY in statuses:
-        status = ReconciliationStatus.DISCREPANCY
-    elif not checkpoints or ReconciliationStatus.UNVERIFIED in statuses:
-        status = ReconciliationStatus.UNVERIFIED
-    else:
-        status = ReconciliationStatus.RECONCILED
-    reconciled_dates = [
-        c.as_of_date
-        for c in checkpoints
-        if c.kind == "closing" and c.status == ReconciliationStatus.RECONCILED
-    ]
-    return AccountReconciliation(
-        account_id=account.id,
-        currency=account.currency,
-        status=status,
-        ledger_balance=queries.balance(session, workspace_id, account.id),
-        last_reconciled_date=max(reconciled_dates) if reconciled_dates else None,
-        checkpoints=tuple(checkpoints),
-        statements=statements,
-        missing_inputs=tuple(missing),
-    )
