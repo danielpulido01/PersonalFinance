@@ -43,6 +43,7 @@ from app.intelligence.categorization.service import (
     review_items,
 )
 from app.ledger import queries
+from app.ledger.accounts import create_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import (
     AccountSubtype,
@@ -54,13 +55,8 @@ from app.ledger.enums import (
     TransferMatchStatus,
 )
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, TransferMatch
-from app.ledger.service import (
-    create_account,
-    post_entry,
-    post_opening_balance,
-    reverse_entry,
-    suspense_account,
-)
+from app.ledger.opening_balances import post_opening_balance
+from app.ledger.service import post_entry, reverse_entry
 from app.ledger.transfers import confirm_transfer
 from app.portfolio.analytics.flows import EntryLeg, EntryLegs
 from app.portfolio.analytics.service import load_entries

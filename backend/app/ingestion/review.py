@@ -23,7 +23,7 @@ from app.ingestion.enums import (
     can_transition,
 )
 from app.ingestion.models import ImportBatch, StagedRow
-from app.ledger.service import audit
+from app.ledger.common import audit
 
 #: Row statuses whose duplicate classification is (re)computed against the database.
 CLASSIFIABLE = frozenset(

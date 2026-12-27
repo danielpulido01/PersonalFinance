@@ -21,10 +21,11 @@ from app.ingestion.models import SourceEvent
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import IbkrFlexProfileConfig
 from app.intelligence.models import CategoryFeedback
+from app.ledger.accounts import create_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting
-from app.ledger.service import correct_entry, create_account, suspense_account
+from app.ledger.service import correct_entry
 from app.portfolio.models import CostLot
 from tests.support import ibkr_fixtures as ibkr
 from tests.support import reconciliation_fixtures as fx

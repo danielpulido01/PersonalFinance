@@ -1,4 +1,6 @@
-"""Controlled ledger writes: posting, reversal, corrections, accounts and system accounts.
+"""Controlled ledger writes: posting, reversal and corrections.
+
+Accounts are in :mod:`app.ledger.accounts`, opening balances in :mod:`app.ledger.opening_balances`.
 
 Every function here runs **inside the caller's transaction** and never commits: the caller owns
 the unit of work (``with session.begin(): ...``). That lets import approval (WI-05) post many
@@ -17,26 +19,23 @@ with different content raises ``idempotency_conflict`` (409).
 
 from __future__ import annotations
 
-import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import func, select, text, update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.errors import violated_constraint
-from app.core.models import AuditEvent, Currency, Workspace
-from app.core.money import MoneyError, to_storage_money
+from app.core.models import Currency, Workspace
 from app.core.scoped import find_scoped
 from app.ingestion.models import SourceEvent
+from app.ledger.accounts import rounding_account
+from app.ledger.common import _conflict, _not_found, audit, check_reason_code
 from app.ledger.domain import (
     AccountInfo,
     BookContext,
     DraftEntry,
-    DraftPosting,
     FxRateInfo,
     LedgerError,
     ResolvedPosting,
@@ -48,44 +47,13 @@ from app.ledger.domain import (
     reversed_postings,
     rounding_line,
 )
-from app.ledger.enums import (
-    SUBTYPES_BY_TYPE,
-    AccountStatus,
-    AccountSubtype,
-    AccountType,
-    EntrySourceRole,
-    EntryStatus,
-    EntryType,
-)
+from app.ledger.enums import EntrySourceRole, EntryStatus, EntryType
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
 from app.ledger.queries import is_active_booking
 from app.market_data.models import FxRate
 from app.portfolio.models import Instrument
 
 _IDEMPOTENCY_NAMESPACE = uuid.UUID("5b0c7d2e-4f1a-4c58-9a57-0e7f6c1d2b3a")
-_REASON_CODE = re.compile(r"^[a-z0-9_]{1,64}$")
-#: A run of 6+ digits looks like an account/card number; labels must be aliases.
-_ACCOUNT_NUMBER_LIKE = re.compile(r"\d[\d \-]{4,}\d")
-
-OPENING_EQUITY_LABEL = "Opening balance equity"
-ROUNDING_LABEL = "FX rounding"
-CASH_SUBTYPES = frozenset(
-    {
-        AccountSubtype.CHECKING,
-        AccountSubtype.SAVINGS,
-        AccountSubtype.CASH,
-        AccountSubtype.CREDIT_CARD,
-        AccountSubtype.BROKER_CASH,
-    }
-)
-
-
-def suspense_label(currency: str) -> str:
-    return f"Review suspense {currency}"
-
-
-def transfer_clearing_label(currency: str) -> str:
-    return f"Transfers in transit {currency}"
 
 
 @dataclass(frozen=True)
@@ -105,51 +73,6 @@ class CorrectionResult:
 def entry_id_for_key(workspace_id: uuid.UUID, key: str) -> uuid.UUID:
     """Deterministic entry id for an idempotency key (scoped to the workspace)."""
     return uuid.uuid5(_IDEMPOTENCY_NAMESPACE, f"{workspace_id}:{key}")
-
-
-def _conflict(code: str, message: str) -> LedgerError:
-    return LedgerError(code, message, status_code=409)
-
-
-def _not_found(message: str = "The journal entry was not found.") -> LedgerError:
-    return LedgerError("not_found", message, status_code=404)
-
-
-def check_reason_code(reason_code: str) -> str:
-    """Audit reason codes are short slugs (never free text, so never PII)."""
-    if not _REASON_CODE.fullmatch(reason_code):
-        raise LedgerError(
-            "invalid_reason_code",
-            "Reason code must be a short lowercase slug.",
-            field="reason_code",
-        )
-    return reason_code
-
-
-def audit(
-    session: Session,
-    workspace_id: uuid.UUID,
-    action: str,
-    entity_type: str,
-    entity_id: uuid.UUID | None,
-    *,
-    actor: str,
-    reason_code: str | None = None,
-) -> None:
-    """Append an audit event: ids and codes only, no descriptions, amounts or PII."""
-    session.add(
-        AuditEvent(
-            workspace_id=workspace_id,
-            action=action,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            actor=actor,
-            reason_code=reason_code,
-        )
-    )
-
-
-# --------------------------------------------------------------------------- context loading
 
 
 def book_context(session: Session, workspace_id: uuid.UUID) -> BookContext:
@@ -248,9 +171,6 @@ def _check_sources_free(
             raise _conflict(
                 "source_event_already_booked", "A linked source event is already booked."
             )
-
-
-# --------------------------------------------------------------------------- posting
 
 
 def _existing_postings(entry: JournalEntry) -> list[ResolvedPosting]:
@@ -436,9 +356,6 @@ def balance_with_rounding(
     return replace(draft, postings=(*draft.postings, line))
 
 
-# --------------------------------------------------------------------------- reversal/correction
-
-
 def _load_entry_for_update(
     session: Session, workspace_id: uuid.UUID, entry_id: uuid.UUID
 ) -> JournalEntry:
@@ -599,258 +516,3 @@ def _replay_correction(
                 "idempotency_conflict", "The idempotency key was already used with other content."
             )
     return CorrectionResult(original, reversal, stored, created=False)
-
-
-# --------------------------------------------------------------------------- accounts
-
-
-def validate_account_label(label: str) -> str:
-    cleaned = label.strip()
-    if not cleaned:
-        raise LedgerError("blank_label", "Account label must not be blank.", field="label")
-    if _ACCOUNT_NUMBER_LIKE.search(cleaned):
-        raise LedgerError(
-            "label_looks_like_account_number",
-            "Use an alias, not an account or card number.",
-            field="label",
-        )
-    return cleaned
-
-
-def _label_exists() -> LedgerError:
-    return _conflict("account_label_exists", "An account with this label already exists.")
-
-
-def create_account(
-    session: Session,
-    workspace_id: uuid.UUID,
-    *,
-    label: str,
-    type: AccountType,
-    subtype: str,
-    currency: str | None,
-    institution_alias: str | None = None,
-    actor: str = "owner",
-) -> Account:
-    """Create an account (flush only). Labels are aliases; cash accounts need a currency."""
-    label = validate_account_label(label)
-    if institution_alias is not None:
-        institution_alias = validate_account_label(institution_alias)
-    try:
-        sub = AccountSubtype(subtype)
-    except ValueError:
-        raise LedgerError("invalid_subtype", "Unknown account subtype.", field="subtype") from None
-    if sub not in SUBTYPES_BY_TYPE[type]:
-        raise LedgerError(
-            "subtype_type_mismatch", "The subtype is not valid for this type.", field="subtype"
-        )
-    if sub in CASH_SUBTYPES and currency is None:
-        raise LedgerError(
-            "currency_required", "Cash and card accounts need a currency.", field="currency"
-        )
-    if currency is not None and session.get(Currency, currency) is None:
-        raise LedgerError("unknown_currency", "The currency is not supported.", field="currency")
-    duplicate = session.scalar(
-        select(Account.id).where(Account.workspace_id == workspace_id, Account.label == label)
-    )
-    if duplicate is not None:
-        raise _label_exists()
-    account = Account(
-        workspace_id=workspace_id,
-        label=label,
-        institution_alias=institution_alias,
-        type=type,
-        subtype=sub,
-        currency=currency,
-        status=AccountStatus.ACTIVE,
-    )
-    try:
-        with session.begin_nested():
-            session.add(account)
-    except IntegrityError as exc:
-        if violated_constraint(exc) != "uq_account_workspace_id_label":
-            raise
-        raise _label_exists() from None  # a simultaneous request created it after the check
-    audit(session, workspace_id, "account.created", "account", account.id, actor=actor)
-    return account
-
-
-def _system_account(
-    session: Session,
-    workspace_id: uuid.UUID,
-    *,
-    type: AccountType,
-    subtype: AccountSubtype,
-    label: str,
-    currency: str | None,
-) -> Account:
-    """Get-or-create a workspace system account (race-safe via a savepoint)."""
-    stmt = (
-        select(Account)
-        .where(
-            Account.workspace_id == workspace_id,
-            Account.type == type,
-            Account.subtype == subtype,
-            Account.status == AccountStatus.ACTIVE,
-            Account.currency.is_(None) if currency is None else Account.currency == currency,
-        )
-        .order_by(Account.created_at, Account.id)
-        .limit(1)
-    )
-    found = session.scalars(stmt).first()
-    if found is not None:
-        return found
-    try:
-        with session.begin_nested():
-            account = Account(
-                workspace_id=workspace_id,
-                label=label,
-                type=type,
-                subtype=subtype,
-                currency=currency,
-                status=AccountStatus.ACTIVE,
-            )
-            session.add(account)
-    except IntegrityError:
-        found = session.scalars(stmt).first()
-        if found is None:
-            raise _conflict(
-                "system_account_label_taken", "A system account label is used by another account."
-            ) from None
-        return found
-    audit(session, workspace_id, "account.created", "account", account.id, actor="system")
-    return account
-
-
-#: Public get-or-create for workspace system accounts (used by categorization, WI-09).
-system_account = _system_account
-
-
-def opening_equity_account(session: Session, workspace_id: uuid.UUID) -> Account:
-    return _system_account(
-        session,
-        workspace_id,
-        type=AccountType.EQUITY,
-        subtype=AccountSubtype.OPENING_EQUITY,
-        label=OPENING_EQUITY_LABEL,
-        currency=None,
-    )
-
-
-def rounding_account(session: Session, workspace_id: uuid.UUID) -> Account:
-    return _system_account(
-        session,
-        workspace_id,
-        type=AccountType.EXPENSE,
-        subtype=AccountSubtype.ROUNDING,
-        label=ROUNDING_LABEL,
-        currency=None,
-    )
-
-
-def suspense_account(session: Session, workspace_id: uuid.UUID, currency: str) -> Account:
-    """Review/suspense account for unknown counterparties (one per currency).
-
-    Postings here are unreconciled by definition and must be excluded from official
-    consumption/income reports (TODO(WI-09/WI-10): reports and review queue consume this).
-    """
-    return _system_account(
-        session,
-        workspace_id,
-        type=AccountType.ASSET,
-        subtype=AccountSubtype.SUSPENSE,
-        label=suspense_label(currency),
-        currency=currency,
-    )
-
-
-def transfer_clearing_account(session: Session, workspace_id: uuid.UUID, currency: str) -> Account:
-    """Clearing account for confirmed internal transfers (one per currency).
-
-    Each leg of a confirmed transfer is booked against it on the leg's own date, so the two
-    legs net to zero here; it is never income, consumption or a holding.
-    """
-    return _system_account(
-        session,
-        workspace_id,
-        type=AccountType.ASSET,
-        subtype=AccountSubtype.TRANSFER_CLEARING,
-        label=transfer_clearing_label(currency),
-        currency=currency,
-    )
-
-
-def post_opening_balance(
-    session: Session,
-    workspace_id: uuid.UUID,
-    account: Account,
-    *,
-    balance: object,
-    effective_date: date,
-    fx_rate_id: uuid.UUID | None = None,
-    actor: str = "owner",
-    idempotency_key: str | None = None,
-) -> JournalEntry:
-    """Book an opening balance against Opening equity (never income).
-
-    ``balance`` uses the account's natural sign: positive = money held (asset) or owed
-    (liability). Idempotent per account (default key ``opening:<account_id>``).
-    """
-    draft = opening_balance_draft(
-        session,
-        workspace_id,
-        account,
-        balance=balance,
-        effective_date=effective_date,
-        fx_rate_id=fx_rate_id,
-        idempotency_key=idempotency_key or f"opening:{account.id}",
-    )
-    return post_entry(session, workspace_id, draft, actor=actor).entry
-
-
-def opening_balance_draft(
-    session: Session,
-    workspace_id: uuid.UUID,
-    account: Account,
-    *,
-    balance: object,
-    effective_date: date,
-    fx_rate_id: uuid.UUID | None = None,
-    idempotency_key: str | None = None,
-) -> DraftEntry:
-    """Validated (unposted) opening balance entry; see :func:`post_opening_balance`."""
-    if account.type not in (AccountType.ASSET, AccountType.LIABILITY):
-        raise LedgerError(
-            "opening_balance_not_allowed",
-            "Opening balances apply to asset and liability accounts.",
-            field="opening_balance",
-        )
-    if account.currency is None or account.subtype == AccountSubtype.BROKER_SECURITY:
-        raise LedgerError(
-            "opening_balance_not_allowed",
-            "Opening balances need a single-currency cash-like account.",
-            field="opening_balance",
-        )
-    try:
-        amount = to_storage_money(balance)
-    except MoneyError:
-        raise LedgerError(
-            "invalid_amount", "Opening balance is not a valid decimal.", field="opening_balance"
-        ) from None
-    if amount == 0:
-        raise LedgerError(
-            "zero_posting", "Opening balance must be nonzero.", field="opening_balance"
-        )
-    signed = amount if account.type == AccountType.ASSET else -amount
-    equity = opening_equity_account(session, workspace_id)
-    draft = DraftEntry(
-        effective_date=effective_date,
-        type=EntryType.OPENING_BALANCE,
-        description="Opening balance",
-        idempotency_key=idempotency_key,
-        postings=(
-            DraftPosting(account.id, signed, account.currency, fx_rate_id=fx_rate_id),
-            DraftPosting(equity.id, -signed, account.currency, fx_rate_id=fx_rate_id),
-        ),
-    )
-    return draft

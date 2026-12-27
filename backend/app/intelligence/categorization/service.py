@@ -51,6 +51,8 @@ from app.intelligence.categorization.engine import (
 from app.intelligence.categorization.seed import DEFAULT_KEYWORDS, category_paths
 from app.intelligence.models import CategoryFeedback, CategoryRule
 from app.ledger import queries
+from app.ledger.accounts import suspense_account, system_account
+from app.ledger.common import audit
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import (
     AccountSubtype,
@@ -60,7 +62,7 @@ from app.ledger.enums import (
     TransferMatchStatus,
 )
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting, TransferMatch
-from app.ledger.service import audit, correct_entry, suspense_account, system_account
+from app.ledger.service import correct_entry
 
 MAX_BULK_APPLY = 500
 RECATEGORIZE_REASON = "recategorized"

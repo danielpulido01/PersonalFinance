@@ -21,8 +21,8 @@ from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import ImportProfileConfig
 from app.jobs import runner
 from app.jobs.registry import default_registry
+from app.ledger.accounts import create_account
 from app.ledger.enums import AccountSubtype, AccountType
-from app.ledger.service import create_account
 from tests.support.api import api_client as api_client  # re-exported for existing importers
 from tests.support.api import make_settings
 from tests.support.ingestion_fixtures import USD_CARD_HEADER, USD_CARD_ROWS

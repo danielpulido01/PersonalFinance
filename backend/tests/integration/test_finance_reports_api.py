@@ -35,17 +35,12 @@ from app.core.db import transaction
 from app.core.models import Workspace
 from app.core.workspaces import create_workspace
 from app.intelligence.categorization.service import ensure_categories
+from app.ledger.accounts import create_account, suspense_account, transfer_clearing_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryType, FlowGroup
 from app.ledger.models import Account, Category
-from app.ledger.service import (
-    correct_entry,
-    create_account,
-    post_entry,
-    post_opening_balance,
-    suspense_account,
-    transfer_clearing_account,
-)
+from app.ledger.opening_balances import post_opening_balance
+from app.ledger.service import correct_entry, post_entry
 from app.main import create_app
 from app.market_data.models import FxRate, PriceKind
 from tests.support.api import client_for, login_as

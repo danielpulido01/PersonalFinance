@@ -42,10 +42,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.db import transaction
 from app.core.models import Workspace
 from app.ingestion.models import SourceEvent
+from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryType
 from app.ledger.models import Account
-from app.ledger.service import create_account, post_entry, post_opening_balance
+from app.ledger.opening_balances import post_opening_balance
+from app.ledger.service import post_entry
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
 from app.portfolio.models import BrokerEvent, Instrument
 
