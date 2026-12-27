@@ -53,6 +53,11 @@ from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
+from app.ingestion.reconciliation import (
+    STATEMENT_BALANCES_KEY,
+    has_statement_balances,
+    persist_statement_balances,
+)
 from app.ingestion.review import (
     EventRow,
     RowClassification,
@@ -68,11 +73,6 @@ from app.jobs.queue import enqueue, job_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import AccountStatus, AccountSubtype
 from app.ledger.models import Account
-from app.ledger.reconciliation import (
-    STATEMENT_BALANCES_KEY,
-    has_statement_balances,
-    persist_statement_balances,
-)
 from app.ledger.service import CASH_SUBTYPES, audit
 from app.tabular.errors import ImportFileError
 
