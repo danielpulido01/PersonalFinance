@@ -34,6 +34,9 @@ Net worth 2026-02-28, USD (CRC converted at 512, rate dated 02-23, 5 days old = 
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
@@ -41,7 +44,7 @@ import pytest
 
 from app.finance.cashflow import cash_flow_report
 from app.finance.envelope import Quality, ReportStatus, TotalStatus
-from app.finance.networth import MarketValue, net_worth_report
+from app.finance.networth import MarketValue, NetWorthReport, net_worth_report
 from app.ledger.enums import EntryType, FlowGroup
 from tests.support.finance_fixtures import SnapshotBuilder, golden_household
 
@@ -476,6 +479,33 @@ def test_missing_and_stale_fx_in_net_worth() -> None:
     assert stale.missing_inputs[0].reason == "stale"
 
 
+@dataclass
+class Marks:
+    values: Sequence[MarketValue]
+    manifest_hash: str = "synthetic"
+
+    def market_values(self, as_of: date) -> Sequence[MarketValue]:
+        return self.values
+
+
+def _marked(b: SnapshotBuilder, *values: MarketValue, currency: str = "USD") -> NetWorthReport:
+    return net_worth_report(
+        b.snapshot(),
+        as_of=date(2026, 1, 31),
+        report_currency=currency,
+        market_values=Marks(values),
+    )
+
+
+def _broker_book() -> SnapshotBuilder:
+    """400 USD of broker cash and a security bought for 600 USD."""
+    b = SnapshotBuilder()
+    b.opening("2026-01-01", "broker_cash", "1000", "USD")
+    legs = (("securities", "600", "USD"), ("broker_cash", "-600", "USD"))
+    b.entry("2026-01-10", EntryType.TRADE, *legs)
+    return b
+
+
 def test_brokerage_carrying_value_excluded_until_market_values() -> None:
     b = SnapshotBuilder()
     b.opening("2026-01-01", "broker_cash", "1000", "USD")
@@ -492,18 +522,91 @@ def test_brokerage_carrying_value_excluded_until_market_values() -> None:
     assert _v(report, "net_worth") == D("400")  # broker cash only, once
     assert report.status is ReportStatus.PARTIAL
 
-    class Marks:
-        def market_values(self, as_of: date) -> list[MarketValue]:
-            return [MarketValue(b.id("securities"), D("650"), "USD", date(2026, 1, 30))]
-
-    marked = net_worth_report(
-        b.snapshot(), as_of=date(2026, 1, 31), report_currency="USD", market_values=Marks()
-    )
+    marked = _marked(b, MarketValue(b.id("securities"), D("650"), "USD", date(2026, 1, 30)))
     assert marked.status is ReportStatus.COMPLETE
     assert _v(marked, "net_worth") == D("1050")
     assert _v(marked, "investments") == D("650")
     sec = next(i for i in marked.items if i.account_id == b.id("securities"))
     assert sec.carrying_value == D("600") and sec.reporting_value == D("650")
+
+
+def test_unpriced_holdings_are_missing_next_to_priced_ones() -> None:
+    b = _broker_book()
+    sec, day = b.id("securities"), date(2026, 1, 30)
+    unpriced = [
+        MarketValue(sec, None, "USD", instrument_id=uuid.uuid4(), symbol=f"SYN{n}", reason=reason)
+        for n, reason in enumerate(["price_missing", "price_only_future"])
+    ]
+    report = _marked(
+        b, MarketValue(sec, D("650"), "USD", day), MarketValue(sec, D("50"), "USD", day), *unpriced
+    )
+    assert report.status is ReportStatus.PARTIAL
+    total = report.totals["net_worth"]
+    assert (total.value, total.status) == (D("1100"), TotalStatus.PARTIAL)  # 400 + 700
+    assert report.totals["investments"].status is TotalStatus.PARTIAL
+    (item,) = [i for i in report.items if i.account_id == sec]
+    assert item.quality is Quality.MARKET_VALUE_UNAVAILABLE
+    assert (item.reporting_value, item.reason) == (D("700"), "some_holdings_unpriced")
+    assert [(m.kind, m.reason, m.instrument_id, m.symbol) for m in report.missing_inputs] == [
+        ("market_value", v.reason, v.instrument_id, v.symbol) for v in unpriced
+    ]
+
+
+def test_stale_price_and_stale_rate_are_both_reported() -> None:
+    b = _broker_book()
+    b.rate("2026-01-20", "500")
+    sec = b.id("securities")
+    old, fresh = date(2026, 1, 5), date(2026, 1, 30)
+    usd = _marked(
+        b,
+        MarketValue(sec, D("10"), "USD", fresh),
+        MarketValue(sec, D("650"), "USD", old, symbol="SYN", stale=True),
+    )
+    (item,) = [i for i in usd.items if i.account_id == sec]
+    assert (item.quality, item.reason) == (Quality.STALE_PRICE, "stale_price")
+    assert item.price_date == old  # the oldest price in the sum
+    assert usd.totals["net_worth"].status is TotalStatus.PARTIAL
+    (missing,) = usd.missing_inputs
+    assert (missing.kind, missing.reason, missing.price_date) == (
+        "market_value",
+        "stale_price",
+        old,
+    )
+
+    crc = _marked(b, MarketValue(sec, D("650"), "USD", old, stale=True), currency="CRC")
+    (item,) = [i for i in crc.items if i.account_id == sec]
+    assert item.quality is Quality.STALE_PRICE and item.reporting_value == D("325000")
+    assert [(m.kind, m.reason) for m in crc.missing_inputs if m.account_id == sec] == [
+        ("market_value", "stale_price"),
+        ("fx_rate", "stale"),
+    ]
+
+
+def test_net_worth_without_a_line_for_a_security_account() -> None:
+    """Carrying value without a holding is unexplained; without either, all was sold."""
+    b = _broker_book()
+    report = _marked(b)
+    assert report.status is ReportStatus.PARTIAL
+    assert [m.reason for m in report.missing_inputs] == ["market_value_unavailable"]
+    legs = (("broker_cash", "600", "USD"), ("securities", "-600", "USD"))
+    b.entry("2026-01-20", EntryType.TRADE, *legs)
+    sold = _marked(b)
+    assert sold.status is ReportStatus.COMPLETE
+    assert (_v(sold, "investments"), _v(sold, "net_worth")) == (D("0"), D("1000"))
+    # Without a source nobody knows that nothing is held.
+    unknown = net_worth_report(b.snapshot(), as_of=date(2026, 1, 31), report_currency="USD")
+    assert unknown.status is ReportStatus.PARTIAL
+
+
+def test_net_worth_manifest_covers_the_market_values() -> None:
+    b = _broker_book()
+    hashes = {
+        net_worth_report(
+            b.snapshot(), as_of=date(2026, 1, 31), report_currency="USD", market_values=source
+        ).input_manifest_hash
+        for source in (None, Marks((), "synthetic-a"), Marks((), "synthetic-b"))
+    }
+    assert len(hashes) == 3
 
 
 def test_suspense_balance_flags_net_worth_partial() -> None:
