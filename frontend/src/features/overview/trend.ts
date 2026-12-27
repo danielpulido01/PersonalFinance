@@ -1,16 +1,16 @@
+import { SERIES } from "../../lib/chartTheme";
 import type { CashFlowReport, Total } from "./api";
 import { monthsBetween, toChartNumber } from "./format";
 
 /**
- * Trend series in the validated categorical order (dataviz reference palette, slots 1-4; the
- * adjacent pairs pass the CVD checks). Slots 2-4 are below 3:1 on white, so every value is also
+ * Trend series in the validated categorical order of the chart theme. Every value is also
  * available in the table view below the chart.
  */
 export const TREND_SERIES = [
-  { key: "eligible_income", label: "Income", color: "#257de0" },
-  { key: "consumption", label: "Consumption", color: "#f47230" },
-  { key: "fees", label: "Fees", color: "#00b894" },
-  { key: "household_savings", label: "Savings", color: "#f2a600" },
+  { key: "eligible_income", label: "Income", color: SERIES.petrol },
+  { key: "consumption", label: "Consumption", color: SERIES.ochre },
+  { key: "fees", label: "Fees", color: SERIES.oxide },
+  { key: "household_savings", label: "Savings", color: SERIES.indigo },
 ] as const;
 
 type SeriesKey = (typeof TREND_SERIES)[number]["key"];

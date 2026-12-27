@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from "react";
+import { Icon } from "../../components/Icon";
 import { errorText } from "../research/format";
 import { useLineage, type CategoryRead } from "./api";
 
@@ -10,18 +12,40 @@ interface Props {
 /** Source lineage of one transaction: import batch, staged row, entries and feedback. */
 export function LineageDrawer({ eventId, categories, onClose }: Props) {
   const lineage = useLineage(eventId);
+  const ref = useRef<HTMLDialogElement>(null);
+  // showModal traps focus and makes the page inert; close() hands focus back to the opener.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => {
+      dialog?.close();
+    };
+  }, []);
   const name = (id: string | null | undefined) =>
     id ? (categories.get(id)?.path ?? "Unknown category") : "—";
   return (
-    <aside className="drawer" role="dialog" aria-label="Source lineage">
+    <dialog
+      ref={ref}
+      className="drawer"
+      aria-label="Source lineage"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+    >
       <header className="drawer-header">
         <h2>Source lineage</h2>
-        <button type="button" onClick={onClose}>
+        <button type="button" className="btn-quiet" onClick={onClose}>
+          <Icon name="close" />
           Close
         </button>
       </header>
       {lineage.isPending && <p>Loading lineage…</p>}
-      {lineage.isError && <p role="alert">{errorText(lineage.error)}</p>}
+      {lineage.isError && (
+        <p role="alert" className="error">
+          {errorText(lineage.error)}
+        </p>
+      )}
       {lineage.data && (
         <>
           <dl className="lineage-list">
@@ -72,6 +96,6 @@ export function LineageDrawer({ eventId, categories, onClose }: Props) {
           )}
         </>
       )}
-    </aside>
+    </dialog>
   );
 }

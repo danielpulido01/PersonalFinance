@@ -1,9 +1,26 @@
+import { CoverageFloor } from "../../components/Mosaic";
+import type { CoverageTile } from "../../components/mosaicTiles";
 import { formatDecimal } from "../../lib/money";
 import { errorText } from "../overview/errors";
 import { Amount, MissingValue, Skeleton } from "../overview/parts";
 import type { Holding, HoldingsReport } from "./api";
 import { cashByCurrency, holdingBadges, portfolioReason, str } from "./format";
 import { Badges, CoverageLabel } from "./parts";
+
+function toTile(h: Holding): CoverageTile {
+  const state =
+    h.status === "missing" || h.market_value === null
+      ? "missing"
+      : h.status === "stale"
+        ? "check"
+        : "known";
+  const name = h.kind === "cash" ? `Cash (${h.native_currency})` : (h.symbol ?? "Unknown");
+  return {
+    id: `${h.account_id}-${h.instrument_id ?? h.native_currency}`,
+    label: state === "known" ? `${name}: known` : `${name}: ${holdingBadges(h).join(", ")}`,
+    state,
+  };
+}
 
 function count(coverage: Record<string, unknown>, key: string): number | null {
   const v = coverage[key];
@@ -54,7 +71,8 @@ export function PortfolioValueCard({
           {valued !== null && total !== null ? `${valued} of ${total} lines valued` : ""}
           {stale ? ` · ${stale} stale` : ""}
         </CoverageLabel>
-        <dl className="counters">
+        <CoverageFloor tiles={report.items.map(toTile)} noun="lines" />
+        <dl className="counters counters-row">
           <dt>Securities (known)</dt>
           <dd>
             <Amount value={report.known_holdings} currency={c} />
@@ -77,7 +95,7 @@ export function PortfolioValueCard({
   const partial = report?.status === "partial";
   return (
     <section
-      className={`card ${report ? (partial ? "card-partial" : "card-complete") : ""}`}
+      className={`card card-lead ${report ? (partial ? "card-partial" : "card-complete") : ""}`}
       aria-labelledby="pv-title"
       data-status={report?.status}
     >
@@ -125,74 +143,76 @@ export function HoldingsTable({
           No security positions as of {report.as_of}. Import a broker statement to see holdings.
         </p>
       ) : (
-        <table className="data-table" aria-label="Holdings">
-          <thead>
-            <tr>
-              <th scope="col">Symbol</th>
-              <th scope="col">Account</th>
-              <th scope="col" className="num">
-                Quantity
-              </th>
-              <th scope="col" className="num">
-                Price
-              </th>
-              <th scope="col">Price date · source</th>
-              <th scope="col">FX date</th>
-              <th scope="col" className="num">
-                Market value ({c})
-              </th>
-              <th scope="col">Quality</th>
-            </tr>
-          </thead>
-          <tbody>
-            {securities.map((h) => (
-              <tr key={`${h.account_id}-${h.instrument_id ?? ""}`}>
-                <th scope="row">{h.symbol ?? "Unknown"}</th>
-                <td>{h.account_label ?? "—"}</td>
-                <td className="num">
-                  {h.quantity !== null ? (
-                    formatDecimal(h.quantity)
-                  ) : (
-                    <MissingValue reason="quantity_unverified" />
-                  )}
-                </td>
-                <td className="num">
-                  {h.price !== null ? (
-                    `${formatDecimal(h.price, 2)} ${h.price_currency ?? h.native_currency}`
-                  ) : (
-                    <MissingValue reason={portfolioReason(h.quality_reason ?? "price_missing")} />
-                  )}
-                </td>
-                <td>
-                  {h.price_date ? (
-                    <>
-                      {h.price_date} ·{" "}
-                      {h.price_source === "broker_snapshot"
-                        ? "broker snapshot"
-                        : (h.price_source ?? "unknown source")}
-                      {h.price_age_days !== null && h.price_age_days > 0
-                        ? ` (${h.price_age_days}d old)`
-                        : ""}
-                    </>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td>{fxText(h, c)}</td>
-                <td className="num">
-                  <Amount
-                    value={h.market_value}
-                    currency={c}
-                    reason={portfolioReason(h.quality_reason)}
-                  />
-                </td>
-                <td>
-                  <Badges labels={holdingBadges(h)} />
-                </td>
+        <div className="table-scroll">
+          <table className="data-table" aria-label="Holdings">
+            <thead>
+              <tr>
+                <th scope="col">Symbol</th>
+                <th scope="col">Account</th>
+                <th scope="col" className="num">
+                  Quantity
+                </th>
+                <th scope="col" className="num">
+                  Price
+                </th>
+                <th scope="col">Price date · source</th>
+                <th scope="col">FX date</th>
+                <th scope="col" className="num">
+                  Market value ({c})
+                </th>
+                <th scope="col">Quality</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {securities.map((h) => (
+                <tr key={`${h.account_id}-${h.instrument_id ?? ""}`}>
+                  <th scope="row">{h.symbol ?? "Unknown"}</th>
+                  <td>{h.account_label ?? "—"}</td>
+                  <td className="num">
+                    {h.quantity !== null ? (
+                      formatDecimal(h.quantity)
+                    ) : (
+                      <MissingValue reason="quantity_unverified" />
+                    )}
+                  </td>
+                  <td className="num">
+                    {h.price !== null ? (
+                      `${formatDecimal(h.price, 2)} ${h.price_currency ?? h.native_currency}`
+                    ) : (
+                      <MissingValue reason={portfolioReason(h.quality_reason ?? "price_missing")} />
+                    )}
+                  </td>
+                  <td>
+                    {h.price_date ? (
+                      <>
+                        {h.price_date} ·{" "}
+                        {h.price_source === "broker_snapshot"
+                          ? "broker snapshot"
+                          : (h.price_source ?? "unknown source")}
+                        {h.price_age_days !== null && h.price_age_days > 0
+                          ? ` (${h.price_age_days}d old)`
+                          : ""}
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>{fxText(h, c)}</td>
+                  <td className="num">
+                    <Amount
+                      value={h.market_value}
+                      currency={c}
+                      reason={portfolioReason(h.quality_reason)}
+                    />
+                  </td>
+                  <td>
+                    <Badges labels={holdingBadges(h)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       );
   }
   return (
@@ -234,46 +254,48 @@ export function CashTable({
       rows.length === 0 ? (
         <p className="muted">No broker cash accounts.</p>
       ) : (
-        <table className="data-table" aria-label="Cash by currency">
-          <thead>
-            <tr>
-              <th scope="col">Currency</th>
-              <th scope="col" className="num">
-                Balance
-              </th>
-              <th scope="col" className="num">
-                Value ({c})
-              </th>
-              <th scope="col">FX date</th>
-              <th scope="col">Accounts</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.currency}>
-                <th scope="row">{r.currency}</th>
-                <td className="num">
-                  <Amount value={r.native} currency={r.currency} />
-                </td>
-                <td className="num">
-                  <Amount value={r.value} currency={c} reason={portfolioReason("fx_missing")} />
-                  {r.stale && (
-                    <>
-                      {" "}
-                      <span className="badge badge-missing reason-badge">Stale FX rate</span>
-                    </>
-                  )}
-                </td>
-                <td>{r.currency === c ? "Same currency" : r.fxDates.join(", ") || "—"}</td>
-                <td>{r.accounts.join(", ")}</td>
+        <div className="table-scroll">
+          <table className="data-table" aria-label="Cash by currency">
+            <thead>
+              <tr>
+                <th scope="col">Currency</th>
+                <th scope="col" className="num">
+                  Balance
+                </th>
+                <th scope="col" className="num">
+                  Value ({c})
+                </th>
+                <th scope="col">FX date</th>
+                <th scope="col">Accounts</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.currency}>
+                  <th scope="row">{r.currency}</th>
+                  <td className="num">
+                    <Amount value={r.native} currency={r.currency} />
+                  </td>
+                  <td className="num">
+                    <Amount value={r.value} currency={c} reason={portfolioReason("fx_missing")} />
+                    {r.stale && (
+                      <>
+                        {" "}
+                        <span className="badge badge-missing reason-badge">Stale FX rate</span>
+                      </>
+                    )}
+                  </td>
+                  <td>{r.currency === c ? "Same currency" : r.fxDates.join(", ") || "—"}</td>
+                  <td>{r.accounts.join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       );
   }
   return (
-    <section className="card" aria-labelledby="cash-title">
+    <section className="card card-wide" aria-labelledby="cash-title">
       <h2 id="cash-title">Cash by currency</h2>
       {body}
     </section>

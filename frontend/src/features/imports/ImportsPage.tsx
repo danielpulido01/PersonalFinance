@@ -20,17 +20,22 @@ export function ImportsPage() {
 
   return (
     <div className="imports-page">
-      <h1>Imports</h1>
-      {importId ? (
-        <>
+      <header className="page-head">
+        <h1>Imports</h1>
+        {importId && (
           <button
             type="button"
+            className="page-action"
             onClick={() => {
               setParams({});
             }}
           >
             Start a new import
           </button>
+        )}
+      </header>
+      {importId ? (
+        <>
           <ImportReview importId={importId} reimport={reimportOf === importId} />
         </>
       ) : (
