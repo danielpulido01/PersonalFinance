@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Iterator
+from itertools import pairwise
 
 import httpx
 import pytest
@@ -77,6 +78,16 @@ def test_read_capped_stops_at_the_limit() -> None:
     assert pulled == 3
     assert read_capped(httpx.Response(200, content=b"x" * 25), 25) == b"x" * 25
     assert read_capped(httpx.Response(200, content=b""), 0) == b""
+
+
+def test_read_capped_refuses_a_large_declared_size_without_reading() -> None:
+    def unread() -> Iterator[bytes]:
+        raise AssertionError("the body was read")
+        yield b""
+
+    response = httpx.Response(200, headers={"Content-Length": "26"}, content=unread())
+    with pytest.raises(ResponseTooLargeError):
+        read_capped(response, 25)
 
 
 @pytest.mark.parametrize(
@@ -177,6 +188,23 @@ def test_penalize_does_not_block_while_another_caller_waits() -> None:
         release.set()
         waiter.join(5)
     assert not waiter.is_alive()
+
+
+def test_per_minute_limit_is_a_rolling_window() -> None:
+    fake = FakeTime(late=0.25)
+    limiter = RateLimiter(1, per_minute=3, clock=fake.clock, sleep=fake.sleep)
+    sent = []
+    for _ in range(12):
+        limiter.acquire()
+        sent.append(fake.now)
+    assert all(b - a >= 1 for a, b in pairwise(sent))
+    assert all(later - first >= 60 for first, later in zip(sent, sent[3:], strict=False))
+    assert sent[3] == sent[0] + 60.25  # and no longer than needed (plus the late wake-up)
+
+
+def test_per_minute_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="per_minute"):
+        RateLimiter(1, per_minute=0)
 
 
 def test_rate_must_be_positive() -> None:

@@ -167,6 +167,7 @@ def test_every_redirect_is_refused(client: IbkrFlexClient, status: int, location
         f"https://user:pw@{HOSTS[0]}/x",
         f"https://{HOSTS[0]}@evil.example/x",
         f"https://{HOSTS[0]}/x#fragment",
+        f"https://{HOSTS[0]}:8443/x",  # new with the shared rules: default port only
         "",
     ],
 )
