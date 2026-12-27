@@ -560,6 +560,10 @@
           "value": {
             "anyOf": [
               {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
                 "type": "string"
               },
               {
@@ -3187,6 +3191,10 @@
             "type": "string"
           },
           "value": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
             "title": "Value",
             "type": "string"
           }
