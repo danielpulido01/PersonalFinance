@@ -2715,6 +2715,11 @@ export interface components {
             /** File Error */
             file_error: string | null;
             /**
+             * File Error Message
+             * @description Text for `file_error`, naming the missing or repeated columns when known.
+             */
+            file_error_message?: string | null;
+            /**
              * Id
              * Format: uuid
              */
@@ -2884,6 +2889,11 @@ export interface components {
             duplicate_candidates: components["schemas"]["DuplicateRead"][];
             /** File Error */
             file_error: string | null;
+            /**
+             * File Error Message
+             * @description Text for `file_error`, naming the missing or repeated columns when known.
+             */
+            file_error_message?: string | null;
             /**
              * Id
              * Format: uuid
