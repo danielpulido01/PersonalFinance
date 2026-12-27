@@ -39,9 +39,7 @@ from app.core.config import Settings
 from app.core.db import DbSession, get_session_factory
 from app.core.errors import AppError, ErrorResponse
 from app.ingestion.models import SourceEvent, SourceFile
-from app.jobs.enums import JobState
-from app.jobs.models import Job
-from app.jobs.queue import enqueue
+from app.jobs.queue import enqueue_exclusive, latest_job
 from app.market_data.models import FxRate, SecurityPrice
 from app.research.models import Issuer, MacroObservation, SourceCache
 
@@ -175,15 +173,6 @@ def _secrets(settings: Settings) -> list[SecretStatus]:
     ]
 
 
-def _latest_job(db: DbSession, workspace_id: uuid.UUID, job_type: str) -> Job | None:
-    return db.scalars(
-        select(Job)
-        .where(Job.workspace_id == workspace_id, Job.job_type == job_type)
-        .order_by(Job.created_at.desc(), Job.id.desc())
-        .limit(1)
-    ).first()
-
-
 def _connectors(db: DbSession, workspace_id: uuid.UUID) -> list[ConnectorFreshness]:
     imports = db.execute(
         select(func.count(), func.max(SourceFile.imported_at)).where(
@@ -266,17 +255,8 @@ def _backup_status(db: DbSession, workspace_id: uuid.UUID, settings: Settings) -
         location_ok = True
     except BackupError:
         location_ok = False
-    last_ok = db.scalars(
-        select(Job)
-        .where(
-            Job.workspace_id == workspace_id,
-            Job.job_type == BACKUP_JOB_TYPE,
-            Job.state == JobState.SUCCEEDED,
-        )
-        .order_by(Job.finished_at.desc().nulls_last())
-        .limit(1)
-    ).first()
-    last = _latest_job(db, workspace_id, BACKUP_JOB_TYPE)
+    last_ok = latest_job(db, workspace_id, BACKUP_JOB_TYPE, succeeded=True)
+    last = latest_job(db, workspace_id, BACKUP_JOB_TYPE)
     return BackupStatus(
         key_configured=key_error is None,
         key_error=key_error,
@@ -303,7 +283,7 @@ def _retention_status(
             in_ws, SourceFile.encrypted_blob_ref != RAW_EXPIRED_REF
         )
     )
-    last = _latest_job(db, workspace_id, RETENTION_JOB_TYPE)
+    last = latest_job(db, workspace_id, RETENTION_JOB_TYPE)
     return RetentionStatus(
         raw_retention_days=settings.raw_retention_days,
         keep_forever=settings.raw_retention_days == 0,
@@ -360,26 +340,9 @@ def post_backup(workspace: CurrentWorkspace, db: DbSession, settings: AppSetting
             exc.code, "Backups are not configured; see the backup guidance.", status_code=409
         ) from None
     with db.begin():
-        active = db.scalars(
-            select(Job)
-            .where(
-                Job.workspace_id == workspace.id,
-                Job.job_type == BACKUP_JOB_TYPE,
-                Job.state.in_([JobState.QUEUED, JobState.RUNNING]),
-            )
-            .limit(1)
-        ).first()
-        if active is not None:
-            return JobRead.of(active)
-        job, _ = enqueue(
-            db,
-            job_type=BACKUP_JOB_TYPE,
-            idempotency_key=f"{BACKUP_JOB_TYPE}:{workspace.id}:{uuid.uuid4()}",
-            workspace_id=workspace.id,
-            max_attempts=1,
+        job, _ = enqueue_exclusive(
+            db, job_type=BACKUP_JOB_TYPE, workspace_id=workspace.id, max_attempts=1
         )
-        db.flush()
-        db.refresh(job)
         return JobRead.of(job)
 
 

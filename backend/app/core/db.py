@@ -43,6 +43,15 @@ def transaction(factory: sessionmaker[Session]) -> Iterator[Session]:
         yield session
 
 
+def advisory_xact_lock(session: Session, key: str) -> None:
+    """Serialize work on ``key`` until the current transaction ends (waits for the holder).
+
+    The key is hashed by the database, so every place that must exclude the others has to build
+    exactly the same string. Read the state to protect *after* taking the lock.
+    """
+    session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key})
+
+
 def enable_coordinated_purge(session: Session) -> None:
     """Allow deleting/updating posted ledger rows for the rest of the *current transaction only*.
 
