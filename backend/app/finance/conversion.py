@@ -18,15 +18,8 @@ from decimal import Decimal
 
 from app.finance.envelope import Quality
 from app.finance.inputs import PostingRow
-from app.market_data.fx import (
-    ConvertedAmount,
-    FxLookup,
-    FxMissing,
-    FxObservation,
-    RateBasis,
-    convert,
-    resolve_rate,
-)
+from app.market_data.fx import FxObservation
+from app.market_data.reference_fx import ReferenceFx
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,44 +33,24 @@ class Converted:
 
 
 class PresentationFx:
-    """Cached reference-rate conversion over a fixed set of observations."""
+    """Report conversion with the finance quality labels, over a fixed set of observations."""
 
     def __init__(self, observations: tuple[FxObservation, ...], stale_after_days: int) -> None:
-        self._obs = observations
-        self._stale = stale_after_days
-        self._cache: dict[tuple[str, str, date], FxLookup] = {}
-
-    def lookup(self, from_ccy: str, to_ccy: str, as_of: date) -> FxLookup:
-        key = (from_ccy, to_ccy, as_of)
-        if key not in self._cache:
-            self._cache[key] = resolve_rate(
-                self._obs,
-                from_ccy,
-                to_ccy,
-                as_of,
-                basis=RateBasis.REFERENCE,
-                stale_after_days=self._stale,
-            )
-        return self._cache[key]
+        self._fx = ReferenceFx(observations, stale_after_days)
 
     def amount(self, value: Decimal, from_ccy: str, to_ccy: str, as_of: date) -> Converted:
         if from_ccy == to_ccy:
             return Converted(value, Quality.OK)
-        pair = f"{from_ccy}/{to_ccy}"
-        rate = self.lookup(from_ccy, to_ccy, as_of)
-        result = convert(value, from_ccy, to_ccy, rate)
-        if isinstance(result, FxMissing):
-            return Converted(None, Quality.MISSING_FX, reason=str(result.reason), pair=pair)
-        assert isinstance(result, ConvertedAmount)  # noqa: S101 - narrowing
-        resolved = result.rate
-        quality = Quality.STALE_FX if resolved.is_stale else Quality.OK
+        result = self._fx.convert(value, from_ccy, to_ccy, as_of)
+        if result.amount is None:
+            return Converted(None, Quality.MISSING_FX, reason=str(result.missing), pair=result.pair)
         return Converted(
             result.amount,
-            quality,
-            rate_ids=resolved.observation_ids,
-            rate_date=resolved.rate_date,
-            reason="stale" if resolved.is_stale else None,
-            pair=pair,
+            Quality.STALE_FX if result.is_stale else Quality.OK,
+            rate_ids=result.observation_ids,
+            rate_date=result.rate_date,
+            reason="stale" if result.is_stale else None,
+            pair=result.pair,
         )
 
     def posting(self, posting: PostingRow, sign: int, report_currency: str) -> Converted:

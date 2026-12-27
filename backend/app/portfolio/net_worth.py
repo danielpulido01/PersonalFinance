@@ -30,9 +30,11 @@ from app.core.money import decimal_to_str
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account
-from app.market_data.fx import FxMissing, RateBasis, ResolvedRate, convert, resolve_rate
+from app.market_data.fx_store import FxWindow, load_reference_fx
+from app.market_data.reference_fx import ReferenceFx
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.valuation import ValuationResult
-from app.portfolio.valuation_service import compute_valuation, load_fx_for
+from app.portfolio.valuation_service import compute_valuation
 
 #: Subtypes whose ledger balances never enter net worth directly (valued by the valuation).
 BROKERAGE_SUBTYPES: Final = frozenset({AccountSubtype.BROKER_SECURITY, AccountSubtype.BROKER_CASH})
@@ -57,9 +59,14 @@ class BrokerageComponent:
 
 
 def brokerage_component(
-    session: Session, ws: uuid.UUID, as_of: date, currency: str, **stale: int
+    session: Session,
+    ws: uuid.UUID,
+    as_of: date,
+    currency: str,
+    *,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> BrokerageComponent:
-    valuation = compute_valuation(session, ws, as_of, currency, **stale)
+    valuation = compute_valuation(session, ws, as_of, currency, stale=stale)
     accounts = session.execute(
         select(Account.id, Account.subtype).where(
             Account.workspace_id == ws, Account.subtype.in_(list(BROKERAGE_SUBTYPES))
@@ -136,8 +143,9 @@ def compute_net_worth(
         ).all()
     }
     balances = queries.balances(session, ws, accounts, through=as_of)
-    fx = load_fx_for(
-        session, {a.currency for a in accounts.values() if a.currency}, currency, as_of
+    native_currencies = {a.currency for a in accounts.values() if a.currency}
+    fx = ReferenceFx(
+        load_reference_fx(session, native_currencies, currency, as_of, window=FxWindow.AS_OF)
     )
     items: list[NetWorthItem] = []
     missing: list[dict[str, Any]] = []
@@ -149,16 +157,18 @@ def compute_net_worth(
         if ccy is None:  # pragma: no cover - asset/liability accounts are denominated
             items.append(NetWorthItem("account", native, None, None, account_id, "no_currency"))
             continue
-        rate = resolve_rate(fx, ccy, currency, as_of, basis=RateBasis.REFERENCE)
-        converted = convert(native, ccy, currency, rate)
-        if isinstance(converted, FxMissing):
-            missing.append({"kind": "fx", "pair": f"{ccy}/{currency}", "as_of": as_of.isoformat()})
+        result = fx.convert(native, ccy, currency, as_of)
+        if result.missing is not None:
+            missing.append(
+                {
+                    "kind": "fx",
+                    "pair": result.pair,
+                    "as_of": as_of.isoformat(),
+                    "reason": str(result.missing),
+                }
+            )
             items.append(NetWorthItem("account", native, ccy, None, account_id, "fx_missing"))
             continue
-        stale = isinstance(rate, ResolvedRate) and rate.is_stale
-        items.append(
-            NetWorthItem(
-                "account", native, ccy, converted.amount, account_id, "fx_stale" if stale else None
-            )
-        )
+        quality = "fx_stale" if result.is_stale else None
+        items.append(NetWorthItem("account", native, ccy, result.amount, account_id, quality))
     return NetWorthResult(as_of, currency, items, brokerage, tuple(missing))

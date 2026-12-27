@@ -16,7 +16,6 @@ Allocation, gain, returns and FIFO P&L (WI-17) build on these valuations in
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -29,11 +28,11 @@ from app.ingestion.models import SourceFile
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype
 from app.ledger.models import Account, BalanceSnapshot
-from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
-from app.market_data.fx_store import load_as_of_candidates
+from app.market_data.fx_store import FxWindow, load_reference_fx
 from app.market_data.models import SecurityPrice
 from app.market_data.price_store import load_price_candidates, to_price_observation
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS, PriceObservation
+from app.market_data.prices import PriceObservation
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.models import Instrument, PositionSnapshot, ValuationItem, ValuationRun
 from app.portfolio.valuation import (
     CashInput,
@@ -117,25 +116,13 @@ def _prices_on(session: Session, pairs: set[tuple[uuid.UUID, date]]) -> list[Pri
     return [to_price_observation(r) for r in rows]
 
 
-def load_fx_for(
-    session: Session, currencies: Iterable[str], reporting_currency: str, as_of: date
-) -> list[FxObservation]:
-    out: list[FxObservation] = []
-    for ccy in sorted(set(currencies) - {reporting_currency}):
-        out += load_as_of_candidates(
-            session, CurrencyPair(ccy, reporting_currency), as_of, kinds_for(RateBasis.REFERENCE)
-        )
-    return out
-
-
 def gather_inputs(
     session: Session,
     ws: uuid.UUID,
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationInputs:
     security = _accounts(session, ws, AccountSubtype.BROKER_SECURITY)
     cash_accounts = _accounts(session, ws, AccountSubtype.BROKER_CASH)
@@ -216,7 +203,7 @@ def gather_inputs(
     currencies = {o.currency for o in unique_prices}
     currencies |= {p.snapshot.currency for p in positions if p.snapshot}
     currencies |= {c.currency for c in cash}
-    fx = load_fx_for(session, currencies, reporting_currency, as_of)
+    fx = load_reference_fx(session, currencies, reporting_currency, as_of, window=FxWindow.AS_OF)
     return ValuationInputs(
         as_of=as_of,
         reporting_currency=reporting_currency,
@@ -224,8 +211,7 @@ def gather_inputs(
         cash=cash,
         prices=unique_prices,
         fx=fx,
-        price_stale_after_days=price_stale_after_days,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
     )
 
 
@@ -235,8 +221,7 @@ def compute_valuation(
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationResult:
     """Read-only valuation (nothing persisted)."""
     return value_portfolio(
@@ -245,8 +230,7 @@ def compute_valuation(
             ws,
             as_of,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
     )
 
@@ -298,15 +282,13 @@ def create_valuation_run(
     as_of: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PersistedRun:
     result = compute_valuation(
         session,
         ws,
         as_of,
         reporting_currency,
-        price_stale_after_days=price_stale_after_days,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
     )
     return persist_valuation(session, ws, result)

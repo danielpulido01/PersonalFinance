@@ -34,7 +34,8 @@ from decimal import Decimal
 from typing import Final, Literal
 
 from app.market_data.fx import FxObservation
-from app.portfolio.analytics.common import Status, divide, multiply, translate
+from app.market_data.reference_fx import ReferenceFx
+from app.portfolio.analytics.common import Status, divide, multiply
 from app.portfolio.lots import money_round
 from app.portfolio.valuation import ValuationLine
 
@@ -121,20 +122,8 @@ class FifoResult:
     disposals: tuple[Disposal, ...]
     positions: Mapping[Key, OpenPosition]
     fx_observation_ids: tuple[str, ...] = ()
-
-
-def _reporting(
-    amount: Decimal,
-    currency: str,
-    day: date,
-    reporting_currency: str,
-    fx: Sequence[FxObservation],
-    stale_after_days: int,
-    ids: list[str],
-) -> Decimal | None:
-    t = translate(amount, currency, reporting_currency, day, fx, stale_after_days=stale_after_days)
-    ids.extend(t.observation_ids)
-    return t.amount
+    #: ``(trade date, pair, reason)`` of every rate a trade needed and did not find.
+    fx_missing: tuple[tuple[date, str, str], ...] = ()
 
 
 def run_fifo(
@@ -143,7 +132,6 @@ def run_fifo(
     fx: Sequence[FxObservation],
     *,
     blocked_from: Mapping[Key, date] | None = None,
-    fx_stale_after_days: int = 5,
     end: date | None = None,
 ) -> FifoResult:
     """Replay ``trades`` (whole history up to the report end) into lots and disposals.
@@ -153,7 +141,17 @@ def run_fifo(
     after its date and for its open position, whether or not a trade follows the action.
     """
     blocked_from = {k: d for k, d in (blocked_from or {}).items() if end is None or d <= end}
-    ids: list[str] = []
+    converter = ReferenceFx(fx)
+    ids: set[str] = set()
+    fx_missing: set[tuple[date, str, str]] = set()
+
+    def translate(amount: Decimal, currency: str, day: date) -> Decimal | None:
+        result = converter.convert(amount, currency, reporting_currency, day)
+        ids.update(map(str, result.observation_ids))
+        if result.missing is not None:
+            fx_missing.add((day, result.pair, str(result.missing)))
+        return result.amount
+
     lots: dict[Key, list[Lot]] = defaultdict(list)
     blocked: set[Key] = set(blocked_from)
     disposals: list[Disposal] = []
@@ -164,26 +162,10 @@ def run_fifo(
         key = (t.account_id, t.instrument_id)
         block_day = blocked_from.get(key)
         trade_blocked = block_day is not None and t.trade_date >= block_day
-        gross = _reporting(
-            t.gross_amount,
-            t.currency,
-            t.trade_date,
-            reporting_currency,
-            fx,
-            fx_stale_after_days,
-            ids,
-        )
+        gross = translate(t.gross_amount, t.currency, t.trade_date)
         commission: Decimal | None = Decimal(0)
         if t.commission != 0:
-            commission = _reporting(
-                t.commission,
-                t.commission_currency or t.currency,
-                t.trade_date,
-                reporting_currency,
-                fx,
-                fx_stale_after_days,
-                ids,
-            )
+            commission = translate(t.commission, t.commission_currency or t.currency, t.trade_date)
         known = gross is not None and commission is not None
         if t.side == "buy":
             cost = (gross or Decimal(0)) + (commission or Decimal(0)) if known else None
@@ -246,7 +228,7 @@ def run_fifo(
             is_blocked,
             CORPORATE_ACTION if is_blocked else unknown,
         )
-    return FifoResult(tuple(disposals), positions, tuple(sorted(set(ids))))
+    return FifoResult(tuple(disposals), positions, tuple(sorted(ids)), tuple(sorted(fx_missing)))
 
 
 def _take(lots: list[Lot], quantity: Decimal) -> tuple[list[DisposalSlice], str | None]:

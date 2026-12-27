@@ -18,9 +18,9 @@ Policy ``valuation-v1``
   (:func:`app.market_data.prices.lookup_price`) or the snapshot's broker-reported price, when
   that snapshot is more recent. A tie on the date prefers the imported price. A snapshot price is
   identified as ``price_source='broker_snapshot'`` and has no ``price_id``. Adjusted close is
-  never used and future prices never are. Older than ``price_stale_after_days`` -> ``price_stale``.
-* **FX**: reference basis via :func:`app.market_data.fx.resolve_rate` on ``as_of`` (never a
-  future rate); stale beyond ``fx_stale_after_days`` -> ``fx_stale``.
+  never used and future prices never are. Older than ``stale.price_days`` -> ``price_stale``.
+* **FX**: reference basis via :class:`app.market_data.reference_fx.ReferenceFx` on ``as_of``
+  (never a future rate); stale beyond ``stale.fx_days`` -> ``fx_stale``.
 * **Broker cash** is one line per ``broker_cash`` account valued at its posted ledger balance
   (never also through the security account or a snapshot) and compared with the latest closing
   balance snapshot ``<= as_of`` (``cash_discrepancy``).
@@ -45,23 +45,10 @@ from decimal import Decimal
 from typing import Any, Final, Literal
 
 from app.core.money import DECIMAL_CONTEXT, decimal_to_str
-from app.market_data.fx import (
-    DEFAULT_STALE_AFTER_DAYS,
-    ConvertedAmount,
-    FxMissing,
-    FxObservation,
-    RateBasis,
-    ResolvedRate,
-    convert,
-    quantize_amount,
-    resolve_rate,
-)
-from app.market_data.prices import (
-    DEFAULT_PRICE_STALE_AFTER_DAYS,
-    PriceMissing,
-    PriceObservation,
-    lookup_price,
-)
+from app.market_data.fx import FxObservation, MissingReason, ResolvedRate, quantize_amount
+from app.market_data.prices import PriceMissing, PriceObservation, lookup_price
+from app.market_data.reference_fx import ReferenceFx
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 
 POLICY_VERSION: Final = "valuation-v1"
 SNAPSHOT_VALUE_TOLERANCE: Final = Decimal("0.01")
@@ -160,8 +147,7 @@ class ValuationInputs:
     cash: Sequence[CashInput]
     prices: Sequence[PriceObservation]
     fx: Sequence[FxObservation]
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS
-    fx_stale_after_days: int = DEFAULT_STALE_AFTER_DAYS
+    stale: StalenessPolicy = DEFAULT_STALENESS
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +220,7 @@ class ValuationLine:
     fx: FxUsed | None = None
     quantity_check: Comparison | None = None
     value_check: Comparison | None = None
+    fx_missing_reason: MissingReason | None = None
 
     @property
     def quality_reason(self) -> str | None:
@@ -354,7 +341,7 @@ def _choose_price(
     p: PositionInput, inputs: ValuationInputs
 ) -> tuple[PriceUsed | None, PriceMissing | None]:
     imported = lookup_price(
-        inputs.prices, p.instrument_id, inputs.as_of, stale_after_days=inputs.price_stale_after_days
+        inputs.prices, p.instrument_id, inputs.as_of, stale_after_days=inputs.stale.price_days
     )
     snap = p.snapshot
     snap_price = (
@@ -385,26 +372,15 @@ def _choose_price(
         price_date=snap_price.as_of_date,
         source=BROKER_SNAPSHOT_SOURCE,
         age_days=age,
-        stale=age > inputs.price_stale_after_days,
+        stale=age > inputs.stale.price_days,
         snapshot_id=snap_price.id,
     ), None
 
 
-def _fx(
-    amount: Decimal, currency: str, inputs: ValuationInputs
-) -> tuple[ConvertedAmount | FxMissing, FxUsed | None]:
-    rate = resolve_rate(
-        inputs.fx,
-        currency,
-        inputs.reporting_currency,
-        inputs.as_of,
-        basis=RateBasis.REFERENCE,
-        stale_after_days=inputs.fx_stale_after_days,
-    )
-    converted = convert(amount, currency, inputs.reporting_currency, rate)
-    if not isinstance(rate, ResolvedRate):
-        return converted, None
-    return converted, FxUsed(
+def _fx_used(rate: ResolvedRate | None) -> FxUsed | None:
+    if rate is None:
+        return None
+    return FxUsed(
         rate=rate.rate,
         rate_date=rate.rate_date,
         age_days=rate.age_days,
@@ -448,7 +424,7 @@ def lookup_price_on(
     return [found.observation]
 
 
-def _value_position(p: PositionInput, inputs: ValuationInputs) -> ValuationLine:
+def _value_position(p: PositionInput, inputs: ValuationInputs, fx: ReferenceFx) -> ValuationLine:
     flags: list[str] = []
     quantity = p.quantity
     quantity_check = None
@@ -500,26 +476,24 @@ def _value_position(p: PositionInput, inputs: ValuationInputs) -> ValuationLine:
     if price.stale:
         flags.append(PRICE_STALE)
     native = quantize_amount(DECIMAL_CONTEXT.multiply(quantity, price.value))
-    converted, fx = _fx(native, price.currency, inputs)
-    reporting: Decimal | None = None
-    if isinstance(converted, FxMissing):
+    converted = fx.convert(native, price.currency, inputs.reporting_currency, inputs.as_of)
+    if converted.missing is not None:
         flags.insert(0, FX_MISSING)
-    else:
-        reporting = converted.amount
-        if fx is not None and fx.stale:
-            flags.append(FX_STALE)
+    elif converted.is_stale:
+        flags.append(FX_STALE)
     return ValuationLine(
         native_currency=price.currency,
         native_value=native,
-        reporting_value=reporting,
+        reporting_value=converted.amount,
         flags=tuple(flags),
         price=price,
-        fx=fx,
+        fx=_fx_used(converted.rate),
+        fx_missing_reason=converted.missing,
         **common,  # type: ignore[arg-type]
     )
 
 
-def _value_cash(c: CashInput, inputs: ValuationInputs) -> ValuationLine:
+def _value_cash(c: CashInput, inputs: ValuationInputs, fx: ReferenceFx) -> ValuationLine:
     flags: list[str] = []
     check = None
     if c.snapshot is not None:
@@ -532,23 +506,21 @@ def _value_cash(c: CashInput, inputs: ValuationInputs) -> ValuationLine:
         )
         if not matched:
             flags.append(CASH_DISCREPANCY)
-    converted, fx = _fx(c.balance, c.currency, inputs)
-    reporting: Decimal | None = None
-    if isinstance(converted, FxMissing):
+    converted = fx.convert(c.balance, c.currency, inputs.reporting_currency, inputs.as_of)
+    if converted.missing is not None:
         flags.insert(0, FX_MISSING)
-    else:
-        reporting = converted.amount
-        if fx is not None and fx.stale:
-            flags.append(FX_STALE)
+    elif converted.is_stale:
+        flags.append(FX_STALE)
     return ValuationLine(
         kind="cash",
         account_id=c.account_id,
         account_label=c.account_label,
         native_currency=c.currency,
         native_value=quantize_amount(c.balance),
-        reporting_value=reporting,
+        reporting_value=converted.amount,
         flags=tuple(flags),
-        fx=fx,
+        fx=_fx_used(converted.rate),
+        fx_missing_reason=converted.missing,
         value_check=check,
     )
 
@@ -573,7 +545,14 @@ def _missing_inputs(
             pair = f"{line.native_currency}/{inputs.reporting_currency}"
             if ("fx", pair) not in seen:
                 seen.add(("fx", pair))
-                out.append({"kind": "fx", "pair": pair, "as_of": inputs.as_of.isoformat()})
+                out.append(
+                    {
+                        "kind": "fx",
+                        "pair": pair,
+                        "as_of": inputs.as_of.isoformat(),
+                        "reason": str(line.fx_missing_reason),
+                    }
+                )
     return out
 
 
@@ -583,8 +562,8 @@ def manifest_hash(inputs: ValuationInputs, lines: Sequence[ValuationLine]) -> st
         "policy_version": POLICY_VERSION,
         "as_of": inputs.as_of.isoformat(),
         "reporting_currency": inputs.reporting_currency,
-        "price_stale_after_days": inputs.price_stale_after_days,
-        "fx_stale_after_days": inputs.fx_stale_after_days,
+        "price_stale_after_days": inputs.stale.price_days,
+        "fx_stale_after_days": inputs.stale.fx_days,
         "positions": sorted(
             [
                 str(p.account_id),
@@ -616,12 +595,15 @@ def manifest_hash(inputs: ValuationInputs, lines: Sequence[ValuationLine]) -> st
 
 def value_portfolio(inputs: ValuationInputs) -> ValuationResult:
     """Value every non-zero position and every broker cash account once (see module policy)."""
+    fx = ReferenceFx(inputs.fx, inputs.stale.fx_days)
     lines: list[ValuationLine] = [
-        _value_position(p, inputs)
+        _value_position(p, inputs, fx)
         for p in sorted(inputs.positions, key=lambda p: (str(p.account_id), str(p.instrument_id)))
         if p.quantity != 0
     ]
-    lines += [_value_cash(c, inputs) for c in sorted(inputs.cash, key=lambda c: str(c.account_id))]
+    lines += [
+        _value_cash(c, inputs, fx) for c in sorted(inputs.cash, key=lambda c: str(c.account_id))
+    ]
     return ValuationResult(
         as_of=inputs.as_of,
         reporting_currency=inputs.reporting_currency,

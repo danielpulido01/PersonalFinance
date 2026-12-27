@@ -25,7 +25,13 @@ from typing import Final
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.market_data.fx import CurrencyPair, FxObservation, latest_revisions
+from app.market_data.fx import (
+    CurrencyPair,
+    FxObservation,
+    RateBasis,
+    kinds_for,
+    latest_revisions,
+)
 from app.market_data.fx_csv import FxImportRow
 from app.market_data.models import FxRate, PriceKind
 from app.market_data.providers import DateRange
@@ -190,6 +196,70 @@ def load_as_of_candidates(
             return []
         query = base.where(FxRate.rate_date == first_future)
     return [to_observation(r) for r in session.scalars(query).all()]
+
+
+class FxWindow(StrEnum):
+    """How far back :func:`load_reference_fx` reads (a date sets the first day instead)."""
+
+    ALL_HISTORY = "all_history"
+    AS_OF = "as_of"
+
+
+def load_reference_fx(
+    session: Session,
+    currencies: Iterable[str],
+    to_currency: str,
+    through: date,
+    *,
+    window: FxWindow | date,
+) -> list[FxObservation]:
+    """Reference observations to convert ``currencies`` into ``to_currency`` up to ``through``.
+
+    The window decides whether a sparse series is *stale* or *missing* for a report:
+
+    * ``ALL_HISTORY`` (cash flow, balances): the latest rate is used however old, labelled stale.
+    * ``AS_OF`` (valuations of one day): the same, but only the days around the newest row are
+      read, and a series that starts later is reported as ``only_future_observations``.
+    * a date (performance): rates before it are not loaded, so an event whose latest rate is
+      older than that is missing. The observations read are part of the input manifest hash.
+    """
+    kinds = kinds_for(RateBasis.REFERENCE)
+    out: list[FxObservation] = []
+    for currency in sorted(set(currencies) - {to_currency}):
+        pair = CurrencyPair(currency, to_currency)
+        if window is FxWindow.AS_OF:
+            out += load_as_of_candidates(session, pair, through, kinds)
+            continue
+        first = window if isinstance(window, date) else date.min
+        rows = load_fx_rows(session, pair, DateRange(first, through))
+        out += [to_observation(r) for r in rows if r.price_kind in kinds]
+    return out
+
+
+def latest_stored_reference(
+    session: Session, pair: CurrencyPair, day: date, *, since: date | None = None
+) -> FxRate | None:
+    """The one stored rate the ledger may refer to: newest day first, then ``reference`` before
+    ``mid`` (ADR 007), the ``pair`` orientation, the highest revision and the source name.
+
+    Unlike the report lookup there is no ``buy``/``sell`` midpoint: that is not one stored row.
+    """
+    stmt = select(FxRate).where(
+        _pair_filter(pair),
+        FxRate.price_kind.in_([PriceKind.REFERENCE, PriceKind.MID]),
+        FxRate.rate_date <= day,
+    )
+    if since is not None:
+        stmt = stmt.where(FxRate.rate_date >= since)
+    return session.scalars(
+        stmt.order_by(
+            FxRate.rate_date.desc(),
+            (FxRate.price_kind == PriceKind.REFERENCE).desc(),
+            (FxRate.base_currency == pair.base).desc(),
+            FxRate.revision.desc(),
+            FxRate.source,
+        ).limit(1)
+    ).first()
 
 
 class DbFxProvider:

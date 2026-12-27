@@ -35,7 +35,7 @@ from decimal import Decimal
 from typing import Final, Literal
 
 from app.market_data.fx import FxObservation
-from app.portfolio.analytics.common import translate
+from app.market_data.reference_fx import ReferenceFx
 
 LegRole = Literal["portfolio_cash", "portfolio_security", "balance_sheet", "income_expense"]
 
@@ -75,6 +75,8 @@ class ExternalFlow:
     fx_observation_ids: tuple[str, ...] = ()
     #: The entry this one reverses (reversal entries only).
     reversal_of: uuid.UUID | None = None
+    #: Why the rate is missing when ``reason`` is :data:`FLOW_FX_MISSING`.
+    fx_missing_reason: str | None = None
 
     @property
     def direction(self) -> Literal["contribution", "withdrawal", "unknown"]:
@@ -115,6 +117,7 @@ def classify_flows(
     fx_stale_after_days: int,
 ) -> list[ExternalFlow]:
     """External flows of ``entries`` (internal, cancelled and zero-net entries are dropped)."""
+    converter = ReferenceFx(fx, fx_stale_after_days)
     flows: list[ExternalFlow] = []
     for entry in external_entries(entries):
         per_ccy: dict[str, Decimal] = defaultdict(Decimal)
@@ -140,22 +143,15 @@ def classify_flows(
         total = Decimal(0)
         stale = False
         ids: list[str] = []
-        missing = False
+        missing: set[str] = set()
         for ccy, amount in native:
-            t = translate(
-                amount,
-                ccy,
-                reporting_currency,
-                entry.effective_date,
-                fx,
-                stale_after_days=fx_stale_after_days,
-            )
-            if t.amount is None:
-                missing = True
+            result = converter.convert(amount, ccy, reporting_currency, entry.effective_date)
+            if result.amount is None:
+                missing.add(str(result.missing))
                 continue
-            total += t.amount
-            stale = stale or t.stale
-            ids += t.observation_ids
+            total += result.amount
+            stale = stale or result.is_stale
+            ids += map(str, result.observation_ids)
         flows.append(
             ExternalFlow(
                 entry.entry_id,
@@ -166,6 +162,7 @@ def classify_flows(
                 stale,
                 tuple(ids),
                 entry.reversal_of,
+                ",".join(sorted(missing)) or None,
             )
         )
     return flows

@@ -23,7 +23,6 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -34,10 +33,8 @@ from app.ingestion.models import SourceEvent
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, JournalEntry, Posting
 from app.ledger.queries import counted_postings
-from app.market_data.fx import CurrencyPair, FxObservation, RateBasis, kinds_for
-from app.market_data.fx_store import load_fx_rows, to_observation
-from app.market_data.prices import DEFAULT_PRICE_STALE_AFTER_DAYS
-from app.market_data.providers import DateRange
+from app.market_data.fx_store import load_reference_fx
+from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.analytics.fifo import Key, TradeInput
 from app.portfolio.analytics.flows import EntryLeg, EntryLegs, LegRole, external_entries
 from app.portfolio.analytics.performance import (
@@ -180,21 +177,6 @@ def load_trades(
     return trades, blocked
 
 
-def load_reference_fx(
-    session: Session, currencies: Iterable[str], reporting_currency: str, first: date, end: date
-) -> list[FxObservation]:
-    kinds = kinds_for(RateBasis.REFERENCE)
-    out: list[FxObservation] = []
-    window = DateRange(first - timedelta(days=FX_LOOKBACK_DAYS), end)
-    for ccy in sorted(set(currencies) - {reporting_currency}):
-        out += [
-            to_observation(r)
-            for r in load_fx_rows(session, CurrencyPair(ccy, reporting_currency), window)
-            if r.price_kind in kinds
-        ]
-    return out
-
-
 def gather_performance_inputs(
     session: Session,
     ws: uuid.UUID,
@@ -202,8 +184,7 @@ def gather_performance_inputs(
     end: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PerformanceInputs:
     def valuation(day: date) -> ValuationResult:
         return compute_valuation(
@@ -211,8 +192,7 @@ def gather_performance_inputs(
             ws,
             day,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
 
     entries = load_entries(session, ws, start, end)
@@ -234,9 +214,15 @@ def gather_performance_inputs(
         flow_valuations=flow_valuations,
         entries=entries,
         trades=trades,
-        fx=load_reference_fx(session, currencies, reporting_currency, first, end),
+        fx=load_reference_fx(
+            session,
+            currencies,
+            reporting_currency,
+            end,
+            window=first - timedelta(days=FX_LOOKBACK_DAYS),
+        ),
         blocked_from=blocked,
-        fx_stale_after_days=fx_stale_after_days,
+        stale=stale,
         flow_dates_over_limit=len(flow_dates) > MAX_FLOW_VALUATIONS,
     )
 
@@ -248,8 +234,7 @@ def compute_portfolio_performance(
     end: date,
     reporting_currency: str,
     *,
-    price_stale_after_days: int = DEFAULT_PRICE_STALE_AFTER_DAYS,
-    fx_stale_after_days: int = 5,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PerformanceResult:
     """Read-only performance over ``(start, end]`` (nothing persisted)."""
     return compute_performance(
@@ -259,7 +244,6 @@ def compute_portfolio_performance(
             start,
             end,
             reporting_currency,
-            price_stale_after_days=price_stale_after_days,
-            fx_stale_after_days=fx_stale_after_days,
+            stale=stale,
         )
     )
