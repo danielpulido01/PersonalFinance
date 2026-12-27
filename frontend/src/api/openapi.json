@@ -4709,6 +4709,18 @@
             ],
             "title": "File Error"
           },
+          "file_error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text for `file_error`, naming the missing or repeated columns when known.",
+            "title": "File Error Message"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -5107,6 +5119,18 @@
               }
             ],
             "title": "File Error"
+          },
+          "file_error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Text for `file_error`, naming the missing or repeated columns when known.",
+            "title": "File Error Message"
           },
           "id": {
             "format": "uuid",

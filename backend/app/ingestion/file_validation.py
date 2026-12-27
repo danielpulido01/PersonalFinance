@@ -80,7 +80,18 @@ def read_bounded(stream: BinaryIO, max_bytes: int = DEFAULT_MAX_FILE_BYTES) -> t
     return buffer.getvalue(), digest.hexdigest()
 
 
-def format_from_filename(filename: str) -> ProfileFormat:
+def unsupported_extension(expected_format: ProfileFormat | None = None) -> ImportFileError:
+    """The error names the extension the chosen import accepts, when that is known."""
+    accepted = next((ext for ext, fmt in _EXTENSIONS.items() if fmt == expected_format), None)
+    return ImportFileError(
+        FileErrorCode.UNSUPPORTED_EXTENSION,
+        message=f"This import only accepts {accepted} files." if accepted else None,
+    )
+
+
+def format_from_filename(
+    filename: str, *, expected_format: ProfileFormat | None = None
+) -> ProfileFormat:
     """Map the (client-supplied) file name's extension to a format; the name is not stored."""
     suffix = PurePath(filename.replace("\\", "/")).suffix.lower()
     if suffix in _MACRO_EXTENSIONS:
@@ -90,7 +101,7 @@ def format_from_filename(filename: str) -> ProfileFormat:
     try:
         return _EXTENSIONS[suffix]
     except KeyError:
-        raise ImportFileError(FileErrorCode.UNSUPPORTED_EXTENSION) from None
+        raise unsupported_extension(expected_format) from None
 
 
 def check_signature(data: bytes, fmt: ProfileFormat) -> None:
@@ -177,7 +188,7 @@ def validate_upload(
 
     ``app.ingestion.staging.create_import`` then stores the bytes encrypted under an opaque id.
     """
-    fmt = format_from_filename(filename)
+    fmt = format_from_filename(filename, expected_format=expected_format)
     if expected_format is not None and fmt != expected_format:
         raise ImportFileError(FileErrorCode.FORMAT_PROFILE_MISMATCH)
     data, sha256 = read_bounded(stream, max_bytes)

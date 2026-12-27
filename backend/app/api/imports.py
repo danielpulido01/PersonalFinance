@@ -38,7 +38,9 @@ from app.ingestion.approval import (
     approve_import,
     refresh_review,
 )
+from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
+from app.ingestion.errors import FileErrorCode, file_error_message
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.staging import create_import, parse_job_for
 from app.intelligence.categorization.schemas import CategorySuggestionRead
@@ -116,6 +118,10 @@ class ImportRead(BaseModel):
     parser_version: str
     created_at: datetime
     file_error: str | None
+    file_error_message: str | None = Field(
+        default=None,
+        description="Text for `file_error`, naming the missing or repeated columns when known.",
+    )
     period_start: date | None
     period_end: date | None
     counters: ImportCounters
@@ -148,6 +154,13 @@ class ImportSummary(BaseModel):
     counters: ImportCounters
     reconciliation_status: ReconciliationStatus
     job: JobRead | None
+
+
+def _file_error_message(counters: dict[str, Any]) -> str | None:
+    code = counters.get("file_error")
+    if code is None:
+        return None
+    return file_error_message(FileErrorCode(code), counters.get("file_error_detail"))
 
 
 def _counters(batch: ImportBatch) -> ImportCounters:
@@ -222,6 +235,7 @@ def _read(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str
         "parser_version": batch.parser_version,
         "created_at": batch.created_at,
         "file_error": c.get("file_error"),
+        "file_error_message": _file_error_message(c),
         "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
@@ -353,14 +367,18 @@ class MatchedEventRead(BaseModel):
     def of(cls, e: SourceEvent) -> MatchedEventRead:
         p = e.canonical_payload
         value_date = p.get("value_date")
+        amount, description = p.get("amount"), p.get("description")
+        if e.event_type == "broker_trade":  # shown like the staged row of a trade
+            amount = p["proceeds"]
+            description = trade_description(p["side"], Decimal(p["quantity"]), p["instrument_key"])
         return cls(
             id=e.id,
             import_batch_id=e.import_batch_id,
             booked_date=e.booked_date,
             value_date=date.fromisoformat(value_date) if value_date else None,
-            amount=Decimal(p["amount"]) if p.get("amount") is not None else None,
+            amount=Decimal(amount) if amount is not None else None,
             currency=p.get("currency"),
-            description=p.get("description"),
+            description=description,
             reference=p.get("reference"),
             external_id=e.external_id,
             occurrence=e.occurrence,

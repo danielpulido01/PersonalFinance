@@ -318,7 +318,7 @@ def parse_fx_csv(
             continue
         result.records_read += 1
         parser = _RowParser(number, row, index)
-        if len(row) > len(header):
+        if not _is_blank(row[len(header) :]):  # a trailing separator adds only blank cells
             parser.fail(None, "extra_cells")
         rows = handler(parser, spec, default_source, default_source_uri)
         if parser.errors:

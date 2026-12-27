@@ -60,6 +60,15 @@ def test_row_errors(row: str, column: str, code: str) -> None:
     assert result.rows == []
 
 
+def test_trailing_separator_is_not_an_extra_cell() -> None:
+    row = "2026-01-02,ISIN:US0000000001,USD,10"
+    padding = "," * (HEADER.count(",") - row.count(","))
+    accepted = parse_prices_csv(f"{HEADER}{row}{padding},\n".encode(), default_source="S")
+    assert accepted.errors == [] and len(accepted.rows) == 1
+    rejected = parse_prices_csv(f"{HEADER}{row}{padding},extra\n".encode(), default_source="S")
+    assert [(e.row, e.code) for e in rejected.errors] == [(2, "extra_cells")]
+
+
 def test_duplicates_collapse_and_conflicts_are_errors() -> None:
     data = (
         HEADER + "2026-01-02,ISIN:US0000000001,USD,10,,S\n"

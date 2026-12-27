@@ -14,9 +14,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.backup.retention import RAW_EXPIRED_REF
 from app.core.config import Settings
 from app.core.db import transaction
 from app.ingestion.approval import ApprovalResult, RowDecision, approve_import
@@ -172,8 +173,59 @@ def test_whole_file_error_fails_the_batch(
     )
     assert batch["status"] == "failed"
     assert batch["file_error"] == "missing_columns"
+    assert batch["file_error_message"] == (
+        "Columns required by the import profile are missing: "
+        "Amount, Currency, Description, Posted Date, Transaction Date, Transaction ID."
+    )
     code, body = _approve(api, batch)
     assert code == 409 and body["code"] == "import_not_ready"
+
+
+def test_repeated_column_is_named(
+    api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings, ws: uuid.UUID
+) -> None:
+    account = make_account(session_factory, ws)
+    profile = make_profile(session_factory, ws, USD_CARD)
+    header, rest = card_csv(card_rows(1)).split(b"\n", 1)
+    data = header + b",Amount\n" + rest
+    batch = _import(api, session_factory, settings_db, data, account, profile)
+    assert batch["file_error"] == "duplicate_columns"
+    assert batch["file_error_message"] == (
+        "A column mapped by the import profile appears twice: Amount."
+    )
+
+
+def test_file_uploaded_to_the_wrong_account_is_refused_for_another_one(
+    api: TestClient, session_factory: sessionmaker[Session], settings_db: Settings, ws: uuid.UUID
+) -> None:
+    wrong = make_account(session_factory, ws)
+    right = make_account(session_factory, ws)
+    profile = make_profile(session_factory, ws, USD_CARD)
+    data = card_csv(card_rows(1, 2))
+    first = _import(api, session_factory, settings_db, data, wrong, profile)
+
+    # Also once retention removed the raw file: a refused upload must not store it again.
+    with transaction(session_factory) as s:
+        s.execute(
+            update(SourceFile)
+            .where(SourceFile.workspace_id == ws)
+            .values(encrypted_blob_ref=RAW_EXPIRED_REF)
+        )
+    blobs = {p for p in settings_db.blob_dir.rglob("*") if p.is_file()}
+    code, body = upload(api, data, account_id=right, profile_id=profile)
+    assert code == 409, body
+    assert body["code"] == "import_account_mismatch" and body["field"] == "account_id"
+    assert "different account" in body["message"]
+    assert {p for p in settings_db.blob_dir.rglob("*") if p.is_file()} == blobs
+    assert _count(session_factory, ImportBatch, ImportBatch.workspace_id == ws) == 1
+
+    # The same account still gets its import back, and the way out named by the message works.
+    code, again = upload(api, data, account_id=wrong, profile_id=profile)
+    assert code == 200 and again["id"] == first["id"]
+    new_version = make_profile(session_factory, ws, USD_CARD)
+    corrected = _import(api, session_factory, settings_db, data, right, new_version)
+    assert corrected["account_id"] == str(right)
+    assert corrected["status"] == "validated" and corrected["counters"]["valid"] == 2
 
 
 # --------------------------------------------------------------------------- duplicates

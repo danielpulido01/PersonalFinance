@@ -27,6 +27,7 @@ from app.core.db import transaction
 from app.ingestion import ibkr_sync
 from app.ingestion.enums import SourceType
 from app.ingestion.examples import IBKR_FLEX
+from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES
 from app.ingestion.ibkr_flex_client import FlexRateLimiter, IbkrFlexClient, build_flex_client
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import create_profile_version
@@ -390,6 +391,23 @@ def test_manual_upload_malformed_xml_marks_batch_failed(
     assert imported["file_error"] == "malformed_xml"
 
 
+def test_file_above_the_default_limit_is_parsed_when_the_setting_allows_it(
+    settings_db: Settings, session_factory: sessionmaker[Session], ws: uuid.UUID
+) -> None:
+    settings = settings_db.model_copy(update={"import_max_file_bytes": 20 * 1024 * 1024})
+    padded = statements.success() + b"\n" * DEFAULT_MAX_FILE_BYTES
+    with api_client(settings, ws) as client:
+        created = client.post(
+            f"{V1}/imports/ibkr-flex",
+            files={"file": ("statement.xml", padded, "application/xml")},
+        )
+        assert created.status_code == 201, created.text
+        drain(session_factory, settings)
+        imported = client.get(f"{V1}/imports/{created.json()['id']}").json()
+    assert imported["file_error"] is None
+    assert imported["status"] == "validated"
+
+
 @pytest.mark.parametrize(
     ("filename", "data", "code"),
     [
@@ -411,6 +429,8 @@ def test_manual_upload_rejects_non_xml(
     )
     assert response.status_code == 422
     assert response.json()["code"] == code
+    if code == "unsupported_extension":
+        assert response.json()["message"] == "This import only accepts .xml files."
     with session_factory() as s:
         assert s.scalar(select(func.count()).where(SourceFile.workspace_id == ws)) == 0
 
