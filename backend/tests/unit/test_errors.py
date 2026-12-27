@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi import FastAPI, Query
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 
 from app.core.errors import AppError
 
@@ -77,3 +79,54 @@ def test_validation_error_reports_field_without_echoing_input(
     assert body["code"] == "validation_error"
     assert body["field"] == "limit"
     assert "99999999" not in response.text
+
+
+class _Diagnostics:
+    def __init__(self, constraint_name: str | None) -> None:
+        self.constraint_name = constraint_name
+
+
+class _DriverError(Exception):
+    """Stands in for a psycopg error, which names the violated constraint in ``diag``."""
+
+    def __init__(self, constraint_name: str | None) -> None:
+        super().__init__("secret account 123456789 balance 4242.00")
+        self.diag = _Diagnostics(constraint_name)
+
+
+@pytest.mark.parametrize(
+    ("kind", "constraint", "status", "code"),
+    [
+        (IntegrityError, "ledger_entry_balanced", 422, "ledger_invariant_violation"),
+        (IntegrityError, "uq_account_workspace_id_label", 500, "internal_error"),
+        (IntegrityError, None, 500, "internal_error"),
+        (OperationalError, None, 500, "internal_error"),
+        (OperationalError, "ledger_entry_balanced", 500, "internal_error"),
+    ],
+)
+def test_database_errors(
+    app: FastAPI,
+    client: TestClient,
+    kind: type[DBAPIError],
+    constraint: str | None,
+    status: int,
+    code: str,
+) -> None:
+    @app.get("/api/v1/_test/database")
+    def database() -> None:
+        raise kind("INSERT secret", {}, _DriverError(constraint))
+
+    response = client.get("/api/v1/_test/database", headers={"X-Request-ID": "req-db-0001"})
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert set(response.json()) == ERROR_KEYS
+    assert response.json()["request_id"] == "req-db-0001"
+    assert response.headers["cache-control"] == "no-store"
+    assert "secret" not in response.text and "123456789" not in response.text
+
+
+def test_integrity_error_without_driver_diagnostics(app: FastAPI, client: TestClient) -> None:
+    @app.get("/api/v1/_test/database")
+    def database() -> None:
+        raise IntegrityError("INSERT", {}, Exception("no diag"))
+
+    assert client.get("/api/v1/_test/database").status_code == 500

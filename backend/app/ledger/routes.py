@@ -13,7 +13,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Select, and_, exists, or_, select
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.auth.deps import CurrentWorkspace
@@ -53,14 +52,6 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "Not found"},
     409: {"model": ErrorResponse, "description": "Conflict"},
 }
-
-
-def _ledger_violation() -> AppError:
-    return AppError(
-        "ledger_invariant_violation",
-        "The database rejected the entry because it breaks a ledger rule.",
-        status_code=422,
-    )
 
 
 # --------------------------------------------------------------------------- accounts
@@ -150,34 +141,29 @@ def create_account_route(
     body: AccountCreate, workspace: CurrentWorkspace, db: DbSession
 ) -> AccountCreated:
     """Create an account; an opening balance is booked against Opening equity (not income)."""
-    try:
-        with db.begin():
-            account = create_account(
+    with db.begin():
+        account = create_account(
+            db,
+            workspace.id,
+            label=body.label,
+            type=body.type,
+            subtype=body.subtype,
+            currency=body.currency,
+            institution_alias=body.institution_alias,
+            actor="owner",
+        )
+        opening_id = None
+        if body.opening_balance is not None:
+            opening_id = post_opening_balance(
                 db,
                 workspace.id,
-                label=body.label,
-                type=body.type,
-                subtype=body.subtype,
-                currency=body.currency,
-                institution_alias=body.institution_alias,
-                actor="owner",
-            )
-            opening_id = None
-            if body.opening_balance is not None:
-                opening_id = post_opening_balance(
-                    db,
-                    workspace.id,
-                    account,
-                    balance=body.opening_balance.amount,
-                    effective_date=body.opening_balance.effective_date,
-                    fx_rate_id=body.opening_balance.fx_rate_id,
-                ).id
-            db.refresh(account)
-            out = AccountCreated(
-                **AccountRead.of(account).model_dump(), opening_entry_id=opening_id
-            )
-    except DBAPIError:
-        raise _ledger_violation() from None
+                account,
+                balance=body.opening_balance.amount,
+                effective_date=body.opening_balance.effective_date,
+                fx_rate_id=body.opening_balance.fx_rate_id,
+            ).id
+        db.refresh(account)
+        out = AccountCreated(**AccountRead.of(account).model_dump(), opening_entry_id=opening_id)
     return out
 
 
@@ -382,27 +368,24 @@ def correct_transaction(
     response: Response,
 ) -> CorrectionRead:
     """Reverse a posted entry and optionally post its replacement, in one transaction."""
-    try:
-        with db.begin():
-            result = correct_entry(
-                db,
-                workspace.id,
-                entry_id,
-                idempotency_key=idempotency_key,
-                reason_code=body.reason_code,
-                replacement=body.replacement.to_draft() if body.replacement else None,
-                reversal_date=body.reversal_date,
-                actor="owner",
-            )
-            replacement = result.replacement
-            out = CorrectionRead(
-                original_id=result.original.id,
-                reversal=EntryRead.of(result.reversal),
-                replacement=EntryRead.of(replacement) if replacement is not None else None,
-                replayed=not result.created,
-            )
-    except DBAPIError:
-        raise _ledger_violation() from None
+    with db.begin():
+        result = correct_entry(
+            db,
+            workspace.id,
+            entry_id,
+            idempotency_key=idempotency_key,
+            reason_code=body.reason_code,
+            replacement=body.replacement.to_draft() if body.replacement else None,
+            reversal_date=body.reversal_date,
+            actor="owner",
+        )
+        replacement = result.replacement
+        out = CorrectionRead(
+            original_id=result.original.id,
+            reversal=EntryRead.of(result.reversal),
+            replacement=EntryRead.of(replacement) if replacement is not None else None,
+            replayed=not result.created,
+        )
     if not result.created:
         response.status_code = status.HTTP_200_OK
     return out
