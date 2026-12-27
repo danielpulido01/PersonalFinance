@@ -15,18 +15,17 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.models import SourceEvent
+from app.ledger.accounts import opening_equity_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, LedgerError, ResolvedPosting, SourceLink
 from app.ledger.enums import EntryStatus, EntryType
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting
+from app.ledger.opening_balances import post_opening_balance
 from app.ledger.service import (
     _write_posted_entry,
     balance_with_rounding,
     correct_entry,
-    opening_equity_account,
     post_entry,
-    post_opening_balance,
     reverse_entry,
-    suspense_account,
 )
 from tests.support.ledger import PATTERNS
 from tests.support.ledger_db import DAY, Chart, build_chart

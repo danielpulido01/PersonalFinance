@@ -25,9 +25,9 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
 from app.ingestion.models import ImportBatch
+from app.ledger.accounts import create_account
 from app.ledger.enums import AccountSubtype, AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, TransferMatch
-from app.ledger.service import create_account
 from app.market_data.models import FxRate, PriceKind
 from tests.support import reconciliation_fixtures as fx
 from tests.support.imports import (

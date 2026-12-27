@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
 from app.core.models import Workspace
+from app.ledger.accounts import create_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryType
-from app.ledger.service import correct_entry, create_account, post_entry, suspense_account
+from app.ledger.service import correct_entry, post_entry
 from app.portfolio.analytics.performance import PerformanceResult
 from app.portfolio.analytics.service import compute_portfolio_performance
 
