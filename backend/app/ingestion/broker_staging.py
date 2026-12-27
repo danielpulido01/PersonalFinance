@@ -27,13 +27,17 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ingestion.contracts import (
-    BrokerCashEvent,
+    BROKER_NAMESPACES,
+    CASH_NAMESPACE,
+    BrokerEvent,
+    BrokerReport,
     BrokerTradeEvent,
-    CorporateActionEvent,
+    CashTransactionEvent,
     ImportResult,
     TypedEvent,
 )
@@ -45,73 +49,35 @@ from app.ingestion.dedup import (
 from app.ingestion.enums import StagedRowStatus
 from app.ingestion.fingerprint import canonical_amount
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
-from app.ingestion.review import EventRow, RowClassification, build_staged_rows, iso
+from app.ingestion.review import EventRow, RowClassification, build_staged_rows
 from app.ledger.models import Account
 
 BROKER_FINGERPRINT_VERSION: Final = "brk1"
-TRADE_NAMESPACE: Final = "ibkr_trade"
-CASH_NAMESPACE: Final = "ibkr_cash"
-CORPORATE_ACTION_NAMESPACE: Final = "ibkr_corporate_action"
-BROKER_NAMESPACES: Final = (TRADE_NAMESPACE, CASH_NAMESPACE, CORPORATE_ACTION_NAMESPACE)
 CROSS_SECTION_OVERLAP: Final = "cross_section_overlap"
 
-BrokerEvent = BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent
-
-
-def namespace_for(event: BrokerEvent) -> str:
-    if isinstance(event, BrokerTradeEvent):
-        return TRADE_NAMESPACE
-    if isinstance(event, BrokerCashEvent):
-        return CASH_NAMESPACE
-    return CORPORATE_ACTION_NAMESPACE
-
-
-def event_date_of(event: BrokerEvent) -> str:
-    if isinstance(event, BrokerTradeEvent):
-        return event.trade_date.isoformat()
-    if isinstance(event, BrokerCashEvent):
-        return event.booked_date.isoformat()
-    return event.report_date.isoformat()
+_EVENT: Final[TypeAdapter[BrokerEvent]] = TypeAdapter(BrokerEvent)
 
 
 def broker_fingerprint(event: BrokerEvent) -> str:
     """Content fingerprint (no IDs, no row number): what a double report would share."""
-    kind: str
-    amount: Decimal | None
-    qty: Decimal | None
-    ccy: str | None
-    if isinstance(event, BrokerTradeEvent):
-        kind, amount, qty, ccy = event.side, event.proceeds, event.quantity, event.currency
-    elif isinstance(event, BrokerCashEvent):
-        kind, amount, qty, ccy = event.kind, event.amount, None, event.currency
-    else:
-        kind, amount, qty, ccy = event.action_type, event.amount, event.quantity, event.currency
+    amount, units = event.cash_amount, event.units
     payload = [
         BROKER_FINGERPRINT_VERSION,
         event.account_alias,
-        namespace_for(event),
-        kind,
-        event_date_of(event),
+        event.namespace,
+        event.kind_code,
+        event.event_date.isoformat(),
         canonical_amount(amount) if amount is not None else None,
-        ccy,
+        event.currency,
         event.instrument_key,
-        canonical_amount(qty) if qty is not None else None,
+        canonical_amount(units) if units is not None else None,
     ]
     encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
-def is_broker_event(event: TypedEvent) -> bool:
-    return isinstance(event, BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent)
-
-
 def event_from_row(row: StagedRow) -> BrokerEvent:
-    payload = row.normalized["broker"]
-    if payload["event_type"] == "broker_trade":
-        return BrokerTradeEvent.model_validate(payload)
-    if payload["event_type"] == "broker_cash":
-        return BrokerCashEvent.model_validate(payload)
-    return CorporateActionEvent.model_validate(payload)
+    return _EVENT.validate_python(row.normalized["broker"])
 
 
 # --------------------------------------------------------------------------- classification
@@ -255,10 +221,8 @@ def _existing(
 
 
 def overlap_rows_of(batch: ImportBatch) -> frozenset[int]:
-    issues = batch.counters.get("broker", {}).get("issues", [])
-    return frozenset(
-        n for i in issues if i.get("code") == CROSS_SECTION_OVERLAP for n in i["row_numbers"]
-    )
+    issues = stored_report(batch).issues
+    return frozenset(n for i in issues if i.code == CROSS_SECTION_OVERLAP for n in i.row_numbers)
 
 
 def classify_broker_staged(
@@ -285,32 +249,28 @@ def trade_description(side: str, quantity: Decimal, instrument_key: str) -> str:
 
 
 def _fields(event: BrokerEvent) -> dict[str, Any]:
-    amount: Decimal | None
-    currency: str | None
+    amount = event.cash_amount
     if isinstance(event, BrokerTradeEvent):
-        amount, currency = event.proceeds, event.currency
         description = trade_description(event.side, event.quantity, event.instrument_key)
-    elif isinstance(event, BrokerCashEvent):
-        amount, currency, description = event.amount, event.currency, event.description
     else:
-        amount, currency, description = event.amount, event.currency, event.description
+        description = event.description
     return {
         "event_type": event.event_type,
-        "booked_date": event_date_of(event),
+        "booked_date": event.event_date.isoformat(),
         "value_date": None,
         "amount": str(amount) if amount is not None else None,
-        "currency": currency,
+        "currency": event.currency,
         "description": description,
         "original_description": description,
         "reference": None,
         "external_id": event.external_id,
-        "namespace": namespace_for(event),
+        "namespace": event.namespace,
         "account_alias": event.account_alias,
         "broker": event.model_dump(mode="json"),
     }
 
 
-def broker_snapshot(result: ImportResult, required_sections: Sequence[str]) -> dict[str, Any]:
+def broker_report(result: ImportResult, required_sections: Sequence[str]) -> BrokerReport:
     """Report-level facts kept for approval (normalized; no raw text).
 
     ``sections_reported``: sections known to be present (required by the profile, so the
@@ -322,20 +282,25 @@ def broker_snapshot(result: ImportResult, required_sections: Sequence[str]) -> d
         present.add("OpenPositions")
     if result.balance_snapshots:
         present.add("CashReport")
-    return {
-        "sections_reported": sorted(present),
-        "accounts": [a.model_dump(mode="json") for a in result.accounts],
-        "instruments": [i.model_dump(mode="json") for i in result.instruments],
-        "positions": [p.model_dump(mode="json") for p in result.position_snapshots],
-        "balances": [b.model_dump(mode="json") for b in result.balance_snapshots],
-        "issues": [i.model_dump(mode="json") for i in result.issues],
-        "period_start": iso(result.manifest.reported_period_start),
-        "period_end": iso(result.manifest.reported_period_end),
-    }
+    return BrokerReport(
+        sections_reported=tuple(sorted(present)),
+        accounts=result.accounts,
+        instruments=result.instruments,
+        positions=result.position_snapshots,
+        balances=result.balance_snapshots,
+        issues=result.issues,
+        period_start=result.manifest.reported_period_start,
+        period_end=result.manifest.reported_period_end,
+    )
+
+
+def stored_report(batch: ImportBatch) -> BrokerReport:
+    """The report facts of a broker batch, as stored by the parse."""
+    return BrokerReport.model_validate(batch.counters["broker"])
 
 
 def _event_row(event: TypedEvent) -> EventRow | None:
-    if not isinstance(event, BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent):
+    if isinstance(event, CashTransactionEvent):
         return None
     return EventRow(_fields(event), broker_fingerprint(event), event.external_id)
 

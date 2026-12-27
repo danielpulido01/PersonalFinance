@@ -13,9 +13,11 @@ import uuid
 from app.ingestion.adapters import IbkrFlexXmlAdapter
 from app.ingestion.broker_staging import (
     broker_fingerprint,
-    broker_snapshot,
+    broker_report,
     event_from_row,
+    overlap_rows_of,
     staged_broker_rows,
+    stored_report,
 )
 from app.ingestion.examples import IBKR_FLEX, ibkr_flex_ref
 from app.ingestion.models import ImportBatch, StagedRow
@@ -37,7 +39,8 @@ def test_a_parsed_report_is_stored_as_before() -> None:
         }
         for r in rows
     ] == STORED["rows"]
-    assert broker_snapshot(result, IBKR_FLEX.required_sections) == STORED["counters"]
+    report = broker_report(result, IBKR_FLEX.required_sections)
+    assert report.model_dump(mode="json") == STORED["counters"]
 
 
 def test_stored_rows_load_as_the_event_they_were_written_from() -> None:
@@ -49,3 +52,19 @@ def test_stored_rows_load_as_the_event_they_were_written_from() -> None:
         assert event.model_dump(mode="json") == stored["normalized"]["broker"]
         assert broker_fingerprint(event) == stored["fingerprint"]
     assert types == {"broker_trade", "broker_cash", "corporate_action"}
+
+
+def test_stored_counters_load_and_dump_unchanged() -> None:
+    batch = ImportBatch(counters={"rows": 1, "broker": STORED["counters"]})
+    report = stored_report(batch)
+    assert report.model_dump(mode="json") == STORED["counters"]
+    assert overlap_rows_of(batch) == frozenset({7, 8, 14, 19})
+
+
+def test_shared_event_properties_are_not_stored() -> None:
+    """A stored property would be rejected on reload, because events forbid extra fields."""
+    for stored in STORED["rows"]:
+        event = event_from_row(StagedRow(normalized=stored["normalized"]))
+        shared = {"namespace", "event_date", "kind_code", "cash_amount", "units"}
+        assert all(hasattr(event, name) for name in shared)
+        assert not shared & set(event.model_dump(mode="json"))

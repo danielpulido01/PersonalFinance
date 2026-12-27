@@ -14,13 +14,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from app.ingestion.broker_staging import (
-    CASH_NAMESPACE,
-    TRADE_NAMESPACE,
     BrokerRowIdentity,
     broker_fingerprint,
     classify_broker_rows,
 )
-from app.ingestion.contracts import BrokerCashEvent
+from app.ingestion.contracts import CASH_NAMESPACE, TRADE_NAMESPACE, BrokerCashEvent
 from app.ingestion.enums import StagedRowStatus
 from app.portfolio.broker_journal import (
     TradeAccounts,

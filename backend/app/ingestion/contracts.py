@@ -8,7 +8,8 @@ bytes and a profile and return results; they never touch the database or post an
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, BinaryIO, Literal, Protocol
+from decimal import Decimal
+from typing import Annotated, BinaryIO, Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -79,6 +80,17 @@ class BrokerAccount(_Frozen):
     account_type: str | None = None
 
 
+#: ``source_event.source_namespace`` of broker events; external IDs are unique within one.
+TRADE_NAMESPACE: Final = "ibkr_trade"
+CASH_NAMESPACE: Final = "ibkr_cash"
+CORPORATE_ACTION_NAMESPACE: Final = "ibkr_corporate_action"
+BROKER_NAMESPACES: Final = (TRADE_NAMESPACE, CASH_NAMESPACE, CORPORATE_ACTION_NAMESPACE)
+
+# The three broker events share ``namespace``, ``event_date``, ``kind_code``, ``cash_amount`` and
+# ``units``. They must stay plain properties: events are stored as JSON and forbid extra fields,
+# so a ``computed_field`` would be saved and then rejected on reload.
+
+
 class BrokerTradeEvent(_Frozen):
     """One execution. ``quantity`` is signed (buy > 0, sell < 0); ``proceeds`` is signed from the
     cash point of view (buy < 0, sell > 0) and excludes ``commission`` (signed, normally <= 0).
@@ -102,6 +114,26 @@ class BrokerTradeEvent(_Frozen):
     commission: MoneyStr | None = None
     commission_currency: CurrencyCode | None = None
     asset_category: str
+
+    @property
+    def namespace(self) -> str:
+        return TRADE_NAMESPACE
+
+    @property
+    def event_date(self) -> date:
+        return self.trade_date
+
+    @property
+    def kind_code(self) -> str:
+        return self.side
+
+    @property
+    def cash_amount(self) -> Decimal | None:
+        return self.proceeds
+
+    @property
+    def units(self) -> Decimal | None:
+        return self.quantity
 
 
 BrokerCashKind = Literal[
@@ -131,6 +163,26 @@ class BrokerCashEvent(_Frozen):
     external_id: str | None = None
     instrument_key: str | None = None
 
+    @property
+    def namespace(self) -> str:
+        return CASH_NAMESPACE
+
+    @property
+    def event_date(self) -> date:
+        return self.booked_date
+
+    @property
+    def kind_code(self) -> str:
+        return self.kind
+
+    @property
+    def cash_amount(self) -> Decimal | None:
+        return self.amount
+
+    @property
+    def units(self) -> Decimal | None:
+        return None
+
 
 class CorporateActionEvent(_Frozen):
     """A corporate action. Unsupported in the MVP: never posted automatically, and it blocks
@@ -150,12 +202,34 @@ class CorporateActionEvent(_Frozen):
     supported: Literal[False] = False
     blocks_derived_metrics: Literal[True] = True
 
+    @property
+    def namespace(self) -> str:
+        return CORPORATE_ACTION_NAMESPACE
+
+    @property
+    def event_date(self) -> date:
+        return self.report_date
+
+    @property
+    def kind_code(self) -> str:
+        return self.action_type
+
+    @property
+    def cash_amount(self) -> Decimal | None:
+        return self.amount
+
+    @property
+    def units(self) -> Decimal | None:
+        return self.quantity
+
+
+#: An event of a broker report, discriminated by ``event_type``.
+BrokerEvent = Annotated[
+    BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent, Field(discriminator="event_type")
+]
 
 #: Every typed event an adapter can return, discriminated by ``event_type``.
-TypedEvent = Annotated[
-    CashTransactionEvent | BrokerTradeEvent | BrokerCashEvent | CorporateActionEvent,
-    Field(discriminator="event_type"),
-]
+TypedEvent = Annotated[CashTransactionEvent | BrokerEvent, Field(discriminator="event_type")]
 
 
 class PositionSnapshot(_Frozen):
@@ -265,6 +339,26 @@ class ImportResult(_Frozen):
     @property
     def is_clean(self) -> bool:
         return not self.row_errors
+
+
+class BrokerReport(_Frozen):
+    """Report-level facts of a broker file, stored as ``import_batch.counters["broker"]``.
+
+    Normalized values only, no raw text. ``sections_reported`` are the sections known to be
+    present (see :func:`app.ingestion.broker_staging.broker_report`).
+    """
+
+    # Read tolerantly at the top level: a key this version does not know is ignored.
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    sections_reported: tuple[str, ...] = ()
+    accounts: tuple[BrokerAccount, ...]
+    instruments: tuple[InstrumentRef, ...]
+    positions: tuple[PositionSnapshot, ...]
+    balances: tuple[BalanceSnapshot, ...]
+    issues: tuple[ImportIssue, ...]
+    period_start: date | None = None
+    period_end: date | None = None
 
 
 class ImportAdapter(Protocol):
