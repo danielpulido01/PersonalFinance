@@ -12,6 +12,7 @@ import httpx
 import pytest
 import respx
 
+from app.core.http import RateLimiter
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.cik import companyfacts_url, submissions_url
 from app.research.edgar.client import (
@@ -24,7 +25,7 @@ from app.research.edgar.client import (
     EdgarUnavailableError,
     validate_user_agent,
 )
-from app.research.edgar.ratelimit import RateLimiter, shared_sec_limiter
+from app.research.edgar.ratelimit import shared_sec_limiter
 from tests.support.sec_fixtures import WIDGETS_CIK, load
 
 UA = "Synthetic Research Test test-owner@example.com"

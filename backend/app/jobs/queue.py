@@ -35,6 +35,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.db import advisory_xact_lock
+from app.core.http import exponential_backoff
 from app.jobs.enums import ACTIVE_JOB_STATES, JobState
 from app.jobs.models import Job
 
@@ -56,9 +57,7 @@ def backoff_seconds(
     attempt: int, *, base: float = BACKOFF_BASE_SECONDS, cap: float = BACKOFF_CAP_SECONDS
 ) -> float:
     """Delay before retry number ``attempt`` (1-based): ``base * 2**(attempt-1)``, capped."""
-    if attempt < 1:
-        raise ValueError("attempt must be >= 1")
-    return float(min(cap, base * (2 ** min(attempt - 1, 32))))
+    return exponential_backoff(attempt, base=base, cap=cap)
 
 
 def safe_code(code: str) -> str:

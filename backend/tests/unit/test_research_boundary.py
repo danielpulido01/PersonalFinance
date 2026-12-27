@@ -21,6 +21,8 @@ ALLOWED_PREFIXES = (
     "app.core.config",
     "app.core.db",
     "app.core.errors",
+    # Outbound HTTP safety rules (allowed hosts, size limit, retry delays, rate limit).
+    "app.core.http",
     # Pure helpers with no private-schema access (used by the WI-20 FRED module).
     "app.core.money",
     "app.core.redaction",

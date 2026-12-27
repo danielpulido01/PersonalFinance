@@ -25,13 +25,22 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 import httpx
+from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
+from app.core.http import (
+    RateLimiter,
+    ResponseTooLargeError,
+    UrlNotAllowedError,
+    check_url,
+    exponential_backoff,
+    read_capped,
+    retry_after_seconds,
+)
 from app.research.edgar.cache import CachedResponse, ResponseCache
 from app.research.edgar.cik import ALLOWED_HOSTS
-from app.research.edgar.ratelimit import RateLimiter
 
 logger = logging.getLogger("app.research.edgar")
 
@@ -87,18 +96,6 @@ def validate_user_agent(value: str | None) -> str:
     return text
 
 
-def check_url(url: str) -> None:
-    parts = urlsplit(url)
-    if (
-        parts.scheme != "https"
-        or parts.hostname not in ALLOWED_HOSTS
-        or parts.username is not None
-        or parts.password is not None
-        or parts.port not in (None, 443)
-    ):
-        raise EdgarHostError("sec_host_not_allowed")
-
-
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -140,14 +137,20 @@ class FetchResult:
         }
 
 
-def _retry_after(response: httpx.Response) -> float | None:
-    raw = response.headers.get("Retry-After")
-    if raw is None:
-        return None
-    try:
-        return max(0.0, float(raw.strip()))
-    except ValueError:
-        return None  # HTTP-date form: fall back to exponential backoff
+class _RetryableError(Exception):
+    """This attempt failed but may be retried (internal; carries what the delay depends on)."""
+
+    def __init__(self, url: str, status: int | None = None, retry_after: float | None = None):
+        super().__init__("sec_retryable")
+        self.url = url
+        self.status = status
+        self.retry_after = retry_after
+
+
+def _failure(state: RetryCallState) -> _RetryableError:
+    exc = state.outcome.exception() if state.outcome is not None else None
+    assert isinstance(exc, _RetryableError)  # noqa: S101 - the only error that is retried
+    return exc
 
 
 class EdgarClient:
@@ -202,7 +205,10 @@ class EdgarClient:
     def _fetch[T](self, url: str, parse: Callable[[bytes], T]) -> tuple[T, FetchResult]:
         """Fetch through the cache. A body that ``parse`` rejects (``ValueError``) is never stored,
         and an already stored one is ignored: neither served nor revalidated."""
-        check_url(url)
+        try:
+            check_url(url, ALLOWED_HOSTS)
+        except UrlNotAllowedError:
+            raise EdgarHostError("sec_host_not_allowed") from None
         cached = self._cache.get(url)
         if cached is not None:
             try:
@@ -267,82 +273,86 @@ class EdgarClient:
             origin=origin,
         )
 
-    def _backoff(self, attempt: int, response: httpx.Response | None) -> float:
-        delay = self._backoff_base * (2 ** (attempt - 1))
-        if response is not None:
-            hinted = _retry_after(response)
-            if hinted is not None:
-                delay = max(delay, hinted)
-        return min(delay, self._max_backoff)
+    def _delay(self, state: RetryCallState) -> float:
+        """The larger of our own backoff and the server's ``Retry-After``, capped."""
+        delay = exponential_backoff(
+            state.attempt_number, base=self._backoff_base, cap=self._max_backoff
+        )
+        return min(max(delay, _failure(state).retry_after or 0.0), self._max_backoff)
 
     @staticmethod
-    def _read_limited(response: httpx.Response) -> bytes:
-        """Read a streamed body, stopping as soon as it exceeds ``MAX_BODY_BYTES``.
-
-        The count is of decoded (decompressed) bytes, so it bounds memory, not just the wire.
-        """
-        chunks: list[bytes] = []
-        total = 0
-        for chunk in response.iter_bytes():
-            total += len(chunk)
-            if total > MAX_BODY_BYTES:
-                raise EdgarHttpError(413)
-            chunks.append(chunk)
-        return b"".join(chunks)
+    def _log_retry(state: RetryCallState) -> None:
+        failure = _failure(state)
+        logger.warning(
+            "sec_retry",
+            extra={
+                "url": failure.url,
+                "status": failure.status,
+                "attempt": state.attempt_number,
+                "delay_s": state.upcoming_sleep,
+            },
+        )
 
     def _send(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
         """GET with rate limiting, bounded retries and allowlisted manual redirects.
 
         Returns the (closed) final response and its body; the body is read only for a 200.
         """
-        attempt = 0
-        redirects = 0
         target = url
-        while True:
-            attempt += 1
-            self._limiter.acquire()
-            response: httpx.Response | None = None
-            body = b""
-            try:
-                request = self._http.build_request("GET", target, headers=headers)
-                response = self._http.send(request, stream=True)
-                try:
-                    if response.status_code == 200:
-                        body = self._read_limited(response)
-                finally:
-                    response.close()
-            except (httpx.TransportError, httpx.DecodingError) as exc:
-                # A body that broke off mid-read or does not decompress is retried like a lost
-                # request.
-                response = None
-                logger.warning(
-                    "sec_transport_error", extra={"url": target, "exc_type": type(exc).__name__}
-                )
-            if response is not None and response.status_code in _REDIRECT_STATUS:
-                location = response.headers.get("Location")
+        redirects = 0
+
+        def attempt() -> tuple[httpx.Response, bytes]:
+            # Redirects do not count as attempts, and a retry goes to the last redirect target.
+            nonlocal target, redirects
+            while True:
+                response, body = self._request(target, headers)
+                if response.status_code not in _REDIRECT_STATUS:
+                    return response, body
                 redirects += 1
+                location = response.headers.get("Location")
                 if not location or redirects > MAX_REDIRECTS:
                     raise EdgarRedirectError("sec_redirect_rejected")
-                next_url = urljoin(target, location)
                 try:
-                    check_url(next_url)
-                except EdgarHostError:
+                    next_url = urljoin(target, location)
+                    check_url(next_url, ALLOWED_HOSTS)
+                except ValueError:  # not allowed, or not a URL at all
                     raise EdgarRedirectError("sec_redirect_rejected") from None
                 target = next_url
-                attempt -= 1  # a redirect is not a failed attempt
-                continue
-            if response is not None and response.status_code not in RETRYABLE_STATUS:
-                return response, body
-            if attempt >= self._max_attempts:
-                raise EdgarUnavailableError("sec_unavailable")
-            delay = self._backoff(attempt, response)
+
+        retrying = Retrying(
+            retry=retry_if_exception_type(_RetryableError),
+            stop=stop_after_attempt(self._max_attempts),
+            wait=self._delay,
+            before_sleep=self._log_retry,
+            # Not a sleep of our own: the shared limiter makes every SEC caller wait.
+            sleep=self._limiter.penalize,
+            reraise=True,
+        )
+        try:
+            return retrying(attempt)
+        except _RetryableError:
+            raise EdgarUnavailableError("sec_unavailable") from None
+
+    def _request(self, url: str, headers: dict[str, str]) -> tuple[httpx.Response, bytes]:
+        """One rate-limited request; :class:`_RetryableError` when it may be tried again."""
+        self._limiter.acquire()
+        body = b""
+        try:
+            request = self._http.build_request("GET", url, headers=headers)
+            response = self._http.send(request, stream=True)
+            try:
+                if response.status_code == 200:
+                    body = read_capped(response, MAX_BODY_BYTES)
+            finally:
+                response.close()
+        except ResponseTooLargeError:
+            raise EdgarHttpError(413) from None
+        except (httpx.TransportError, httpx.DecodingError) as exc:
+            # A body that broke off mid-read or does not decompress is retried like a lost request.
             logger.warning(
-                "sec_retry",
-                extra={
-                    "url": target,
-                    "status": response.status_code if response is not None else None,
-                    "attempt": attempt,
-                    "delay_s": delay,
-                },
+                "sec_transport_error", extra={"url": url, "exc_type": type(exc).__name__}
             )
-            self._limiter.penalize(delay)
+            raise _RetryableError(url) from None
+        if response.status_code in RETRYABLE_STATUS:
+            raise _RetryableError(url, response.status_code, retry_after_seconds(response))
+        return response, body
