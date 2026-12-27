@@ -1,7 +1,7 @@
 """Journal patterns for broker activity (pure; blueprint section 3 example journal patterns).
 
 Amounts are native, debit-positive / credit-negative. Every function returns the postings of
-one balanced entry; :mod:`app.portfolio.broker_import` wraps them in a ``DraftEntry`` and posts
+one balanced entry; :mod:`app.portfolio.broker_posting` wraps them in a ``DraftEntry`` and posts
 them through the WI-07 posting service.
 
 =================  ===========================================  ==============================
