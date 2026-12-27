@@ -1,4 +1,4 @@
-"""Shared safety rules for outbound HTTP (SEC today; one tested copy instead of one per client).
+"""Shared safety rules for outbound HTTP (SEC and FRED; one tested copy instead of one per client).
 
 * :func:`check_url` - HTTPS on an allowlisted host, default port, no credentials in the URL.
 * :func:`read_capped` - read a streamed body, never holding more than a byte limit in memory.
