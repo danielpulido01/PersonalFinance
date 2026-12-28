@@ -19,7 +19,7 @@ from fastapi import APIRouter, File, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from app.api.imports import ImportCreated, import_fields
+from app.api.imports import ImportCreated, import_created
 from app.api.jobs import JobRead
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
@@ -179,7 +179,7 @@ def upload_ibkr_flex_xml(
             max_bytes=settings.import_max_file_bytes,
             retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
-        out = ImportCreated(**import_fields(db, created.batch), reimport=not created.created)
+        out = import_created(db, created)
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return out

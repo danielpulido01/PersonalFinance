@@ -1,0 +1,74 @@
+[
+  {
+    "id": "<id 1>",
+    "status": "validated",
+    "account_id": "<id 2>",
+    "profile_id": "<id 3>",
+    "created_at": "<time>",
+    "file_error": null,
+    "period_start": null,
+    "period_end": null,
+    "counters": {
+      "rows": 2,
+      "valid": 2,
+      "invalid": 0,
+      "duplicates": 0,
+      "duplicate_candidates": 0,
+      "balances_reported": 0,
+      "accepted": null,
+      "skipped": null,
+      "rejected": null,
+      "needs_review": null,
+      "issues": null,
+      "positions_reported": null
+    },
+    "reconciliation_status": "unverified",
+    "job": {
+      "id": "<id 4>",
+      "job_type": "import.parse",
+      "state": "succeeded",
+      "attempts": 1,
+      "max_attempts": 5,
+      "next_run_at": "<time>",
+      "error_code": null,
+      "created_at": "<time>",
+      "finished_at": "<time>"
+    }
+  },
+  {
+    "id": "<id 5>",
+    "status": "validated",
+    "account_id": "<id 6>",
+    "profile_id": "<id 3>",
+    "created_at": "<time>",
+    "file_error": null,
+    "period_start": null,
+    "period_end": null,
+    "counters": {
+      "rows": 1,
+      "valid": 1,
+      "invalid": 0,
+      "duplicates": 0,
+      "duplicate_candidates": 0,
+      "balances_reported": 0,
+      "accepted": null,
+      "skipped": null,
+      "rejected": null,
+      "needs_review": null,
+      "issues": null,
+      "positions_reported": null
+    },
+    "reconciliation_status": "unverified",
+    "job": {
+      "id": "<id 7>",
+      "job_type": "import.parse",
+      "state": "succeeded",
+      "attempts": 1,
+      "max_attempts": 5,
+      "next_run_at": "<time>",
+      "error_code": null,
+      "created_at": "<time>",
+      "finished_at": "<time>"
+    }
+  }
+]

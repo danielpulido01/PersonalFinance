@@ -25,8 +25,10 @@ from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.models import Job
 from app.ledger.models import EntrySource, JournalEntry, Posting
+from app.main import create_app
 from app.market_data.models import FxRate, PriceKind
-from tests.support.api import api_client
+from tests.support.api import api_client, client_for, login_as
+from tests.support.db import recorded_statements
 from tests.support.golden import assert_body
 from tests.support.imports import (
     USD_NO_ID,
@@ -576,6 +578,7 @@ def test_import_history_lists_newest_first_and_is_workspace_scoped(
     assert top["reconciliation_status"] == second["reconciliation"]["status"]
     assert top["counters"]["rows"] == 2
     assert top["job"]["state"] == "succeeded"
+    assert_body("imports", items)
 
     filtered = api.get(f"{V1}/imports", params={"account_id": str(account)}).json()
     assert [i["id"] for i in filtered] == [first["id"]]
@@ -585,6 +588,31 @@ def test_import_history_lists_newest_first_and_is_workspace_scoped(
         other = create_workspace(s, name="Synthetic other workspace").id
     with api_client(settings_db, other) as other_api:
         assert other_api.get(f"{V1}/imports").json() == []
+
+
+def test_import_history_runs_as_many_queries_for_many_imports_as_for_one(
+    session_factory: sessionmaker[Session], settings_db: Settings, ws: uuid.UUID
+) -> None:
+    account = make_account(session_factory, ws)
+    profile = make_profile(session_factory, ws, USD_CARD)
+    app = create_app(settings_db)
+    login_as(app, ws)
+    statements: dict[int, list[str]] = {}
+    with client_for(app) as api:
+        uploads = []
+        for n in range(1, 5):
+            code, body = upload(api, card_csv(card_rows(n)), account_id=account, profile_id=profile)
+            assert code == 201
+            uploads.append(body)
+        for limit in (1, 4):
+            with recorded_statements(app.state.engine) as seen:
+                items = api.get(f"{V1}/imports", params={"limit": limit}).json()
+            assert len(items) == limit
+            statements[limit] = seen
+    assert len(statements[4]) == len(statements[1]), statements[4]
+
+    # Every import still shows its own job.
+    assert {i["id"]: i["job"] for i in items} == {u["id"]: u["job"] for u in uploads}
 
 
 def test_duplicate_candidate_rows_include_the_matched_existing_event(

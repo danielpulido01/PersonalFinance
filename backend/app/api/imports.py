@@ -44,8 +44,14 @@ from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStat
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.raw_retention import retention_until_for
 from app.ingestion.reconciliation import compute_batch_reconciliation
-from app.ingestion.staging import create_import, parse_job_for
+from app.ingestion.staging import (
+    CreatedImport,
+    create_import,
+    parse_job_for,
+    parse_jobs_for,
+)
 from app.intelligence.categorization.schemas import CategorySuggestionRead
+from app.jobs.models import Job
 from app.portfolio.broker_import import is_broker_batch
 from app.tabular.errors import FileErrorCode, file_error_message
 
@@ -221,27 +227,58 @@ def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRe
     return ImportReconciliationRead(**fields, items=items)
 
 
-def import_fields(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> dict[str, Any]:
-    """Response fields; ``detail=False`` (history list) skips duplicates and reconciliation."""
-    job = parse_job_for(db, batch)
-    c = batch.counters
-    return {
-        "id": batch.id,
-        "status": batch.status,
-        "revision": batch.revision,
-        "account_id": batch.account_id,
-        "profile_id": batch.profile_id,
-        "parser_version": batch.parser_version,
-        "created_at": batch.created_at,
-        "file_error": c.get("file_error"),
-        "file_error_message": _file_error_message(c),
-        "period_start": date.fromisoformat(c["period_start"]) if c.get("period_start") else None,
-        "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
-        "counters": _counters(batch),
-        "reconciliation": _reconciliation(db, batch) if detail else None,
-        "job": JobRead.model_validate(job) if job is not None else None,
-        "duplicate_candidates": _duplicates(db, batch) if detail else [],
-    }
+def _period(batch: ImportBatch) -> tuple[date | None, date | None]:
+    start, end = batch.counters.get("period_start"), batch.counters.get("period_end")
+    return (
+        date.fromisoformat(start) if start else None,
+        date.fromisoformat(end) if end else None,
+    )
+
+
+def _job(job: Job | None) -> JobRead | None:
+    return JobRead.model_validate(job) if job is not None else None
+
+
+def _import(db: DbSession, batch: ImportBatch) -> ImportRead:
+    period_start, period_end = _period(batch)
+    return ImportRead(
+        id=batch.id,
+        status=batch.status,
+        revision=batch.revision,
+        account_id=batch.account_id,
+        profile_id=batch.profile_id,
+        parser_version=batch.parser_version,
+        created_at=batch.created_at,
+        file_error=batch.counters.get("file_error"),
+        file_error_message=_file_error_message(batch.counters),
+        period_start=period_start,
+        period_end=period_end,
+        counters=_counters(batch),
+        reconciliation=_reconciliation(db, batch),
+        job=_job(parse_job_for(db, batch)),
+        duplicate_candidates=_duplicates(db, batch),
+    )
+
+
+def import_created(db: DbSession, created: CreatedImport) -> ImportCreated:
+    return ImportCreated(**dict(_import(db, created.batch)), reimport=not created.created)
+
+
+def _summary(batch: ImportBatch, job: Job | None) -> ImportSummary:
+    period_start, period_end = _period(batch)
+    return ImportSummary(
+        id=batch.id,
+        status=batch.status,
+        account_id=batch.account_id,
+        profile_id=batch.profile_id,
+        created_at=batch.created_at,
+        file_error=batch.counters.get("file_error"),
+        period_start=period_start,
+        period_end=period_end,
+        counters=_counters(batch),
+        reconciliation_status=batch.reconciliation_status,
+        job=_job(job),
+    )
 
 
 def _get_batch(db: DbSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
@@ -288,7 +325,7 @@ def create_import_route(
             max_bytes=settings.import_max_file_bytes,
             retention_until=retention_until_for(settings, datetime.now(UTC).date()),
         )
-        out = ImportCreated(**import_fields(db, created.batch), reimport=not created.created)
+        out = import_created(db, created)
     if not created.created:
         response.status_code = status.HTTP_200_OK
     return out
@@ -307,23 +344,16 @@ def list_imports(
         stmt = stmt.where(ImportBatch.account_id == account_id)
     stmt = stmt.order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc()).limit(limit)
     with db.begin():
-        out = []
-        for batch in db.scalars(stmt):
-            detail = import_fields(db, batch, detail=False)
-            out.append(
-                ImportSummary(
-                    **{k: v for k, v in detail.items() if k in ImportSummary.model_fields},
-                    reconciliation_status=batch.reconciliation_status,
-                )
-            )
-        return out
+        batches = db.scalars(stmt).all()
+        jobs = parse_jobs_for(db, batches)
+        return [_summary(b, jobs.get(b.id)) for b in batches]
 
 
 @router.get("/{import_id}", operation_id="getImport", responses=_ERRORS)
 def get_import(import_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> ImportRead:
     """Status, validation counters, duplicate candidates and statement reconciliation."""
     with db.begin():
-        return ImportRead(**import_fields(db, _get_batch(db, workspace.id, import_id)))
+        return _import(db, _get_batch(db, workspace.id, import_id))
 
 
 def uid_or_none(value: str | None) -> uuid.UUID | None:
