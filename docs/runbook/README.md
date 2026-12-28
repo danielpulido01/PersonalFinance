@@ -26,7 +26,8 @@ USD.
   `compose.demo.yaml` adds the host data directory (`WI_DATA_DIR`, default `./data/compose`),
   the read-only secrets directory with `blob.key` (`WI_SECRETS_DIR`, default `./secrets`) and the
   offline SEC/FRED replay of the synthetic fixtures. For live public data remove the three replay
-  lines from it and configure the connectors below.
+  lines from it (for IBKR also the two blank `WI_IBKR_FLEX_*` lines) and configure the connectors
+  below.
 * `data/` and `secrets/` are git-ignored. Keep `secrets/` out of backups and synced folders.
 
 ### Load the synthetic demo
@@ -146,6 +147,11 @@ Automated coverage of the same paths: `backend/tests/integration/test_backup_res
 
 All connectors are optional, read-only and owner-initiated. Secrets go in `.env` or key files
 outside the repo, database, blob directory and backups; they are masked in every log.
+
+In Docker, `compose.yaml` passes the values from `.env` to `api` and `worker`. Settings that name a
+folder or a file need a mount and an override file; `.env.example` lists them. The optional
+research model settings are not passed either. `compose.demo.yaml` replaces the SEC, FRED and IBKR
+values with synthetic or blank ones, whatever `.env` holds.
 
 | Connector | Settings | Notes |
 |---|---|---|
