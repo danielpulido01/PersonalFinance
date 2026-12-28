@@ -15,12 +15,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.core.db import transaction
 from app.core.workspaces import create_workspace
-from app.ingestion.enums import SourceType
 from app.ingestion.ibkr_sync import SYNC_JOB_TYPE
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.providers import PROVIDERS
+from app.sources.enums import SourceType
+from app.sources.models import ImportBatch, SourceEvent, SourceFile
 from tests.support.api import api_client
 from tests.support.ledger_db import build_chart
 

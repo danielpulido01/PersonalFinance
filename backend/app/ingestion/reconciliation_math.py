@@ -28,8 +28,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Final
 
-from app.ingestion.enums import ReconciliationStatus, StagedRowStatus
 from app.ledger.enums import AccountType
+from app.sources.enums import ReconciliationStatus, StagedRowStatus
 
 #: Staged row statuses whose amount is in the ledger.
 BOOKED_ROW_STATUSES: Final = frozenset({StagedRowStatus.POSTED, StagedRowStatus.SKIPPED})

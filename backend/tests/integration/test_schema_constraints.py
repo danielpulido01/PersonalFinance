@@ -16,12 +16,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.db import transaction
 from app.core.models import AuditEvent, Instrument, Workspace
 from app.core.workspaces import create_workspace
-from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.jobs.models import Job
 from app.ledger.enums import AccountType
 from app.ledger.models import Account, Category, JournalEntry, Posting, TransferMatch
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
 from app.research.models import Chunk, Filing, FilingRevision, Issuer
+from app.sources.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 
 pytestmark = pytest.mark.integration
 

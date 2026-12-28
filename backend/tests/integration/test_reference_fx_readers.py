@@ -23,7 +23,6 @@ from app.core.workspaces import create_workspace
 from app.finance.cashflow import CashFlowReport, cash_flow_report
 from app.finance.networth import NetWorthReport, net_worth_report
 from app.finance.repository import load_snapshot
-from app.ingestion.models import SourceEvent
 from app.ingestion.reconciliation import _anchor_rate
 from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
@@ -37,6 +36,7 @@ from app.portfolio.analytics.service import (
 )
 from app.portfolio.models import BrokerEvent
 from app.portfolio.valuation_service import compute_valuation
+from app.sources.models import SourceEvent
 
 pytestmark = pytest.mark.integration
 

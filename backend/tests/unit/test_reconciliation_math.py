@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from app.ingestion.enums import ReconciliationStatus
 from app.ingestion.reconciliation_math import RowAmount, ledger_signed_balance, reconcile_statement
 from app.ledger.enums import AccountType
+from app.sources.enums import ReconciliationStatus
 
 D = date(2026, 3, 2)
 

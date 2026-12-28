@@ -19,8 +19,8 @@ from app.ingestion.dedup import (
     RowIdentity,
     classify_rows,
 )
-from app.ingestion.enums import StagedRowStatus as S
-from app.ingestion.models import StagedRow
+from app.sources.enums import StagedRowStatus as S
+from app.sources.models import StagedRow
 from tests.support.api import assert_app_error
 
 

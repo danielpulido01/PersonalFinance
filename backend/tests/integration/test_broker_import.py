@@ -19,7 +19,6 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import Instrument, InstrumentIdentifier
 from app.ingestion.examples import IBKR_FLEX
-from app.ingestion.models import SourceEvent
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import IbkrFlexProfileConfig
 from app.ledger.enums import AccountSubtype
@@ -31,6 +30,7 @@ from app.portfolio.models import (
     LotDisposal,
     PositionSnapshot,
 )
+from app.sources.models import SourceEvent
 from tests.support import ibkr_fixtures as fx
 from tests.support.imports import drain
 

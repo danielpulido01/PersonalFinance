@@ -20,8 +20,8 @@ from app.core.money import MoneyStr
 from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
 from app.ingestion.account_reconciliation import AccountReconciliation, account_reconciliation
-from app.ingestion.enums import ImportStage, ReconciliationStatus
 from app.ledger.models import Account
+from app.sources.enums import ImportStage, ReconciliationStatus
 
 router = APIRouter(prefix="/accounts", tags=["reconciliation"])
 

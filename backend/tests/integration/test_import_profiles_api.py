@@ -16,9 +16,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
-from app.ingestion.models import ImportProfile
 from app.ingestion.profile_service import create_profile_version, to_ref
 from app.main import create_app
+from app.sources.models import ImportProfile
 from tests.support.api import client_for, login_as
 
 pytestmark = pytest.mark.integration

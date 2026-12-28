@@ -8,7 +8,6 @@ from __future__ import annotations
 from app.auth.models import AuthSession, OwnerAccount
 from app.core.base import Base
 from app.core.models import AuditEvent, Currency, Instrument, InstrumentIdentifier, Workspace
-from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.intelligence.models import CategoryFeedback, CategoryRule
 from app.jobs.models import Job
 from app.ledger.models import (
@@ -42,6 +41,7 @@ from app.research.models import (
     SourceCache,
     Watchlist,
 )
+from app.sources.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 
 metadata = Base.metadata
 

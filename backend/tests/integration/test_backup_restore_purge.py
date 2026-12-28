@@ -35,9 +35,7 @@ from app.core.config import Settings
 from app.core.db import make_session_factory, transaction
 from app.core.models import AuditEvent
 from app.core.storage import BlobStore, decode_key, generate_key, write_key_file
-from app.ingestion.enums import ImportStage
 from app.ingestion.examples import USD_CARD
-from app.ingestion.models import ImportBatch, SourceFile
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.enums import JobState
 from app.jobs.models import Job
@@ -48,6 +46,8 @@ from app.ledger.models import JournalEntry
 from app.ledger.service import post_entry, reverse_entry
 from app.main import create_app
 from app.research.models import Issuer, MacroSeries
+from app.sources.enums import ImportStage
+from app.sources.models import ImportBatch, SourceFile
 from tests.support.api import error_of, make_settings
 from tests.support.db import create_database, upgrade_head
 from tests.support.golden import assert_body

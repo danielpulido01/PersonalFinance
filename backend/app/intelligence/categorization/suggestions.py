@@ -15,7 +15,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ingestion.models import StagedRow
 from app.intelligence.categorization.categories import category_path, load_categories
 from app.intelligence.categorization.engine import (
     Features,
@@ -28,6 +27,7 @@ from app.intelligence.categorization.engine import (
 from app.intelligence.categorization.seed import DEFAULT_KEYWORDS
 from app.intelligence.models import CategoryRule
 from app.ledger.models import Account, Category
+from app.sources.models import StagedRow
 
 
 @dataclass

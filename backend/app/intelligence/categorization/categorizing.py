@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.scoped import get_scoped
-from app.ingestion.models import SourceEvent
 from app.intelligence.categorization.categories import _active_category
 from app.intelligence.categorization.ledger_mapping import (
     FeedbackMethod,
@@ -39,6 +38,7 @@ from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import EntryStatus
 from app.ledger.models import Account, EntrySource, JournalEntry
 from app.ledger.service import correct_entry
+from app.sources.models import SourceEvent
 
 MAX_BULK_APPLY = 500
 RECATEGORIZE_REASON = "recategorized"

@@ -26,8 +26,8 @@ from app.core.db import transaction
 from app.core.models import Workspace
 from app.core.workspaces import create_workspace
 from app.ingestion.examples import USD_CARD
-from app.ingestion.models import SourceEvent, StagedRow
 from app.ledger.models import EntrySource, TransferMatch
+from app.sources.models import SourceEvent, StagedRow
 from tests.support.api import api_client
 from tests.support.imports import card_csv, card_rows, drain, make_account, make_profile, upload
 

@@ -24,7 +24,6 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session, aliased
 
 from app.core.pagination import DateIdCursor, split_page
-from app.ingestion.models import SourceEvent
 from app.intelligence.categorization.engine import Suggestion
 from app.intelligence.categorization.ledger_mapping import FeedbackMethod
 from app.intelligence.categorization.suggestions import Suggester, _decimal
@@ -32,6 +31,7 @@ from app.intelligence.models import CategoryFeedback
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype, AccountType, TransferMatchStatus
 from app.ledger.models import Account, Category, EntrySource, Posting, TransferMatch
+from app.sources.models import SourceEvent
 
 #: Source event types that can be categorized. ``broker_cash`` is left out on purpose for every
 #: kind: the importer already books income, tax, interest and fees on their own accounts, and

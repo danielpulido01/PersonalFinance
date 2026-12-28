@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
-from app.ingestion.models import SourceEvent
 from app.ledger.accounts import opening_equity_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, LedgerError, ResolvedPosting, SourceLink
 from app.ledger.enums import EntryStatus, EntryType
@@ -27,6 +26,7 @@ from app.ledger.service import (
     post_entry,
     reverse_entry,
 )
+from app.sources.models import SourceEvent
 from tests.support.ledger import PATTERNS
 from tests.support.ledger_db import DAY, Chart, build_chart
 

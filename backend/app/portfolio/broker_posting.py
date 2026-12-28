@@ -32,7 +32,6 @@ from app.ingestion.contracts import (
     CorporateActionEvent,
     InstrumentRef,
 )
-from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ledger.domain import DraftEntry, SourceLink
 from app.ledger.enums import EntryType
 from app.ledger.models import Account, Posting
@@ -57,6 +56,7 @@ from app.portfolio.lots import (
 )
 from app.portfolio.models import BrokerEvent as BrokerEventRow
 from app.portfolio.models import CostLot, LotDisposal
+from app.sources.models import ImportBatch, SourceEvent, StagedRow
 
 #: ``staged_row.normalized["review_reason"]`` values of events kept for review.
 REVIEW_UNKNOWN_BASIS = "unknown_basis"

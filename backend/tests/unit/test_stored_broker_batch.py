@@ -20,7 +20,7 @@ from app.ingestion.broker_staging import (
     stored_report,
 )
 from app.ingestion.examples import IBKR_FLEX, ibkr_flex_ref
-from app.ingestion.models import ImportBatch, StagedRow
+from app.sources.models import ImportBatch, StagedRow
 from tests.support import ibkr_fixtures as fx
 
 STORED = fx.stored_batch()

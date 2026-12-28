@@ -46,11 +46,11 @@ from app.ingestion.dedup import (
     EXTERNAL_ID_REPEATED_IN_FILE,
     FINGERPRINT_MATCH,
 )
-from app.ingestion.enums import StagedRowStatus
 from app.ingestion.fingerprint import canonical_amount
-from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.review import EventRow, RowClassification, build_staged_rows
 from app.ledger.models import Account
+from app.sources.enums import StagedRowStatus
+from app.sources.models import ImportBatch, SourceEvent, StagedRow
 
 BROKER_FINGERPRINT_VERSION: Final = "brk1"
 CROSS_SECTION_OVERLAP: Final = "cross_section_overlap"

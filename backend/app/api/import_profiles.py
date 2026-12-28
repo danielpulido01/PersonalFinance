@@ -18,7 +18,6 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.ingestion.examples import USD_CARD
-from app.ingestion.models import ImportProfile
 from app.ingestion.profile_service import (
     create_profile_version,
     get_profile,
@@ -26,6 +25,7 @@ from app.ingestion.profile_service import (
     parse_configuration,
 )
 from app.ingestion.profiles import ProfileConfiguration, ProfileFormat
+from app.sources.models import ImportProfile
 
 router = APIRouter(prefix="/import-profiles", tags=["import-profiles"])
 

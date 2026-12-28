@@ -40,8 +40,6 @@ from app.ingestion.approval import (
 )
 from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import trade_description
-from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
-from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.queries import (
     duplicates,
     imports,
@@ -58,7 +56,10 @@ from app.ingestion.staging import (
 )
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 from app.jobs.models import Job
+from app.portfolio.batch_sources import batch_source_for
 from app.portfolio.broker_import import is_broker_batch
+from app.sources.enums import ImportStage, ReconciliationStatus, StagedRowStatus
+from app.sources.models import ImportBatch, SourceEvent, StagedRow
 from app.tabular.errors import FileErrorCode, file_error_message
 
 router = APIRouter(prefix="/imports", tags=["imports"])
@@ -582,6 +583,7 @@ def approve_import_route(
                 db,
                 workspace.id,
                 import_id,
+                source_for=batch_source_for,
                 revision=body.revision,
                 decisions=[
                     RowDecision(d.row_number, d.action, d.category_id) for d in body.decisions
@@ -593,7 +595,7 @@ def approve_import_route(
             out = ApprovalRead.of(result)
     except ReviewChangedError:
         with db.begin():
-            refresh_review(db, workspace.id, import_id)
+            refresh_review(db, workspace.id, import_id, source_for=batch_source_for)
         raise
     if out.replayed:
         response.status_code = status.HTTP_200_OK

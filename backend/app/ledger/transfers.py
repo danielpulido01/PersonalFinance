@@ -30,7 +30,6 @@ from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.models import Workspace
 from app.core.scoped import get_scoped
-from app.ingestion.models import SourceEvent
 from app.ledger.accounts import transfer_clearing_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import EntryType, TransferMatchStatus
@@ -40,6 +39,7 @@ from app.ledger.service import balance_with_rounding, correct_entry
 from app.ledger.transfer_matching import TransferLeg, implied_usd_crc_rate
 from app.market_data.fx import USD_CRC
 from app.market_data.models import FxRate, PriceKind
+from app.sources.models import SourceEvent
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 
 from app.ingestion.contracts import BrokerReport
 from app.ingestion.contracts import PositionSnapshot as ReportedPosition
-from app.ingestion.models import ImportBatch
 from app.ledger import queries
 from app.ledger.models import Account, BalanceSnapshot
 from app.portfolio.broker_accounts import BrokerBook
@@ -32,6 +31,7 @@ from app.portfolio.reconcile import (
     reconcile_cash,
     reconcile_position,
 )
+from app.sources.models import ImportBatch
 
 TRADE_KINDS = ("buy", "sell")
 

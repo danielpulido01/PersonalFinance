@@ -17,7 +17,6 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import audit
-from app.ingestion.models import SourceEvent
 from app.ledger.enums import TRANSFERABLE_SUBTYPES, AccountStatus, AccountType, TransferMatchStatus
 from app.ledger.models import Account, TransferMatch
 from app.ledger.transfer_matching import (
@@ -28,6 +27,7 @@ from app.ledger.transfer_matching import (
 )
 from app.market_data.fx import USD_CRC
 from app.market_data.fx_store import latest_stored_reference
+from app.sources.models import SourceEvent
 
 #: How far back a reference rate may be for the cross-currency plausibility check.
 REFERENCE_RATE_LOOKBACK_DAYS: Final = 7

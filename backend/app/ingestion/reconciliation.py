@@ -29,8 +29,6 @@ from sqlalchemy.orm import Session
 from app.core.audit import audit
 from app.core.models import Workspace
 from app.ingestion.contracts import ImportResult
-from app.ingestion.enums import ImportStage, ReconciliationStatus, can_transition
-from app.ingestion.models import ImportBatch, StagedRow
 from app.ingestion.reconciliation_math import (
     RowAmount,
     StatementReconciliation,
@@ -46,6 +44,8 @@ from app.ledger.service import correct_entry, entry_id_for_key
 from app.market_data.fx import CurrencyPair
 from app.market_data.fx_store import latest_stored_reference
 from app.market_data.models import FxRate
+from app.sources.enums import ImportStage, ReconciliationStatus, can_transition
+from app.sources.models import ImportBatch, StagedRow
 
 STATEMENT_BALANCES_KEY: Final = "statement_balances"
 RECONCILIATION_KEY: Final = "reconciliation"

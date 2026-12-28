@@ -1,4 +1,7 @@
-"""Ingestion tables: source files, import profiles, batches, staged rows and source events.
+"""Source tables: source files, import profiles, batches, staged rows and source events.
+
+``ingestion`` writes them. They are in a package below ``ledger`` because the ledger,
+categorization and portfolio read where their entries come from.
 
 Raw content lives only in encrypted private storage referenced by opaque ``*_ref`` values;
 original paths, credentials and full account numbers are never stored.
@@ -34,7 +37,7 @@ from app.core.base import (
     str_enum,
     ws_fk,
 )
-from app.ingestion.enums import ImportStage, ReconciliationStatus
+from app.sources.enums import ImportStage, ReconciliationStatus
 
 _EMPTY_JSON = text("'{}'::jsonb")
 

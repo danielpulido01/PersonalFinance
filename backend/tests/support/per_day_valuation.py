@@ -17,7 +17,6 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.models import Instrument
-from app.ingestion.models import SourceFile
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype
 from app.ledger.models import Account, BalanceSnapshot, Posting
@@ -36,6 +35,7 @@ from app.portfolio.valuation import (
     SnapshotRef,
     ValuationInputs,
 )
+from app.sources.models import SourceFile
 
 
 def quantities(

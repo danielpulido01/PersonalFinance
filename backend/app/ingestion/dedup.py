@@ -23,7 +23,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.ingestion.enums import StagedRowStatus
+from app.sources.enums import StagedRowStatus
 
 
 @dataclass(frozen=True)

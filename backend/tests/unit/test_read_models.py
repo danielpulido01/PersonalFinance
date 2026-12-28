@@ -44,7 +44,6 @@ from app.api.transactions import PostingRead
 from app.api.transfers import TransferLegRead
 from app.core.read_model import ReadModel
 from app.ingestion.account_reconciliation import Checkpoint
-from app.ingestion.enums import ReconciliationStatus, StagedRowStatus
 from app.ingestion.queries import Duplicate
 from app.ingestion.reconciliation_math import StatementReconciliation, UnmatchedRow
 from app.intelligence.categorization.categorizing import CategorizeResult
@@ -63,6 +62,7 @@ from app.research.edgar.metrics import AnnualValue, FactVersion, ValueStatus
 from app.research.edgar.service import SyncReport, WatchlistEntry
 from app.research.filings.service import IndexResult
 from app.research.models import MacroSeries
+from app.sources.enums import ReconciliationStatus, StagedRowStatus
 
 
 def _id(n: int) -> uuid.UUID:
