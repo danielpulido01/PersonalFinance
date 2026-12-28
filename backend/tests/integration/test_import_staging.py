@@ -17,12 +17,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.backup.retention import RAW_EXPIRED_REF
 from app.core.config import Settings
 from app.core.db import transaction
 from app.ingestion.approval import ApprovalResult, RowDecision, approve_import
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
+from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.models import Job
 from app.ledger.models import EntrySource, JournalEntry, Posting
 from app.market_data.models import FxRate, PriceKind

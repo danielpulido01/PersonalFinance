@@ -3,6 +3,9 @@
 Shares the ``app`` package and Docker image with the API. Polls ``ops.job`` (see
 :mod:`app.jobs.queue`), runs due jobs through the handler registry and shuts down cleanly on
 SIGINT/SIGTERM (the current job finishes first).
+
+This module is the only one in ``app.jobs`` that knows the features: :func:`default_registry` lists
+their handlers.
 """
 
 from __future__ import annotations
@@ -14,17 +17,31 @@ import threading
 from collections.abc import Callable, Sequence
 from types import FrameType
 
+from app.backup.retention import RETENTION_JOB_TYPE, retention_job
+from app.backup.service import BACKUP_JOB_TYPE, backup_job
 from app.core.config import Settings, get_settings
 from app.core.db import create_db_engine, make_session_factory
 from app.core.logging import configure_logging
 from app.core.redaction import settings_secrets
+from app.ingestion.ibkr_sync import SYNC_JOB_TYPE, ibkr_sync_job
+from app.ingestion.staging import PARSE_JOB_TYPE, parse_import_job
 from app.jobs import runner
-from app.jobs.registry import default_registry
+from app.jobs.registry import JobRegistry
 
 logger = logging.getLogger("app.worker")
 
 #: Processes one poll cycle and returns how many jobs ran.
 PollFn = Callable[[], int]
+
+
+def default_registry() -> JobRegistry:
+    """Every handler the worker runs. Feature modules register here (one line each)."""
+    registry = JobRegistry()
+    registry.add(PARSE_JOB_TYPE, parse_import_job)
+    registry.add(BACKUP_JOB_TYPE, backup_job)
+    registry.add(RETENTION_JOB_TYPE, retention_job)
+    registry.add(SYNC_JOB_TYPE, ibkr_sync_job)
+    return registry
 
 
 def make_poll(settings: Settings) -> tuple[PollFn, Callable[[], None]]:

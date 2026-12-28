@@ -27,7 +27,7 @@ from datetime import date
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
-from app.core.models import Currency, Workspace
+from app.core.models import Currency, Instrument, Workspace
 from app.core.scoped import find_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.accounts import rounding_account
@@ -51,7 +51,6 @@ from app.ledger.enums import EntrySourceRole, EntryStatus, EntryType
 from app.ledger.models import Account, Category, EntrySource, JournalEntry, Posting
 from app.ledger.queries import is_active_booking
 from app.market_data.models import FxRate
-from app.portfolio.models import Instrument
 
 _IDEMPOTENCY_NAMESPACE = uuid.UUID("5b0c7d2e-4f1a-4c58-9a57-0e7f6c1d2b3a")
 

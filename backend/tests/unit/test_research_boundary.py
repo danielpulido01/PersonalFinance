@@ -6,12 +6,16 @@ Two static (AST) checks:
 * the transitive ``app.*`` import closure of the research packages and research API modules
   (WI-22 assistant included) contains no private module (ledger, ingestion, portfolio,
   intelligence, auth, private models), and no research source mentions the private schema.
+
+The import-linter contract in ``pyproject.toml`` forbids the same imports; a test here keeps its
+list of research API modules complete.
 """
 
 from __future__ import annotations
 
 import ast
 import re
+import tomllib
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[2] / "app"
@@ -45,13 +49,7 @@ PRIVATE_MODULES = (
     "app.core.storage",
     "app.models",
 )
-RESEARCH_API_FILES = [
-    APP_DIR / "api" / "research.py",
-    APP_DIR / "api" / "research_filings.py",
-    APP_DIR / "api" / "research_assistant.py",
-    APP_DIR / "api" / "research_deps.py",
-    APP_DIR / "api" / "research_macro.py",
-]
+RESEARCH_API_FILES = sorted((APP_DIR / "api").glob("research*.py"))
 RESEARCH_FILES = [*sorted((APP_DIR / "research").rglob("*.py")), *RESEARCH_API_FILES]
 ASSISTANT_DIR = APP_DIR / "research" / "assistant"
 
@@ -111,6 +109,16 @@ def test_research_imports_only_public_modules() -> None:
     for path in RESEARCH_FILES:
         for module in _app_imports(path):
             assert module.startswith(ALLOWED_PREFIXES), (path.name, module)
+
+
+def test_import_linter_contract_covers_every_research_module() -> None:
+    config = tomllib.loads((APP_DIR.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    contracts = config["tool"]["importlinter"]["contracts"]
+    (contract,) = [c for c in contracts if c["type"] == "forbidden"]
+    expected = {"app.research", *(_module_name(p) for p in RESEARCH_API_FILES)}
+    assert "app.api.research_macro" in expected
+    assert set(contract["source_modules"]) == expected
+    assert set(PRIVATE_MODULES) <= set(contract["forbidden_modules"])
 
 
 def test_assistant_is_covered_by_the_scan() -> None:

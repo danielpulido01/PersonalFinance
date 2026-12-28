@@ -22,12 +22,12 @@ from typing import Final
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.models import Instrument, InstrumentIdentifier
 from app.market_data.models import SecurityPrice
 from app.market_data.prices import PriceObservation, latest_price_revisions
 from app.market_data.prices_csv import InstrumentKey, PriceImportRow
 from app.market_data.providers import DateRange
 from app.market_data.revisions import RevisionSummary, append_revisions
-from app.portfolio.models import Instrument, InstrumentIdentifier
 from app.tabular.reader import RowIssue
 
 #: ``pg_advisory_xact_lock`` key for price imports ("WIPX").

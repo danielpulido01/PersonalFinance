@@ -26,8 +26,8 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.db import advisory_xact_lock
+from app.core.models import Instrument, InstrumentIdentifier
 from app.ingestion.contracts import InstrumentRef
-from app.portfolio.models import Instrument, InstrumentIdentifier
 
 _ISIN = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 _TYPES = {"STK": "equity", "ETF": "etf"}

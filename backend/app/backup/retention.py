@@ -17,22 +17,21 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from sqlalchemy import Date, cast, exists, func, literal, select
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings
 from app.core.models import AuditEvent
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceFile
+from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.models import Job
 from app.jobs.queue import enqueue
 from app.jobs.registry import JobContext, PermanentJobError
 
 RETENTION_JOB_TYPE = "retention.raw_sources"
-RAW_EXPIRED_REF = "expired"
 AUDITABILITY_WARNING = (
     "Deleting raw source files reduces future auditability: expired statements can no longer "
     "be re-parsed or inspected. Content hashes, normalized transactions and ledger entries are "
@@ -46,13 +45,6 @@ class RetentionResult:
     expired: int
     blobs_deleted: int
     skipped_pending: int
-
-
-def retention_until_for(settings: Settings, imported_on: date) -> date | None:
-    """The retention date for a file imported on ``imported_on`` (None = keep forever)."""
-    if settings.raw_retention_days == 0:
-        return None
-    return imported_on + timedelta(days=settings.raw_retention_days)
 
 
 def _delete_blob_file(blob_dir: Path, blob_id: str) -> bool:

@@ -22,7 +22,6 @@ from sqlalchemy import select
 from app.api.imports import ImportCreated, import_fields
 from app.api.jobs import JobRead
 from app.auth.deps import CurrentWorkspace
-from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import AppError, error_responses
@@ -37,6 +36,7 @@ from app.ingestion.ibkr_sync import (
     validate_period,
 )
 from app.ingestion.models import ImportBatch
+from app.ingestion.raw_retention import retention_until_for
 from app.jobs.models import Job
 from app.jobs.queue import get_job
 from app.jobs.registry import PermanentJobError

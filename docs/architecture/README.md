@@ -63,7 +63,7 @@ an egress network (TODO in `compose.yaml`).
 | `finance` | cash-flow and net-worth reports with the shared report envelope | `cashflow`, `networth`, `envelope` |
 | `intelligence` | categorization: seed tree, merchant normalization, rules + keywords, review, evaluation | `categorization.engine` |
 | `research` | SEC submissions + XBRL facts, filing index (Postgres FTS), FRED with vintages, grounded assistant, offline replay | `edgar`, `filings`, `fred`, `assistant.service` |
-| `jobs` | Postgres job queue (`ops.job`), worker loop, handler registry | `queue`, `worker`, `registry.default_registry` |
+| `jobs` | Postgres job queue (`ops.job`), worker loop, handler registry | `queue`, `worker`, `worker.default_registry` |
 | `backup` | encrypted backup/restore, purge, raw-source retention, CLI | `archive`, `cli`, `purge`, `retention` |
 | `demo` | seeded synthetic dataset generator and API-only demo ingest | `generator`, `ingest.ingest_demo` |
 | `api` | HTTP routes under `/api/v1` (one module per feature) | `router.api_v1` |
