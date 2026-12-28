@@ -103,8 +103,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # `git add -N` makes the diff show files that are new.
       - name: Generated API types are up to date
-        run: pnpm gen:api && git diff --exit-code -- src/api/schema.d.ts
+        run: pnpm gen:api && git add -N src/api && git diff --exit-code -- src/api
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck

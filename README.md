@@ -237,10 +237,12 @@ on Windows, set `TESTCONTAINERS_RYUK_DISABLED=true` (the fixture stops its conta
 
 ```bash
 cd backend && python -m uv run python scripts/export_openapi.py   # -> frontend/src/api/openapi.json
-cd frontend && pnpm gen:api                                        # -> frontend/src/api/schema.d.ts
+cd frontend && pnpm gen:api                                        # -> frontend/src/api/schema.d.ts, generated/
 ```
 
-Commit both files whenever an API contract changes; CI fails if either file is stale.
+Commit all of them whenever an API contract changes; CI fails if a file is stale. `generated/` comes
+from [Orval](https://orval.dev/) (`frontend/orval.config.ts`) and holds types, request functions and
+React Query options for the features that have moved to it. Do not edit it.
 
 ## API conventions
 
