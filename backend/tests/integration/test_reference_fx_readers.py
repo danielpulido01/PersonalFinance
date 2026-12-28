@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.core.models import Currency
+from app.core.models import Currency, Instrument
 from app.core.workspaces import create_workspace
 from app.finance.cashflow import CashFlowReport, cash_flow_report
 from app.finance.networth import NetWorthReport, net_worth_report
@@ -35,7 +35,7 @@ from app.portfolio.analytics.service import (
     compute_portfolio_performance,
     gather_performance_inputs,
 )
-from app.portfolio.models import BrokerEvent, Instrument
+from app.portfolio.models import BrokerEvent
 from app.portfolio.valuation_service import compute_valuation
 
 pytestmark = pytest.mark.integration

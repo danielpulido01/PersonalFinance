@@ -31,7 +31,6 @@ from app.backup.keys import check_backup_dir, load_backup_key
 from app.backup.purge import CONFIRMATION_PHRASE, REMNANTS, purge_all
 from app.backup.retention import (
     AUDITABILITY_WARNING,
-    RAW_EXPIRED_REF,
     RETENTION_JOB_TYPE,
     enqueue_retention,
 )
@@ -41,6 +40,7 @@ from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, error_responses
 from app.ingestion.models import SourceFile
+from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.queue import enqueue_exclusive, latest_job
 from app.providers import (
     ConnectorFreshness,

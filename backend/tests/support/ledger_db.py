@@ -10,9 +10,9 @@ from decimal import Decimal
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
+from app.core.models import Instrument
 from app.ledger.accounts import create_account
 from app.market_data.models import FxRate, PriceKind
-from app.portfolio.models import Instrument
 from tests.support.ledger import CHART
 
 DAY = date(2026, 3, 15)

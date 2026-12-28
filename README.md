@@ -224,6 +224,7 @@ pnpm dev        # http://127.0.0.1:5173, proxies /api to http://127.0.0.1:8000
 python -m uv run ruff check .
 python -m uv run ruff format --check .
 python -m uv run mypy app
+python -m uv run lint-imports
 python -m uv run pytest                     # unit + integration (Docker required for the latter)
 python -m uv run pytest -m "not integration" # unit only
 

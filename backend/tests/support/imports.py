@@ -20,7 +20,7 @@ from app.ingestion.examples import USD_CARD
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import ImportProfileConfig
 from app.jobs import runner
-from app.jobs.registry import default_registry
+from app.jobs.worker import default_registry
 from app.ledger.accounts import create_account
 from app.ledger.enums import AccountSubtype, AccountType
 from tests.support.api import api_client as api_client  # re-exported for existing importers

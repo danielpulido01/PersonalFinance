@@ -40,7 +40,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.db import transaction
-from app.core.models import Workspace
+from app.core.models import Instrument, Workspace
 from app.ingestion.models import SourceEvent
 from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
@@ -49,7 +49,7 @@ from app.ledger.models import Account
 from app.ledger.opening_balances import post_opening_balance
 from app.ledger.service import post_entry
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
-from app.portfolio.models import BrokerEvent, Instrument
+from app.portfolio.models import BrokerEvent
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
