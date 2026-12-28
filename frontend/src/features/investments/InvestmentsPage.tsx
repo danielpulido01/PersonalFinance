@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useDateRangeParams } from "../../shared/dateRange";
 import { queryState } from "../../shared/asyncState";
+import { errorText } from "../../shared/errors";
 import { useReportCurrency } from "../../shared/reportCurrency";
 import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { AllocationCard } from "./AllocationCard";
@@ -16,7 +17,7 @@ import { PnlCard } from "./PnlCard";
  * currency. The period lives in the URL (`?start=&end=&currency=`); holdings are as of `end`.
  */
 export function InvestmentsPage() {
-  const { currency, ready } = useReportCurrency();
+  const { currency, ready, homeError, retryHome } = useReportCurrency();
   const today = useMemo(() => new Date(), []);
   const presets = useMemo(() => periodPresets(today), [today]);
   const {
@@ -67,15 +68,28 @@ export function InvestmentsPage() {
           The start date must be before the end date.
         </p>
       )}
-      <div className="overview-grid">
-        <PortfolioValueCard state={holdingsState} />
-        <FlowsGainCard state={performanceState} />
-        <HoldingsTable state={holdingsState} />
-        <CashTable state={holdingsState} />
-        <AllocationCard state={performanceState} />
-        <PerformanceCard state={performanceState} />
-        <PnlCard state={performanceState} symbols={symbols} />
-      </div>
+      {ready && currency === null ? (
+        // These reports need a currency (the finance reports default to the home currency).
+        <>
+          <p role="alert" className="error">
+            The home currency could not be loaded: {errorText(homeError)} Choose USD or CRC as the
+            report currency, or try again.
+          </p>
+          <button type="button" onClick={retryHome}>
+            Try again
+          </button>
+        </>
+      ) : (
+        <div className="overview-grid">
+          <PortfolioValueCard state={holdingsState} />
+          <FlowsGainCard state={performanceState} />
+          <HoldingsTable state={holdingsState} />
+          <CashTable state={holdingsState} />
+          <AllocationCard state={performanceState} />
+          <PerformanceCard state={performanceState} />
+          <PnlCard state={performanceState} symbols={symbols} />
+        </div>
+      )}
       {/* TODO(WI-S03): deeper returns (MWR/XIRR, volatility, drawdown, benchmark) plug in here. */}
     </section>
   );

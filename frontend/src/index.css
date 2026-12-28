@@ -984,6 +984,9 @@ summary:hover {
   gap: 1.5rem;
   margin-top: 1rem;
 }
+.macro-series {
+  min-width: 0;
+}
 .macro-figure figcaption {
   display: grid;
   margin-bottom: 0.5rem;

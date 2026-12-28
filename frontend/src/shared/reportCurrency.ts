@@ -24,6 +24,9 @@ export function useReportCurrency(): {
   explicit: boolean;
   /** False only while the default (home) currency is still being looked up. */
   ready: boolean;
+  /** Why the home currency could not be loaded, if it was needed and failed. */
+  homeError: Error | null;
+  retryHome: () => void;
   setCurrency: (next: ReportCurrency) => void;
 } {
   const [params] = useSearchParams();
@@ -35,6 +38,8 @@ export function useReportCurrency(): {
     currency: fromUrl ?? home,
     explicit: fromUrl !== null,
     ready: fromUrl !== null || !workspace.isPending,
+    homeError: fromUrl === null && home === null ? workspace.error : null,
+    retryHome: () => void workspace.refetch(),
     setCurrency: (next) => {
       patchParams({ [CURRENCY_PARAM]: next }, { replace: true });
     },

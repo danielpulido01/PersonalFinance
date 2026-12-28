@@ -315,6 +315,47 @@ describe("InvestmentsPage", () => {
     expect(screen.getByText(/Cash could not be loaded/)).toBeInTheDocument();
   });
 
+  it("says that the home currency is unknown instead of loading forever, and can retry", async () => {
+    let fails = true;
+    const fetchMock = stubApi(
+      handlers({
+        "GET /api/v1/workspace": () =>
+          fails
+            ? json(
+                { code: "internal", message: "Synthetic failure.", field: null, request_id: "r1" },
+                500,
+              )
+            : json(WORKSPACE),
+      }),
+    );
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The home currency could not be loaded: Synthetic failure.",
+    );
+    expect(screen.queryByRole("status", { name: /^Loading/ })).not.toBeInTheDocument();
+    // The API needs a currency for these reports, so nothing is asked without one.
+    expect(urlsFor(fetchMock, "/portfolio/holdings")).toHaveLength(0);
+
+    fails = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("table", { name: "Holdings" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("reports in a chosen currency when the home currency could not be loaded", async () => {
+    stubApi(
+      handlers({
+        "GET /api/v1/workspace": () =>
+          json({ code: "internal", message: "Synthetic failure.", field: null }, 500),
+      }),
+    );
+    renderPage();
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "CRC" }));
+    expect(await screen.findByRole("table", { name: "Holdings" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows an empty holdings state", async () => {
     stubApi(
       handlers({
