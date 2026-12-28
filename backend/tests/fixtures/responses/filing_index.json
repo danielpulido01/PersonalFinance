@@ -1,0 +1,65 @@
+{
+  "cik": "0000990001",
+  "index_version": "x1-c1500-o200",
+  "mode": "synchronous",
+  "results": [
+    {
+      "accession": "0000990001-24-000010",
+      "form": "10-K",
+      "filed_date": "2024-02-14",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm",
+      "status": "indexed",
+      "reason": null,
+      "revision_id": "<id 1>",
+      "content_hash": "<sha256>",
+      "public_blob_ref": "sha256:<sha256>",
+      "retrieved_at": "<time>",
+      "origin": "network",
+      "chunk_count": 9,
+      "sections": [
+        "Item 1",
+        "Item 1A",
+        "Item 7",
+        "Item 7A",
+        "Item 8"
+      ]
+    },
+    {
+      "accession": "0000990001-23-000020",
+      "form": "10-Q",
+      "filed_date": "2023-05-05",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000020/syn-10q2023q1.htm",
+      "status": "indexed",
+      "reason": null,
+      "revision_id": "<id 2>",
+      "content_hash": "<sha256>",
+      "public_blob_ref": "sha256:<sha256>",
+      "retrieved_at": "<time>",
+      "origin": "network",
+      "chunk_count": 4,
+      "sections": [
+        "Part I Item 1",
+        "Part I Item 2",
+        "Part II Item 1A"
+      ]
+    },
+    {
+      "accession": "0000990001-23-000010",
+      "form": "10-K",
+      "filed_date": "2023-02-15",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm",
+      "status": "indexed",
+      "reason": null,
+      "revision_id": "<id 3>",
+      "content_hash": "<sha256>",
+      "public_blob_ref": "sha256:<sha256>",
+      "retrieved_at": "<time>",
+      "origin": "network",
+      "chunk_count": 3,
+      "sections": [
+        "Item 1",
+        "Item 1A"
+      ]
+    }
+  ]
+}

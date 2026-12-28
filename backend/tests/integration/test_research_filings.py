@@ -41,6 +41,7 @@ from app.research.models import (
 from tests.support import filing_fixtures as ff
 from tests.support import sec_fixtures as fx
 from tests.support.api import api_client, make_settings
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 
@@ -144,6 +145,7 @@ def test_index_stores_revision_public_blob_and_chunks(
     _synced(api)
     body = _index(api, ALL_DOCS)
     assert body["index_version"] == DEFAULT_CHUNK_CONFIG.index_version
+    assert_body("filing_index", body)
     results = {r["accession"]: r for r in body["results"]}
     assert [r["status"] for r in body["results"]] == ["indexed"] * 3
     main = results[fx.W_10K_2023]
