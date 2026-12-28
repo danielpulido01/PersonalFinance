@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../App";
-import { createQueryClient } from "../../api/queryClient";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 
 const SESSION = {
   username: "owner",
@@ -22,7 +22,7 @@ const SESSION = {
 
 function renderAt(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<App router={router} queryClient={createQueryClient()} />);
+  render(<App router={router} queryClient={createTestQueryClient()} />);
   return router;
 }
 
@@ -166,5 +166,77 @@ describe("logout", () => {
     );
     expect(logoutCall?.[1]?.headers).toMatchObject({ "X-CSRF-Token": "csrf-synthetic-token" });
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+  });
+});
+
+describe("expired session", () => {
+  const expired = () =>
+    json(
+      {
+        code: "unauthorized",
+        message: "Authentication is required.",
+        field: null,
+        request_id: null,
+      },
+      401,
+    );
+  const REVIEW_PAGE = { items: [], next_cursor: null };
+
+  function stubExpiring() {
+    let authenticated = true;
+    const guarded = (body: unknown) => () => (authenticated ? json(body) : expired());
+    const fetchMock = stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated }),
+      "GET /api/v1/workspace": guarded(SESSION.workspace),
+      "GET /api/v1/transactions/review": guarded(REVIEW_PAGE),
+      "GET /api/v1/categories": guarded([]),
+      "GET /api/v1/accounts": guarded([]),
+      "GET /api/v1/research/watchlist": guarded([]),
+      "GET /api/v1/research/macro/CPIAUCSL": expired,
+      "GET /api/v1/research/macro/FEDFUNDS": expired,
+      "GET /api/v1/research/macro/DGS10": expired,
+      "POST /api/v1/transactions/review/apply-suggestions": guarded({ applied: [], skipped: 0 }),
+    });
+    const statusChecks = () =>
+      fetchMock.mock.calls.filter(([url]) => (url as string).endsWith("/auth/status")).length;
+    return {
+      statusChecks,
+      expire: () => {
+        authenticated = false;
+      },
+    };
+  }
+
+  it("leads to login when a page can no longer load its data", async () => {
+    const session = stubExpiring();
+    const router = renderAt("/transactions");
+    expect(await screen.findByText(/No transactions match/)).toBeInTheDocument();
+    session.expire();
+    await userEvent.click(screen.getByRole("link", { name: "Research" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+    expect(router.state.location.state).toEqual({ from: "/research" });
+  });
+
+  it("leads to login when an action is refused", async () => {
+    const session = stubExpiring();
+    const router = renderAt("/transactions");
+    expect(await screen.findByText(/No transactions match/)).toBeInTheDocument();
+    session.expire();
+    await userEvent.click(screen.getByRole("button", { name: "Accept all suggestions" }));
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("checks the session once for several refused requests, and does not loop", async () => {
+    // The page is refused although the session check still says it is valid.
+    const session = stubExpiring();
+    renderAt("/research");
+    await screen.findByRole("heading", { level: 1, name: "Research" });
+    await waitFor(() => {
+      expect(session.statusChecks()).toBe(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(session.statusChecks()).toBe(2);
   });
 });

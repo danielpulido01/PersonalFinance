@@ -2,8 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { createQueryClient } from "../../api/queryClient";
 import { json, stubApi } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 import type {
   ChunkDetail,
   IssuerFacts,
@@ -205,7 +205,7 @@ function renderPage(overrides: Record<string, () => Response> = {}) {
     ...overrides,
   });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <ResearchPage />
     </QueryClientProvider>,
   );

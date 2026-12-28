@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { createQueryClient } from "../../api/queryClient";
 import { json, stubApi } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 import type { CategoryRead, LineageRead, ReviewItem, ReviewPage } from "./api";
 import { TransactionsPage } from "./TransactionsPage";
 
@@ -125,7 +125,7 @@ function page(items: ReviewItem[]): ReviewPage {
 
 function renderPage() {
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <TransactionsPage />
     </QueryClientProvider>,
   );
