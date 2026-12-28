@@ -67,7 +67,7 @@ from app.ingestion.review import (
     build_staged_rows,
     finish_parse,
 )
-from app.intelligence.categorization.service import annotate_staged_rows
+from app.intelligence.categorization.suggestions import annotate_staged_rows
 from app.jobs.models import Job
 from app.jobs.queue import enqueue, job_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError

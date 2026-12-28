@@ -20,7 +20,7 @@ from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import MoneyStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor
-from app.intelligence.categorization import service
+from app.intelligence.categorization import categorizing, lineage, review
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 
 router = APIRouter(prefix="/transactions/review", tags=["transactions"])
@@ -53,7 +53,7 @@ class ReviewItemRead(BaseModel):
     category_id: uuid.UUID | None
     category_path: str | None
     flow_group: str | None
-    review_status: service.ReviewStatus
+    review_status: review.ReviewStatus
     feedback_method: str | None = Field(
         description="Latest confirmation: manual, rule_accepted or keyword_accepted."
     )
@@ -64,7 +64,7 @@ class ReviewItemRead(BaseModel):
     lineage: ReviewLineage
 
     @classmethod
-    def of(cls, item: service.ReviewItem) -> ReviewItemRead:
+    def of(cls, item: review.ReviewItem) -> ReviewItemRead:
         e = item.event
         p = e.canonical_payload
 
@@ -111,7 +111,7 @@ def _filters(
     account_id: uuid.UUID | None,
     category_id: uuid.UUID | None,
     uncategorized: bool,
-) -> service.ReviewFilters:
+) -> review.ReviewFilters:
     if start_date and end_date and start_date > end_date:
         raise AppError(
             "invalid_date_range", "start_date must not be after end_date.", status_code=422
@@ -123,7 +123,7 @@ def _filters(
             status_code=422,
             field="uncategorized",
         )
-    return service.ReviewFilters(
+    return review.ReviewFilters(
         start_date=start_date,
         end_date=end_date,
         account_id=account_id,
@@ -152,7 +152,7 @@ def list_review(
     filters = _filters(start_date, end_date, account_id, category_id, uncategorized)
     after = decode_cursor(cursor, DateIdCursor) if cursor else None
     with db.begin():
-        items, last = service.review_items(db, workspace.id, filters, after=after, limit=limit)
+        items, last = review.review_items(db, workspace.id, filters, after=after, limit=limit)
         out = [ReviewItemRead.of(i) for i in items]
         next_cursor = (
             encode_cursor(DateIdCursor(d=last.event.booked_date, id=last.event.id))
@@ -180,7 +180,7 @@ class CategorizeRead(BaseModel):
     changed: bool = Field(description="False when the entry already had this category.")
 
     @classmethod
-    def of(cls, r: service.CategorizeResult) -> CategorizeRead:
+    def of(cls, r: categorizing.CategorizeResult) -> CategorizeRead:
         return cls(
             event_id=r.event_id,
             entry_id=r.entry_id,
@@ -198,7 +198,7 @@ def categorize(
     """Accept the suggestion or override it. Choosing a category other than the suggestion is
     recorded as a manual label that rules never overwrite."""
     with db.begin():
-        result = service.categorize_event(
+        result = categorizing.categorize_event(
             db,
             workspace.id,
             event_id,
@@ -234,7 +234,7 @@ def apply_suggestions(
     Categorized and manually labelled events are never changed by rules."""
     filters = _filters(body.start_date, body.end_date, body.account_id, None, True)
     if body.event_ids is not None:
-        filters = service.ReviewFilters(
+        filters = review.ReviewFilters(
             start_date=filters.start_date,
             end_date=filters.end_date,
             account_id=filters.account_id,
@@ -242,7 +242,7 @@ def apply_suggestions(
             event_ids=tuple(body.event_ids),
         )
     with db.begin():
-        result = service.apply_suggestions(db, workspace.id, filters)
+        result = categorizing.apply_suggestions(db, workspace.id, filters)
         out = ApplySuggestionsRead(
             applied=[CategorizeRead.of(r) for r in result.applied], skipped=result.skipped
         )
@@ -293,7 +293,7 @@ def get_lineage(event_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession)
     """Source lineage: import batch, staged row, journal entries (incl. corrections), feedback.
     No raw file content, file names or account numbers are returned."""
     with db.begin():
-        lin = service.lineage(db, workspace.id, event_id)
+        lin = lineage.lineage(db, workspace.id, event_id)
         e, b, f, r = lin.event, lin.batch, lin.source_file, lin.staged_row
         return LineageRead(
             event_id=e.id,

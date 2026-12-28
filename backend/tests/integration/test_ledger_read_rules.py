@@ -35,13 +35,9 @@ from app.ingestion.account_reconciliation import account_reconciliation
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
 from app.ingestion.reconciliation import compute_batch_reconciliation, current_opening_anchor
-from app.intelligence.categorization.service import (
-    ReviewFilters,
-    ReviewItem,
-    categorize_event,
-    create_category,
-    review_items,
-)
+from app.intelligence.categorization.categories import create_category
+from app.intelligence.categorization.categorizing import categorize_event
+from app.intelligence.categorization.review import ReviewFilters, ReviewItem, review_items
 from app.ledger import queries
 from app.ledger.accounts import create_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
