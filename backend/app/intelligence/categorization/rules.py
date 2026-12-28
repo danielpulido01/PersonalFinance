@@ -10,16 +10,17 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
+from app.core.clock import utcnow
+from app.core.errors import AppError
 from app.core.scoped import get_scoped
 from app.intelligence.categorization.categories import (
     _active_category,
     _clean_name,
     ensure_categories,
 )
-from app.intelligence.categorization.common import _err, _now
 from app.intelligence.categorization.engine import validate_keywords
 from app.intelligence.models import CategoryRule
-from app.ledger.common import audit
 from app.ledger.enums import AccountSubtype
 
 
@@ -41,8 +42,11 @@ def _validated(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> di
         try:
             AccountSubtype(data.account_subtype)
         except ValueError:
-            raise _err(
-                "invalid_subtype", "Unknown account subtype.", field="account_subtype"
+            raise AppError(
+                "invalid_subtype",
+                "Unknown account subtype.",
+                status_code=422,
+                field="account_subtype",
             ) from None
     _active_category(session, workspace_id, data.category_id, "category_id")
     return {
@@ -96,7 +100,7 @@ def create_rule(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> C
     ensure_categories(session, workspace_id)
     values = _validated(session, workspace_id, data)
     if _rule_name_taken(session, workspace_id, values["name"]):
-        raise _err("rule_exists", "A rule with this name already exists.", status=409)
+        raise AppError("rule_exists", "A rule with this name already exists.", status_code=409)
     rule = CategoryRule(workspace_id=workspace_id, version=1, **values)
     session.add(rule)
     session.flush()
@@ -107,10 +111,10 @@ def create_rule(session: Session, workspace_id: uuid.UUID, data: RuleInput) -> C
 
 def _check_version(rule: CategoryRule, expected_version: int) -> None:
     if rule.version != expected_version:
-        raise _err(
+        raise AppError(
             "revision_conflict",
             "The rule changed since it was loaded; reload it.",
-            status=409,
+            status_code=409,
             field="version",
         )
 
@@ -128,11 +132,11 @@ def update_rule(
     _check_version(rule, expected_version)
     values = _validated(session, workspace_id, data)
     if _rule_name_taken(session, workspace_id, values["name"], exclude=rule.id):
-        raise _err("rule_exists", "A rule with this name already exists.", status=409)
+        raise AppError("rule_exists", "A rule with this name already exists.", status_code=409)
     for key, value in values.items():
         setattr(rule, key, value)
     rule.version += 1
-    rule.updated_at = _now()
+    rule.updated_at = utcnow()
     session.flush()
     audit(session, workspace_id, "category_rule.updated", "category_rule", rule.id, actor="owner")
     return rule
@@ -146,7 +150,7 @@ def deactivate_rule(
     if rule.active:
         rule.active = False
         rule.version += 1
-        rule.updated_at = _now()
+        rule.updated_at = utcnow()
         session.flush()
         audit(
             session,

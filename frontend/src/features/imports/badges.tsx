@@ -1,7 +1,6 @@
-import type { components } from "../../api/schema";
+import type { ReactNode } from "react";
+import { Instant } from "../../shared/ui/Instant";
 import type { ImportStage, Job } from "./api";
-
-type ReconciliationStatus = components["schemas"]["ReconciliationStatus"];
 
 const STAGE_LABEL: Record<ImportStage, string> = {
   uploaded: "Uploaded",
@@ -18,39 +17,21 @@ export function StageBadge({ status }: { status: ImportStage }) {
   return <span className={`badge badge-stage-${status}`}>{STAGE_LABEL[status]}</span>;
 }
 
-const RECON_LABEL: Record<ReconciliationStatus, string> = {
-  pending: "Reconciliation pending",
-  // Missing balances are never reported as reconciled (blueprint section 4, step 7).
-  unverified: "Unverified",
-  reconciled: "Reconciled",
-  discrepancy: "Discrepancy",
-};
-
-export function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
-  return (
-    <span
-      className={`badge badge-recon-${status}${status === "unverified" ? " badge-missing" : ""}`}
-    >
-      {RECON_LABEL[status]}
-    </span>
-  );
-}
-
-function formatTime(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
-
 /** Parse job state including retry information (attempt n of max, next attempt time). */
 export function JobStatus({ job }: { job: Job | null }) {
   if (!job) return <span className="muted">No parse job recorded.</span>;
   const retrying = job.state === "queued" && job.attempts > 0;
-  let text: string;
+  let text: ReactNode;
   switch (job.state) {
     case "queued":
-      text = retrying
-        ? `Retrying: attempt ${job.attempts} of ${job.max_attempts} failed (${job.error_code ?? "error"}); next attempt ${formatTime(job.next_run_at)}`
-        : "Queued for parsing";
+      text = retrying ? (
+        <>
+          {`Retrying: attempt ${job.attempts} of ${job.max_attempts} failed (${job.error_code ?? "error"}); next attempt `}
+          <Instant value={job.next_run_at} />
+        </>
+      ) : (
+        "Queued for parsing"
+      );
       break;
     case "running":
       text = `Parsing (attempt ${job.attempts} of ${job.max_attempts})`;

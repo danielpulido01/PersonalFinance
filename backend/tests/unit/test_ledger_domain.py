@@ -6,6 +6,8 @@ All amounts are synthetic.
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -24,7 +26,6 @@ from app.ledger.domain import (
     ResolvedPosting,
     assert_balanced,
     book_imbalance,
-    grouped_sums,
     resolve_postings,
     reversed_postings,
     rounding_line,
@@ -259,15 +260,27 @@ def test_generated_journals_balance_and_stay_balanced_after_reversal(
     assert reversed_postings(mirror) == journal
 
 
+def _grouped_sums(
+    postings: Iterable[ResolvedPosting],
+) -> dict[tuple[uuid.UUID, str], tuple[Decimal, Decimal]]:
+    """``(account_id, currency) -> (native sum, book sum)``."""
+    out: dict[tuple[uuid.UUID, str], list[Decimal]] = defaultdict(lambda: [Decimal(0), Decimal(0)])
+    for p in postings:
+        acc = out[(p.account_id, p.currency)]
+        acc[0] += p.signed_amount_native
+        acc[1] += p.signed_amount_book
+    return {k: (v[0], v[1]) for k, v in out.items()}
+
+
 @settings(max_examples=200, deadline=None)
 @given(balanced_journal())
 def test_grouped_sums_preserved_and_cancelled_by_reversal(journal: list[ResolvedPosting]) -> None:
-    original = grouped_sums(journal)
-    mirror = grouped_sums(reversed_postings(journal))
+    original = _grouped_sums(journal)
+    mirror = _grouped_sums(reversed_postings(journal))
     assert original.keys() == mirror.keys()
     for key, (native, book) in original.items():
         assert mirror[key] == (-native, -book)
-    combined = grouped_sums([*journal, *reversed_postings(journal)])
+    combined = _grouped_sums([*journal, *reversed_postings(journal)])
     assert all(v == (Decimal(0), Decimal(0)) for v in combined.values())
     # Total book value across groups is preserved (zero) for any grouping.
     assert sum((b for _n, b in original.values()), Decimal(0)) == 0

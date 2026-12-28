@@ -8,7 +8,8 @@ from them.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from bisect import bisect_left, bisect_right
+from collections.abc import Collection, Iterable, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -154,30 +155,55 @@ def load_as_of_candidates(
     When nothing is dated on or before ``as_of``, the earliest future date is returned so the
     pure lookup can report ``only_future_observations`` instead of ``no_observation``.
     """
+    return load_candidates_by_day(session, pair, [as_of], kinds, source=source)[as_of]
+
+
+def load_candidates_by_day(
+    session: Session,
+    pair: CurrencyPair,
+    days: Iterable[date],
+    kinds: Iterable[PriceKind],
+    *,
+    source: str | None = None,
+) -> dict[date, list[FxObservation]]:
+    """:func:`load_as_of_candidates` for each of ``days``, reading the rates once."""
+    ordered = sorted(set(days))
+    if not ordered:
+        return {}
+    window = timedelta(days=AS_OF_WINDOW_DAYS)
     scope = (_pair_filter(pair), FxRate.price_kind.in_(list(kinds)), *_source_filter(source))
-    base = select(FxRate).where(*scope)
-    latest_day = session.scalar(
-        select(func.max(FxRate.rate_date)).where(*scope, FxRate.rate_date <= as_of)
+    first = session.scalar(
+        select(func.max(FxRate.rate_date)).where(*scope, FxRate.rate_date <= ordered[0])
     )
-    if latest_day is not None:
-        query = base.where(
-            FxRate.rate_date.between(latest_day - timedelta(days=AS_OF_WINDOW_DAYS), as_of)
-        )
+    if first is not None:
+        first -= window
     else:
-        first_future = session.scalar(
-            select(func.min(FxRate.rate_date)).where(*scope, FxRate.rate_date > as_of)
+        first = session.scalar(
+            select(func.min(FxRate.rate_date)).where(*scope, FxRate.rate_date > ordered[0])
         )
-        if first_future is None:
-            return []
-        query = base.where(FxRate.rate_date == first_future)
-    return [to_observation(r) for r in session.scalars(query).all()]
+        if first is None:
+            return {day: [] for day in ordered}
+    rows = session.scalars(
+        select(FxRate)
+        .where(*scope, FxRate.rate_date.between(first, max(first, ordered[-1])))
+        .order_by(FxRate.rate_date)
+    )
+    observations = [to_observation(r) for r in rows]
+    dates = [o.rate_date for o in observations]
+    out = {}
+    for day in ordered:
+        end = bisect_right(dates, day)
+        if end:
+            out[day] = observations[bisect_left(dates, dates[end - 1] - window) : end]
+        else:  # only future rates: the rows of the earliest date
+            out[day] = observations[: bisect_right(dates, dates[0])]
+    return out
 
 
 class FxWindow(StrEnum):
     """How far back :func:`load_reference_fx` reads (a date sets the first day instead)."""
 
     ALL_HISTORY = "all_history"
-    AS_OF = "as_of"
 
 
 def load_reference_fx(
@@ -193,22 +219,34 @@ def load_reference_fx(
     The window decides whether a sparse series is *stale* or *missing* for a report:
 
     * ``ALL_HISTORY`` (cash flow, balances): the latest rate is used however old, labelled stale.
-    * ``AS_OF`` (valuations of one day): the same, but only the days around the newest row are
-      read, and a series that starts later is reported as ``only_future_observations``.
     * a date (performance): rates before it are not loaded, so an event whose latest rate is
       older than that is missing. The observations read are part of the input manifest hash.
+
+    Valuations use :func:`load_reference_fx_by_day`.
     """
     kinds = kinds_for(RateBasis.REFERENCE)
     out: list[FxObservation] = []
     for currency in sorted(set(currencies) - {to_currency}):
         pair = CurrencyPair(currency, to_currency)
-        if window is FxWindow.AS_OF:
-            out += load_as_of_candidates(session, pair, through, kinds)
-            continue
         first = window if isinstance(window, date) else date.min
         rows = load_fx_rows(session, pair, DateRange(first, through))
         out += [to_observation(r) for r in rows if r.price_kind in kinds]
     return out
+
+
+def load_reference_fx_by_day(
+    session: Session, currencies: Iterable[str], to_currency: str, days: Collection[date]
+) -> dict[str, dict[date, list[FxObservation]]]:
+    """Reference observations per currency and day, for valuations of single days.
+
+    The latest rate is used however old, labelled stale, but only the days around it are read. A
+    series that starts later is reported as ``only_future_observations``.
+    """
+    kinds = kinds_for(RateBasis.REFERENCE)
+    return {
+        currency: load_candidates_by_day(session, CurrencyPair(currency, to_currency), days, kinds)
+        for currency in sorted(set(currencies) - {to_currency})
+    }
 
 
 def latest_stored_reference(

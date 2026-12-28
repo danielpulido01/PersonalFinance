@@ -26,6 +26,7 @@ import pytest
 from sqlalchemy import Engine, event, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.service import utcnow
 from app.core.db import transaction
 from app.core.errors import AppError
 from app.core.workspaces import create_workspace
@@ -58,6 +59,7 @@ from app.portfolio.analytics.flows import EntryLeg, EntryLegs
 from app.portfolio.analytics.service import load_entries
 from app.portfolio.broker_import import approve_broker_batch
 from app.portfolio.valuation_service import gather_inputs
+from tests.support.api import assert_app_error
 from tests.support.ledger_db import Chart, build_chart
 
 pytestmark = pytest.mark.integration
@@ -552,13 +554,47 @@ def test_event_without_an_active_booking(
 
     with pytest.raises(AppError) as exc, transaction(session_factory) as s:
         confirm_transfer(s, ws, match_id)
-    assert (exc.value.code, exc.value.status_code) == ("event_not_booked", 409)
+    assert_app_error(
+        exc.value, 409, "event_not_booked", "A transfer leg is not booked in the ledger."
+    )
     with pytest.raises(AppError) as exc, transaction(session_factory) as s:
         categorize_event(s, ws, out, category)
-    assert (exc.value.code, exc.value.status_code) == ("event_not_booked", 409)
+    assert_app_error(
+        exc.value, 409, "event_not_booked", "The transaction has no active journal entry."
+    )
     with transaction(session_factory) as s:  # so it may be booked
         entry = _book(s, ws, cash, "-40", out)
         assert _review(s, ws, out).entry_id == entry
+
+
+def test_a_leg_of_a_confirmed_transfer_cannot_be_confirmed_again(
+    session_factory: Factory, books: Books
+) -> None:
+    ws, cash, card = books.ws, books.chart["cash"], books.chart["card"]
+    with transaction(session_factory) as s:
+        out = _event(s, ws, cash, "-40")
+        done, other = (
+            TransferMatch(
+                workspace_id=ws,
+                event_a=out,
+                event_b=_event(s, ws, card, "40"),
+                match_score=Decimal(1),
+                status=status,
+                confirmed_at=confirmed_at,
+            )
+            for status, confirmed_at in (
+                (TransferMatchStatus.CONFIRMED, utcnow()),
+                (TransferMatchStatus.PROPOSED, None),
+            )
+        )
+        s.add_all([done, other])
+        s.flush()
+        match_id = other.id
+    with pytest.raises(AppError) as exc, transaction(session_factory) as s:
+        confirm_transfer(s, ws, match_id)
+    assert_app_error(
+        exc.value, 409, "event_already_matched", "A leg already belongs to a confirmed transfer."
+    )
 
 
 def test_active_booking_follows_corrections_and_only_categorizing_locks_it(
@@ -628,8 +664,19 @@ def test_shared_queries_at_their_edges(session_factory: Factory, books: Books) -
             instrument_id=instrument,
         )
         _post(s, ws, sale)
-        assert queries.quantities(s, ws, [security], through=_day(30)) == {
-            (security, instrument): 1
+        held = (security, instrument)
+        days = [_day(31), _day(1), _day(10), _day(30)]
+        assert queries.quantities_by_day(s, ws, [security, cash], days) == {
+            _day(1): {},
+            _day(10): {held: 4},
+            _day(30): {held: 1},
+            _day(31): {held: 0},
         }
-        assert queries.quantities(s, ws, [security, cash]) == {(security, instrument): 0}
-        assert queries.quantities(s, ws, []) == {}
+        assert queries.quantities_by_day(s, ws, [], days[:1]) == {_day(31): {}}
+        assert queries.balances_by_day(s, ws, ids, [_day(1), _day(2), _day(15), _day(31)]) == {
+            _day(1): {},
+            _day(2): {cash: 1000},
+            _day(15): {cash: 400, books.netted: 0},
+            _day(31): {cash: 407, books.netted: 0},
+        }
+        assert queries.balances_by_day(s, ws, ids, []) == {}

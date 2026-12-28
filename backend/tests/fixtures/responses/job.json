@@ -1,0 +1,11 @@
+{
+  "id": "<id 1>",
+  "job_type": "import.parse",
+  "state": "succeeded",
+  "attempts": 1,
+  "max_attempts": 5,
+  "next_run_at": "<time>",
+  "error_code": null,
+  "created_at": "<time>",
+  "finished_at": "<time>"
+}

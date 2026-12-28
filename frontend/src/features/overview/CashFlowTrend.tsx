@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { QueryContent, QuerySection } from "../../shared/ui/QuerySection";
+import type { AsyncState } from "../../shared/asyncState";
 import {
   CartesianGrid,
   Legend,
@@ -20,9 +21,10 @@ import {
 import { formatMoney, roundForDisplay } from "../../shared/format/money";
 import type { CashFlowReport, Total } from "./api";
 import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
-import { errorText } from "../../shared/errors";
+import type { DateRange, RangePreset } from "../../shared/dateRange";
+import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { formatPercent } from "../../shared/format/money";
-import { MissingValue, ReasonBadge } from "../../shared/ui/values";
+import { MissingValue, NotAvailable, PartialBadge } from "../../shared/ui/values";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TotalValue } from "./parts";
 
@@ -63,92 +65,46 @@ function TrendTooltip({
   );
 }
 
-export interface DateRange {
-  start: string;
-  end: string;
-}
-
 export function CashFlowTrend({
-  report,
-  isPending,
-  error,
+  state,
   range,
   onRangeChange,
   presets,
 }: {
-  report: CashFlowReport | undefined;
-  isPending: boolean;
-  error: unknown;
+  state: AsyncState<CashFlowReport>;
   range: DateRange;
   onRangeChange: (next: DateRange) => void;
-  presets: { label: string; range: DateRange }[];
+  presets: readonly RangePreset[];
 }) {
-  const invalid = range.start > range.end;
-  let body: ReactNode;
-  if (invalid) {
-    body = (
-      <p role="alert" className="error">
-        The start date must not be after the end date.
-      </p>
-    );
-  } else if (isPending) {
-    body = <Skeleton label="Loading cash flow" lines={6} />;
-  } else if (error || !report) {
-    body = (
-      <p role="alert" className="error">
-        Cash flow could not be loaded: {errorText(error)}
-      </p>
-    );
-  } else if (report.items.length === 0) {
-    body = <p className="muted">No income or spending recorded between these dates.</p>;
-  } else {
-    body = <TrendBody report={report} />;
-  }
   return (
     <section className="card card-main" aria-labelledby="cf-title">
       <h2 id="cf-title">Monthly cash flow</h2>
-      <form
-        className="inline-form range-filter"
-        onSubmit={(e) => {
-          e.preventDefault();
-        }}
-      >
-        <label>
-          From{" "}
-          <input
-            type="date"
-            value={range.start}
-            onChange={(e) => {
-              if (e.target.value) onRangeChange({ ...range, start: e.target.value });
-            }}
-          />
-        </label>
-        <label>
-          To{" "}
-          <input
-            type="date"
-            value={range.end}
-            onChange={(e) => {
-              if (e.target.value) onRangeChange({ ...range, end: e.target.value });
-            }}
-          />
-        </label>
-        <div role="group" aria-label="Range presets" className="presets">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={p.range.start === range.start && p.range.end === range.end}
-              onClick={() => {
-                onRangeChange(p.range);
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </form>
-      {body}
+      <DateRangeFilter
+        range={range}
+        onChange={onRangeChange}
+        presets={presets}
+        presetsLabel="Range presets"
+      />
+      {state.status === "blocked" ? (
+        // The dates are entered here, so the mistake is reported here.
+        <p role="alert" className="error">
+          The start date must not be after the end date.
+        </p>
+      ) : (
+        <QueryContent
+          state={state}
+          loading={<Skeleton label="Loading cash flow" lines={6} />}
+          errorPrefix="Cash flow could not be loaded"
+        >
+          {(report) =>
+            report.items.length === 0 ? (
+              <p className="muted">No income or spending recorded between these dates.</p>
+            ) : (
+              <TrendBody report={report} />
+            )
+          }
+        </QueryContent>
+      )}
     </section>
   );
 }
@@ -166,8 +122,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
         {report.status === "partial" && (
           <>
             {" "}
-            <span className="badge badge-partial">Partial</span> some flows lack an FX rate or are
-            unreconciled
+            <PartialBadge /> some flows lack an FX rate or are unreconciled
           </>
         )}
       </p>
@@ -258,11 +213,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
 export function RateValue({ total }: { total: Total | undefined }) {
   if (!total) return <MissingValue reason="input_unknown" />;
   if (total.status === "not_applicable") {
-    return (
-      <span className="missing-value">
-        N/A <ReasonBadge reason={total.reason ?? "not_applicable"} />
-      </span>
-    );
+    return <NotAvailable reason={total.reason ?? "not_applicable"} />;
   }
   if (total.value === null) return <MissingValue reason={total.reason} />;
   return (
@@ -273,32 +224,23 @@ export function RateValue({ total }: { total: Total | undefined }) {
       {total.status === "partial" && (
         <>
           {" "}
-          <span className="badge badge-partial">Partial</span>
+          <PartialBadge />
         </>
       )}
     </>
   );
 }
 
-export function SavingsRateCard({
-  report,
-  isPending,
-  error,
-}: {
-  report: CashFlowReport | undefined;
-  isPending: boolean;
-  error: unknown;
-}) {
+export function SavingsRateCard({ state }: { state: AsyncState<CashFlowReport> }) {
   return (
-    <section className="card card-side" aria-labelledby="sr-title">
-      <h2 id="sr-title">Savings rate</h2>
-      {isPending ? (
-        <Skeleton label="Loading savings rate" />
-      ) : error || !report ? (
-        <p role="alert" className="error">
-          Savings rate could not be loaded: {errorText(error)}
-        </p>
-      ) : (
+    <QuerySection
+      title="Savings rate"
+      className="card card-side"
+      state={state}
+      loadingLabel="Loading savings rate"
+      errorPrefix="Savings rate could not be loaded"
+    >
+      {(report) => (
         <>
           <p className="headline-value">
             <RateValue total={report.totals.savings_rate} />
@@ -333,6 +275,6 @@ export function SavingsRateCard({
           </dl>
         </>
       )}
-    </section>
+    </QuerySection>
   );
 }

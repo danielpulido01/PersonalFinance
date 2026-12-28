@@ -1,0 +1,11 @@
+{
+  "id": "<id 1>",
+  "job_type": "settings.backup",
+  "state": "queued",
+  "attempts": 0,
+  "max_attempts": 1,
+  "next_run_at": "<time>",
+  "error_code": null,
+  "created_at": "<time>",
+  "finished_at": null
+}

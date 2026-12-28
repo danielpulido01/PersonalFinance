@@ -36,6 +36,26 @@ grep -q '<div id="root"></div>' <<<"$index_html"
 api_headers="$(curl -fsS -D - -o /dev/null "http://127.0.0.1:${API_PORT}/api/v1/health")"
 grep -qi '^cache-control: no-store' <<<"$api_headers"
 
+# The web server lets a file of the largest allowed WI_IMPORT_MAX_FILE_BYTES through to the API, which
+# refuses it here for lack of a session (never 413). Other routes keep the smaller cap. The status
+# decides, not whether the connection was closed before everything was sent.
+upload_status() {
+  head -c "$1" /dev/zero | curl -sS -o /dev/null -w '%{http_code}' \
+    -F "file=@-;filename=synthetic.csv" "http://127.0.0.1:${WEB_PORT}/api/v1/$2" || true
+}
+for route in imports imports/ibkr-flex market-data/import; do
+  status="$(upload_status $((100 * 1024 * 1024)) "$route")"
+  if [ "$status" != 401 ] && [ "$status" != 403 ]; then
+    echo "a 100 MiB upload to $route got $status from the web server" >&2
+    exit 1
+  fi
+done
+status="$(upload_status $((26 * 1024 * 1024)) auth/login)"
+if [ "$status" != 413 ]; then
+  echo "a 26 MiB request to auth/login got $status instead of 413" >&2
+  exit 1
+fi
+
 if docker compose -p "$PROJECT" port postgres 5432 2>/dev/null | grep -qE ':[1-9][0-9]*$'; then
   echo "PostgreSQL is published on the host" >&2
   exit 1

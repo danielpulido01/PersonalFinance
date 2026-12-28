@@ -27,6 +27,7 @@ from app.jobs.models import Job
 from app.ledger.models import EntrySource, JournalEntry, Posting
 from app.market_data.models import FxRate, PriceKind
 from tests.support.api import api_client
+from tests.support.golden import assert_body
 from tests.support.imports import (
     USD_NO_ID,
     card_csv,
@@ -95,11 +96,13 @@ def test_upload_parse_preview_and_job_status(
     drain(session_factory, settings_db)
     job = api.get(f"{V1}/jobs/{body['job']['id']}").json()
     assert job["state"] == "succeeded" and job["attempts"] == 1
+    assert_body("job", job)
 
     batch = api.get(f"{V1}/imports/{body['id']}").json()
     assert batch["status"] == "validated"
     assert batch["counters"]["rows"] == 3 and batch["counters"]["valid"] == 3
     assert batch["reconciliation"]["status"] == "unverified"  # no balances in a card file
+    assert_body("import", batch)
     rows = _rows(api, body["id"])
     assert [r["external_id"] for r in rows] == ["TXN-SYN-0001", "TXN-SYN-0002", "TXN-SYN-0003"]
     assert Decimal(rows[0]["amount"]) == Decimal("-84.17")
@@ -179,6 +182,7 @@ def test_whole_file_error_fails_the_batch(
     )
     code, body = _approve(api, batch)
     assert code == 409 and body["code"] == "import_not_ready"
+    assert body["message"] == "This import cannot be approved in its current state."
 
 
 def test_repeated_column_is_named(
@@ -384,6 +388,8 @@ def test_approval_is_idempotent_and_revision_checked(
     stale = {**batch, "revision": batch["revision"] - 1}
     code, body = _approve(api, stale)
     assert code == 409 and body["code"] == "revision_conflict"
+    assert body["message"] == "The import changed since it was loaded; reload it."
+    assert body["field"] == "revision"
 
     decisions = [{"row_number": 2, "action": "reject"}]
     code, first = _approve(api, batch, decisions=decisions)
@@ -396,6 +402,7 @@ def test_approval_is_idempotent_and_revision_checked(
     assert replay["entry_ids"] == first["entry_ids"]
     code, body = _approve(api, batch)  # different decisions after approval
     assert code == 409 and body["code"] == "already_approved"
+    assert body["message"] == "This import was already approved."
 
     assert _count(session_factory, JournalEntry, JournalEntry.workspace_id == ws) == 2
     rejected = _rows(api, batch["id"], status="rejected")

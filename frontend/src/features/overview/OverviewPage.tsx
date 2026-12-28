@@ -1,18 +1,18 @@
-import { useMemo } from "react";
-import { useSearchParams } from "react-router";
 import { useHealth } from "../../api/health";
-import { InputError } from "../../shared/errors";
+import { useDateRangeParams, type RangePreset } from "../../shared/dateRange";
+import { queryState } from "../../shared/asyncState";
 import { useReportCurrency } from "../../shared/reportCurrency";
+import { useToday } from "../../shared/today";
 import { buildAlerts } from "./alerts";
 import { useCashFlow, useNetWorth, useReconciliations } from "./api";
 import { BalancesTable } from "./BalancesTable";
-import { CashFlowTrend, SavingsRateCard, type DateRange } from "./CashFlowTrend";
+import { CashFlowTrend, SavingsRateCard } from "./CashFlowTrend";
 import { DataQualityAlerts } from "./DataQualityAlerts";
 import { defaultRange } from "./format";
-import { isIsoDate, isoDate } from "../../shared/format/dates";
+import { isoDate } from "../../shared/format/dates";
 import { NetWorthCard } from "./NetWorthCard";
 
-function presetsFor(today: Date): { label: string; range: DateRange }[] {
+function presetsFor(today: Date): RangePreset[] {
   const end = isoDate(today);
   const back = (months: number) => ({
     start: isoDate(new Date(today.getFullYear(), today.getMonth() - (months - 1), 1)),
@@ -32,44 +32,28 @@ function presetsFor(today: Date): { label: string; range: DateRange }[] {
  * currency live in the URL (`?start=&end=&currency=`), never in localStorage.
  */
 export function OverviewPage() {
-  const [params, setParams] = useSearchParams();
   const { currency, ready } = useReportCurrency();
-  const today = useMemo(() => new Date(), []);
-  const fallback = defaultRange(today);
-  const startParam = params.get("start");
-  const endParam = params.get("end");
-  const range: DateRange = {
-    start: isIsoDate(startParam) ? startParam : fallback.start,
-    end: isIsoDate(endParam) ? endParam : fallback.end,
-  };
-
-  function setRange(next: DateRange) {
-    setParams(
-      (prev) => {
-        const out = new URLSearchParams(prev);
-        out.set("start", next.start);
-        out.set("end", next.end);
-        return out;
-      },
-      { replace: true },
-    );
-  }
+  const today = useToday();
+  const { range, valid, setRange } = useDateRangeParams({
+    fallback: defaultRange(today),
+    // Both ends are included, so one day is a range.
+    isValid: (r) => r.start <= r.end,
+  });
 
   const cashFlow = useCashFlow(range.start, range.end, currency, ready);
   const netWorth = useNetWorth(currency, ready);
   const recon = useReconciliations();
   const health = useHealth();
   const alerts = buildAlerts(cashFlow.data, netWorth.data, recon.results);
-  const invalidRange = range.start > range.end;
-  const cfPending = !invalidRange && (!ready || cashFlow.isPending);
-  const cfError = invalidRange
-    ? new InputError("Choose a start date on or before the end date.")
-    : cashFlow.error;
+  const cashFlowState = queryState(
+    cashFlow,
+    valid ? null : "Choose a start date on or before the end date.",
+  );
+  const netWorthState = queryState(netWorth);
   let apiStatus: string;
   if (health.isPending) apiStatus = "Checking API...";
   else if (health.isError) apiStatus = "API unavailable";
   else apiStatus = `API ${health.data.status} (v${health.data.version})`;
-  const nwPending = !ready || netWorth.isPending;
 
   return (
     <section aria-labelledby="overview-title">
@@ -80,27 +64,24 @@ export function OverviewPage() {
         </p>
       </header>
       <div className="overview-grid">
-        <NetWorthCard report={netWorth.data} isPending={nwPending} error={netWorth.error} />
-        <SavingsRateCard report={cashFlow.data} isPending={cfPending} error={cfError} />
+        <NetWorthCard state={netWorthState} />
+        <SavingsRateCard state={cashFlowState} />
         <CashFlowTrend
-          report={cashFlow.data}
-          isPending={cfPending}
-          error={cashFlow.error}
+          state={cashFlowState}
           range={range}
           onRangeChange={setRange}
           presets={presetsFor(today)}
         />
         <DataQualityAlerts
           alerts={alerts}
-          loading={cfPending || nwPending || recon.results.some((r) => r.isPending)}
+          loading={
+            cashFlowState.status === "pending" ||
+            netWorthState.status === "pending" ||
+            recon.results.some((r) => r.isPending)
+          }
           reconciliationFailed={recon.failed || recon.results.some((r) => r.isError)}
         />
-        <BalancesTable
-          report={netWorth.data}
-          isPending={nwPending}
-          error={netWorth.error}
-          reconciliations={recon.results}
-        />
+        <BalancesTable state={netWorthState} reconciliations={recon.results} />
       </div>
       <p role="status" className="muted page-foot">
         {apiStatus}

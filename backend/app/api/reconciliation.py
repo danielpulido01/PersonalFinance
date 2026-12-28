@@ -17,10 +17,10 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import MoneyStr
+from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
 from app.ingestion.account_reconciliation import AccountReconciliation, account_reconciliation
 from app.ingestion.enums import ImportStage, ReconciliationStatus
-from app.ingestion.reconciliation_math import StatementReconciliation
 from app.ledger.models import Account
 
 router = APIRouter(prefix="/accounts", tags=["reconciliation"])
@@ -28,14 +28,14 @@ router = APIRouter(prefix="/accounts", tags=["reconciliation"])
 _ERRORS = error_responses(404)
 
 
-class UnmatchedRowRead(BaseModel):
+class UnmatchedRowRead(ReadModel):
     row_number: int
     status: str = Field(description="Staged row status (rejected, invalid, valid, ...).")
     booked_date: date | None
     amount: MoneyStr | None = Field(description="Ledger sign; null when the row has no amount.")
 
 
-class ReconciliationRead(BaseModel):
+class ReconciliationRead(ReadModel):
     status: ReconciliationStatus
     basis: str = Field(
         description="`booked` once approved (ledger rows); `statement_preview` before approval."
@@ -57,35 +57,8 @@ class ReconciliationRead(BaseModel):
     unmatched_rows: list[UnmatchedRowRead]
     missing_inputs: list[str]
 
-    @classmethod
-    def of(cls, r: StatementReconciliation) -> ReconciliationRead:
-        return cls(
-            status=r.status,
-            basis=r.basis,
-            period_start=r.period_start,
-            period_end=r.period_end,
-            opening_balance=r.opening_balance,
-            closing_balance=r.closing_balance,
-            statement_movement=r.statement_movement,
-            booked_movement=r.booked_movement,
-            expected_closing=r.expected_closing,
-            difference=r.difference,
-            ledger_closing=r.ledger_closing,
-            ledger_difference=r.ledger_difference,
-            unmatched_rows=[
-                UnmatchedRowRead(
-                    row_number=u.row_number,
-                    status=u.status,
-                    booked_date=u.booked_date,
-                    amount=u.amount,
-                )
-                for u in r.unmatched_rows
-            ],
-            missing_inputs=list(r.missing_inputs),
-        )
 
-
-class CheckpointRead(BaseModel):
+class CheckpointRead(ReadModel):
     snapshot_id: uuid.UUID
     as_of_date: date
     kind: str = Field(description="`opening` (balance before the day) or `closing` (end of day).")
@@ -119,22 +92,10 @@ class AccountReconciliationRead(BaseModel):
             status=r.status,
             ledger_balance=r.ledger_balance,
             last_reconciled_date=r.last_reconciled_date,
-            checkpoints=[
-                CheckpointRead(
-                    snapshot_id=c.snapshot_id,
-                    as_of_date=c.as_of_date,
-                    kind=c.kind,
-                    source_file_id=c.source_file_id,
-                    statement_balance=c.statement_balance,
-                    ledger_balance=c.ledger_balance,
-                    difference=c.difference,
-                    status=c.status,
-                )
-                for c in r.checkpoints
-            ],
+            checkpoints=[CheckpointRead.model_validate(c) for c in r.checkpoints],
             statements=[
                 StatementReconciliationRead(
-                    **ReconciliationRead.of(s).model_dump(),
+                    **ReconciliationRead.model_validate(s).model_dump(),
                     import_id=b.id,
                     import_status=b.status,
                 )

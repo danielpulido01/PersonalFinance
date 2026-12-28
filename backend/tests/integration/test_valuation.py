@@ -34,9 +34,8 @@ from app.market_data.providers import DateRange, PriceProvider
 from app.portfolio.models import (
     PositionSnapshot,
     ValuationItem,
-    ValuationRun,
 )
-from app.portfolio.valuation_service import create_valuation_run
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -343,6 +342,7 @@ def test_holdings_value_quantities_and_cash_once_and_compare_snapshot(
     )
     sec = next(i for i in body["items"] if i["kind"] == "security")
     assert sec["quantity"] == "10.000000000000"
+    assert_body("portfolio_holdings", body, random=[sec["symbol"]])
     assert sec["quantity_source"] == "snapshot"
     assert (sec["price"], sec["price_date"], sec["price_source"]) == (
         "60.000000000000",
@@ -419,24 +419,21 @@ def test_valuation_run_is_persisted(
     assert run["input_manifest_hash"] == body["input_manifest_hash"]
     assert run["coverage"]["missing_inputs"][0]["kind"] == "price"
     by_kind = {i["instrument_id"] is None: i for i in run["items"]}
+    run["items"].sort(key=lambda i: i["quality_reason"] or "")  # stored order is by random id
+    assert_body("valuation_run", run)
     assert by_kind[False]["reporting_value"] is None
     assert by_kind[False]["quality_reason"] == "price_missing"
     assert by_kind[True]["reporting_value"] == "300000.00000000"
     assert by_kind[True]["rate_id"] is not None
     assert api.get(f"{V1}/portfolio/valuations/{uuid.uuid4()}").status_code == 404
 
-    with session_factory() as s:
-        persisted = create_valuation_run(s, book.ws, AS_OF, "CRC")
-        s.commit()
-        assert persisted.run.status == "partial"
-        count = len(
-            s.scalars(select(ValuationItem).where(ValuationItem.run_id == persisted.run.id)).all()
-        )
-        assert count == 2
-        assert (
-            s.get_one(ValuationRun, persisted.run.id).input_manifest_hash
-            == body["input_manifest_hash"]
-        )
+    # Persisting the same inputs again is a new run with the same manifest hash.
+    again = api.post(f"{V1}/portfolio/valuations", json={"as_of": "2097-03-31", "currency": "CRC"})
+    assert again.status_code == 201, again.text
+    assert again.json()["run_id"] != body["run_id"]
+    assert again.json()["input_manifest_hash"] == body["input_manifest_hash"]
+    stored = api.get(f"{V1}/portfolio/valuations/{again.json()['run_id']}").json()
+    assert len(stored["items"]) == 2
 
 
 # --------------------------------------------------------------------------- net worth

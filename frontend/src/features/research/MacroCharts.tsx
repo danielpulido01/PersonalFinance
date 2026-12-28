@@ -10,7 +10,8 @@ import {
 import { AXIS, CHART_MARGIN, GRID_COLOR } from "../../shared/ui/chartTheme";
 import { ApiError } from "../../api/client";
 import { MACRO_SERIES, useMacroSeries, type MacroObservations } from "./api";
-import { errorText } from "../../shared/errors";
+import { queryState } from "../../shared/asyncState";
+import { QueryContent } from "../../shared/ui/QuerySection";
 import { SERIES_COLORS, toPoints, type Point } from "./format";
 
 function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: MacroObservations }) {
@@ -97,16 +98,17 @@ export function MacroCharts() {
       <div className="macro-grid">
         {MACRO_SERIES.map((id, i) => {
           const r = results[i];
-          if (!r || r.isPending) return <p key={id}>Loading {id}…</p>;
-          if (r.isError) {
-            const notSynced = r.error instanceof ApiError && r.error.status === 404;
-            return (
-              <p key={id} role={notSynced ? undefined : "alert"}>
-                {id}: {notSynced ? "not synced yet (needs a FRED API key)." : errorText(r.error)}
-              </p>
-            );
+          if (!r) return null;
+          if (r.error instanceof ApiError && r.error.status === 404) {
+            return <p key={id}>{id}: not synced yet (needs a FRED API key).</p>;
           }
-          return <SeriesChart key={id} id={id} data={r.data} />;
+          return (
+            <div key={id} className="macro-series">
+              <QueryContent state={queryState(r)} loading={<p>Loading {id}…</p>} errorPrefix={id}>
+                {(data) => <SeriesChart id={id} data={data} />}
+              </QueryContent>
+            </div>
+          );
         })}
       </div>
     </section>

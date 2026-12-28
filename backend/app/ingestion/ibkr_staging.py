@@ -35,8 +35,6 @@ from app.ingestion.staging import CreatedImport, stage_validated
 from app.tabular.errors import FileErrorCode, ImportFileError
 
 IBKR_PARSER_VERSION = f"{ADAPTER_NAME}/{ADAPTER_VERSION}"[:32]
-#: Counter keys that survive (re)parsing: sync coverage is recorded when the source is fetched.
-PRESERVED_COUNTERS = ("sync",)
 
 _BINARY_PREFIXES = (b"PK\x03\x04", b"%PDF", b"MZ", b"\x1f\x8b", b"\x7fELF", b"\x89PNG")
 

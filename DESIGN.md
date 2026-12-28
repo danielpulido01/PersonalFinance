@@ -22,7 +22,7 @@ rounded:
 
 The look comes from *mosaico*, the patterned cement tile floors of Costa Rican houses: mineral pigments, a repeating petal, and a pattern that only closes when every tile is laid.
 
-Tokens live in `frontend/src/index.css`, chart constants in `frontend/src/lib/chartTheme.ts`. Change a value there, not in a component.
+Tokens live in `frontend/src/index.css`, chart constants in `frontend/src/shared/ui/chartTheme.ts`. Change a value there, not in a component.
 
 ## Signature: the coverage floor
 
@@ -61,6 +61,10 @@ One family. Page titles and headline figures use a wider cut (112%); everything 
 ## Amounts
 
 `Amount` shows two decimals and keeps the exact value in its tooltip. A nonzero value that would round to zero is shown in full. Unknown values are an em dash with a reason.
+
+## Dates
+
+Calendar dates, such as a booking date, are shown as they are. Moments, such as an upload, use `Instant`: the workspace's time zone, with the time and the zone in the tooltip. The owner chooses that zone in setup or in Settings; `useToday` gives the current day in it, for example to end a period.
 
 ## Motion
 

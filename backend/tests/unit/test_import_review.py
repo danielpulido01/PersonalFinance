@@ -20,6 +20,7 @@ from app.ingestion.review import (
     review_changed,
 )
 from app.ledger.models import Account
+from tests.support.api import assert_app_error
 
 S = StagedRowStatus
 DUP = {"reason": "fingerprint_match", "matched_source_event_id": None}
@@ -94,4 +95,4 @@ def test_source_is_chosen_by_the_kind_of_batch() -> None:
     assert isinstance(source, StatementSource) and source.account.id == account_id
     with pytest.raises(AppError) as info:
         batch_source_for(_Accounts(), ImportBatch(account_id=None, counters={}))
-    assert info.value.code == "import_not_ready"
+    assert_app_error(info.value, 409, "import_not_ready", "This import has no account.")

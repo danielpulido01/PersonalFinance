@@ -1,0 +1,223 @@
+{
+  "start": "2098-01-31",
+  "end": "2098-02-28",
+  "as_of": "2098-02-28",
+  "report_currency": "USD",
+  "calculation_version": "portfolio-analytics-v2",
+  "status": "complete",
+  "input_manifest_hash": "<sha256>",
+  "data_coverage": {
+    "status": "complete",
+    "start_valuation": "complete",
+    "end_valuation": "complete",
+    "start_value_reason": null,
+    "end_value_reason": null,
+    "external_flows": 2,
+    "external_flows_unknown": 0,
+    "flow_dates": 2,
+    "twr": "available",
+    "twr_missing_dates": [],
+    "allocation_coverage": "complete",
+    "allocation_excluded_lines": 0,
+    "disposals": 1,
+    "disposals_known": 1,
+    "positions": 1,
+    "positions_with_known_unrealized": 1
+  },
+  "missing_inputs": [],
+  "start_value": {
+    "date": "2098-01-31",
+    "value": "1000.00000000",
+    "status": "complete",
+    "known_value": "1000.00000000",
+    "reason": null,
+    "input_manifest_hash": "<sha256>"
+  },
+  "end_value": {
+    "date": "2098-02-28",
+    "value": "1564.00000000",
+    "status": "complete",
+    "known_value": "1564.00000000",
+    "reason": null,
+    "input_manifest_hash": "<sha256>"
+  },
+  "flows": {
+    "net_external_flows": "300.00000000",
+    "contributions": "500.00000000",
+    "withdrawals": "-200.00000000",
+    "count": 2,
+    "unknown": 0,
+    "items": [
+      {
+        "entry_id": "<id 1>",
+        "date": "2098-02-10",
+        "direction": "contribution",
+        "amount": "500.00000000",
+        "native": [
+          {
+            "currency": "USD",
+            "amount": "500.00000000"
+          }
+        ],
+        "reason": null,
+        "fx_stale": false
+      },
+      {
+        "entry_id": "<id 2>",
+        "date": "2098-02-20",
+        "direction": "withdrawal",
+        "amount": "-200.00000000",
+        "native": [
+          {
+            "currency": "USD",
+            "amount": "-200.00000000"
+          }
+        ],
+        "reason": null,
+        "fx_stale": false
+      }
+    ]
+  },
+  "absolute_gain": {
+    "status": "available",
+    "value": "264.00000000",
+    "method": "end_minus_start_minus_net_external_flows",
+    "reason": null
+  },
+  "twr": {
+    "status": "available",
+    "value": "0.2172909511",
+    "method": "twr_exact_end_of_day_flows",
+    "reason": null,
+    "missing_dates": [],
+    "subperiods": [
+      {
+        "start": "2098-01-31",
+        "end": "2098-02-10",
+        "start_value": "1000.00000000",
+        "end_value": "1100.00000000",
+        "flow_at_end": "500.00000000",
+        "period_return": "0.1000000000"
+      },
+      {
+        "start": "2098-02-10",
+        "end": "2098-02-20",
+        "start_value": "1600.00000000",
+        "end_value": "1714.00000000",
+        "flow_at_end": "-200.00000000",
+        "period_return": "0.0712500000"
+      },
+      {
+        "start": "2098-02-20",
+        "end": "2098-02-28",
+        "start_value": "1514.00000000",
+        "end_value": "1564.00000000",
+        "flow_at_end": "0",
+        "period_return": "0.0330250991"
+      }
+    ]
+  },
+  "modified_dietz": {
+    "status": "available",
+    "value": "0.2088135593",
+    "method": "modified_dietz_end_of_day_flows",
+    "reason": null,
+    "is_approximation": true,
+    "disclosure": "Approximation: Modified Dietz weights each external flow by the fraction of calendar days remaining after its day (end-of-day convention) and assumes no valuation inside the period. It is not a time-weighted return and can differ materially when flows are large relative to the portfolio or markets move sharply.",
+    "numerator": "264.00000000",
+    "denominator": "1264.28571429"
+  },
+  "allocation": {
+    "status": "available",
+    "method": "market_value_over_total_positive_known_value",
+    "reason": null,
+    "coverage": "complete",
+    "as_of": "2098-02-28",
+    "denominator": "1564.00000000",
+    "securities_weight": "0.4156010230",
+    "cash_weight": "0.5843989770",
+    "items": [
+      {
+        "kind": "security",
+        "account_id": "<id 3>",
+        "instrument_id": "<id 4>",
+        "symbol": "<random>",
+        "native_currency": "USD",
+        "market_value": "650.00000000",
+        "weight": "0.4156010230"
+      },
+      {
+        "kind": "cash",
+        "account_id": "<id 5>",
+        "instrument_id": null,
+        "symbol": null,
+        "native_currency": "USD",
+        "market_value": "914.00000000",
+        "weight": "0.5843989770"
+      }
+    ],
+    "excluded": []
+  },
+  "pnl": {
+    "disclosure": "Economic FIFO within account and instrument, commissions allocated to cost and proceeds, amounts translated at trade-date reference rates. Not a tax calculation.",
+    "realized": {
+      "status": "available",
+      "value": "91.50000000",
+      "method": "fifo_economic_event_fx",
+      "reason": null,
+      "known_value": "91.50000000",
+      "disposals_total": 1,
+      "disposals_known": 1,
+      "items": [
+        {
+          "trade_id": "<id 6>",
+          "account_id": "<id 3>",
+          "instrument_id": "<id 4>",
+          "trade_date": "2098-02-20",
+          "quantity": "5.000000000000",
+          "net_proceeds": "594.00000000",
+          "allocated_cost": "502.50000000",
+          "realized": "91.50000000",
+          "reason": null
+        }
+      ]
+    },
+    "unrealized": {
+      "status": "available",
+      "value": "147.50000000",
+      "method": "fifo_economic_event_fx",
+      "reason": null,
+      "known_value": "147.50000000",
+      "items": [
+        {
+          "account_id": "<id 3>",
+          "instrument_id": "<id 4>",
+          "symbol": "<random>",
+          "quantity": "5.000000000000",
+          "lot_quantity": "5.000000000000",
+          "market_value": "650.00000000",
+          "basis": "502.50000000",
+          "unrealized": "147.50000000",
+          "reason": null
+        }
+      ]
+    }
+  },
+  "denominators": [
+    {
+      "metric": "allocation",
+      "description": "Sum of known positive market values at end (securities + cash)",
+      "value": "1564.00000000"
+    },
+    {
+      "metric": "twr",
+      "description": "Each sub-period divides by the post-flow value at its start",
+      "value": "1000.00000000"
+    },
+    {
+      "metric": "modified_dietz",
+      "description": "Start value + flows weighted by remaining days fraction",
+      "value": "1264.28571429"
+    }
+  ]
+}

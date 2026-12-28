@@ -61,6 +61,22 @@ test("synthetic demo smoke", async ({ page }) => {
     }
   });
 
+  await test.step("source lineage drawer with the keyboard alone", async () => {
+    await page.goto("/transactions");
+    const opener = page.getByRole("button", { name: "Lineage" }).first();
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Source lineage" });
+    await expect(drawer.getByRole("heading", { name: "Journal entries" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused();
+    // The page behind a modal dialog cannot be reached.
+    await page.keyboard.press("Tab");
+    await expect(page.locator("main :focus:not(dialog, dialog *)")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
   await test.step("confirm a transfer candidate", async () => {
     // TODO(WI-24): drive this through a transfer review screen once one exists; today the
     // confirmation uses the same authenticated API the UI would call (session + CSRF).
@@ -81,7 +97,7 @@ test("synthetic demo smoke", async ({ page }) => {
     await page.goto("/?currency=USD");
     const balances = page.getByRole("region", { name: "Balances by account" });
     const checking = balances.getByRole("row", { name: /Demo dollar checking/ });
-    await expect(checking).toContainText("reconciled");
+    await expect(checking).toContainText("Reconciled");
     await expect(balances.getByRole("columnheader", { name: "In USD" }).first()).toBeVisible();
 
     const switcher = page.getByRole("group", { name: "Report currency" });

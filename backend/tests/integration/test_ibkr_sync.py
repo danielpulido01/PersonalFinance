@@ -37,6 +37,7 @@ from app.jobs.models import Job
 from app.ledger.models import JournalEntry
 from tests.support import ibkr_fixtures as statements
 from tests.support.api import api_client
+from tests.support.golden import assert_body
 from tests.support.ibkr_flex_ws_fixtures import (
     FAKE_QUERY_ID,
     FAKE_TOKEN,
@@ -174,6 +175,8 @@ def test_sync_success_stages_like_manual_upload(
         "missing_inputs": [],
     }
     imported = api.get(f"{V1}/imports/{sync['import_id']}").json()
+    assert_body("ibkr_sync", sync)
+    assert_body("ibkr_import", imported)
     assert imported["status"] == "validated"  # broker staging (WI-15): nothing needs review
     assert imported["account_id"] is None
     assert imported["job"]["state"] == "succeeded"

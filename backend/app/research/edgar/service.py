@@ -27,6 +27,7 @@ from sqlalchemy import Table, case, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.research.edgar.cik import (
     COMPANY_TICKERS_URL,
@@ -36,7 +37,7 @@ from app.research.edgar.cik import (
     normalize_ticker,
     submissions_url,
 )
-from app.research.edgar.client import EdgarClient, EdgarNotFoundError, FetchResult, utcnow
+from app.research.edgar.client import EdgarClient, EdgarNotFoundError, FetchResult
 from app.research.edgar.metrics import (
     ALL_METRIC_TAGS,
     TAXONOMY,

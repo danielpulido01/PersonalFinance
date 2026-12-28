@@ -8,6 +8,31 @@ x-backend-env: &backend-env
   WI_LOG_JSON: ${WI_LOG_JSON:-true}
   WI_DATABASE_URL: postgresql+psycopg://${WI_POSTGRES_USER:-wi}:${WI_POSTGRES_PASSWORD:-wi-local-dev-only}@postgres:5432/${WI_POSTGRES_DB:-wealth_intelligence}
 
+# What api and worker read from `.env` on top of that. Blank counts as unset, so the defaults in
+# app/core/config.py apply. Folders, key files and the storage keys need a mount: they are not
+# passed (see the list in .env.example).
+x-app-env: &app-env
+  <<: *backend-env
+  WI_IMPORT_MAX_FILE_BYTES: ${WI_IMPORT_MAX_FILE_BYTES:-}
+  WI_DOCS_ENABLED: ${WI_DOCS_ENABLED:-}
+  WI_WORKER_POLL_INTERVAL_SECONDS: ${WI_WORKER_POLL_INTERVAL_SECONDS:-}
+  WI_SESSION_IDLE_MINUTES: ${WI_SESSION_IDLE_MINUTES:-}
+  WI_SESSION_ABSOLUTE_HOURS: ${WI_SESSION_ABSOLUTE_HOURS:-}
+  WI_COOKIE_SECURE: ${WI_COOKIE_SECURE:-}
+  WI_ALLOWED_ORIGINS: ${WI_ALLOWED_ORIGINS:-}
+  WI_LOGIN_MAX_FAILURES: ${WI_LOGIN_MAX_FAILURES:-}
+  WI_LOGIN_WINDOW_SECONDS: ${WI_LOGIN_WINDOW_SECONDS:-}
+  WI_RAW_RETENTION_DAYS: ${WI_RAW_RETENTION_DAYS:-}
+  WI_FX_STALE_AFTER_DAYS: ${WI_FX_STALE_AFTER_DAYS:-}
+  WI_FRED_API_KEY: ${WI_FRED_API_KEY:-}
+  WI_SEC_USER_AGENT: ${WI_SEC_USER_AGENT:-}
+  WI_SEC_REQUESTS_PER_SECOND: ${WI_SEC_REQUESTS_PER_SECOND:-}
+  WI_SEC_CACHE_TTL_SECONDS: ${WI_SEC_CACHE_TTL_SECONDS:-}
+  WI_IBKR_FLEX_TOKEN: ${WI_IBKR_FLEX_TOKEN:-}
+  WI_IBKR_FLEX_QUERY_ID: ${WI_IBKR_FLEX_QUERY_ID:-}
+  WI_IBKR_FLEX_BASE_URL: ${WI_IBKR_FLEX_BASE_URL:-}
+  WI_IBKR_FLEX_MAX_ATTEMPTS: ${WI_IBKR_FLEX_MAX_ATTEMPTS:-}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -44,7 +69,7 @@ services:
     build: ./backend
     image: wealth-intelligence-backend:local
     restart: unless-stopped
-    environment: *backend-env
+    environment: *app-env
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,7 +85,7 @@ services:
     pull_policy: never
     command: ["python", "-m", "app.jobs.worker"]
     restart: unless-stopped
-    environment: *backend-env
+    environment: *app-env
     depends_on:
       api:
         condition: service_started

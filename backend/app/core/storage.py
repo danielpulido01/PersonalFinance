@@ -22,17 +22,17 @@ from __future__ import annotations
 
 import base64
 import binascii
-import contextlib
 import os
 import re
 import secrets
-import stat
+from collections.abc import Iterator
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.core.config import Settings
+from app.core.files import FILE_MODE, atomic_private_write, ensure_private_dir, restrict_mode
 
 MAGIC = b"WIB1"
 NONCE_BYTES = 12
@@ -40,8 +40,7 @@ KEY_BYTES = 32
 TAG_BYTES = 16
 _AAD_PREFIX = b"wi-blob-v1:"
 _BLOB_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-DIR_MODE = 0o700
-FILE_MODE = 0o600
+_SHARD_RE = re.compile(r"^[0-9a-f]{2}$")
 
 
 class StorageError(Exception):
@@ -102,7 +101,7 @@ def write_key_file(path: Path) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, FILE_MODE)
     with os.fdopen(fd, "w", encoding="ascii") as fh:
         fh.write(generate_key() + "\n")
-    _chmod(path, FILE_MODE)
+    restrict_mode(path, FILE_MODE)
 
 
 def load_blob_key(settings: Settings) -> bytes:
@@ -121,6 +120,33 @@ def load_blob_key(settings: Settings) -> bytes:
     if settings.blob_key is not None:
         return decode_key(settings.blob_key.get_secret_value())
     raise BlobKeyMissingError
+
+
+def blob_path(root: Path, blob_id: str) -> Path:
+    """Where a blob is stored: ``<root>/<first two characters>/<blob id>``.
+
+    The only definition of the folder layout, with :func:`iter_blobs`. Needs no key, so the backup
+    and retention code can use it. Raises :class:`InvalidBlobIdError` for anything but a blob id.
+    """
+    if not isinstance(blob_id, str) or not _BLOB_ID_RE.fullmatch(blob_id):
+        raise InvalidBlobIdError
+    return root / blob_id[:2] / blob_id
+
+
+def iter_blobs(root: Path) -> Iterator[tuple[str, Path]]:
+    """Id and path of every stored blob, in order; temp files and strays are skipped."""
+    if not root.is_dir():
+        return
+    for shard in sorted(root.iterdir()):
+        if not (shard.is_dir() and _SHARD_RE.fullmatch(shard.name)):
+            continue
+        for path in sorted(shard.iterdir()):
+            if (
+                path.is_file()
+                and _BLOB_ID_RE.fullmatch(path.name)
+                and path == blob_path(root, path.name)
+            ):
+                yield path.name, path
 
 
 def open_blob_store(settings: Settings) -> BlobStore:
@@ -142,23 +168,10 @@ class BlobStore:
         nonce = secrets.token_bytes(NONCE_BYTES)
         sealed = MAGIC + nonce + self._aead.encrypt(nonce, data, _aad(blob_id))
         path = self._path(blob_id)
-        _ensure_dir(self.root)
-        _ensure_dir(path.parent)
-        tmp = path.with_name(f".{blob_id}.{secrets.token_hex(4)}.tmp")
-        fd = os.open(
-            tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), FILE_MODE
-        )
-        try:
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(sealed)
-                fh.flush()
-                os.fsync(fh.fileno())
-            _chmod(tmp, FILE_MODE)
-            os.replace(tmp, path)
-        except BaseException:
-            with contextlib.suppress(FileNotFoundError):
-                tmp.unlink()
-            raise
+        ensure_private_dir(self.root)
+        ensure_private_dir(path.parent)
+        with atomic_private_write(path) as fh:
+            fh.write(sealed)
         return blob_id
 
     def get(self, blob_id: str) -> bytes:
@@ -191,26 +204,11 @@ class BlobStore:
     # -- internals -------------------------------------------------------------------------
 
     def _path(self, blob_id: str) -> Path:
-        if not isinstance(blob_id, str) or not _BLOB_ID_RE.fullmatch(blob_id):
-            raise InvalidBlobIdError
-        return self.root / blob_id[:2] / blob_id
+        return blob_path(self.root, blob_id)
 
 
 def _aad(blob_id: str) -> bytes:
     return _AAD_PREFIX + blob_id.encode("ascii")
-
-
-def _ensure_dir(path: Path) -> None:
-    path.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
-    _chmod(path, DIR_MODE)
-
-
-def _chmod(path: Path, mode: int) -> None:
-    """Best-effort permission hardening (no-op where POSIX modes are unsupported)."""
-    with contextlib.suppress(OSError, NotImplementedError):
-        current = stat.S_IMODE(path.stat().st_mode)
-        if current != mode:
-            path.chmod(mode)
 
 
 def _is_within(child: Path, parent: Path) -> bool:

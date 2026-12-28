@@ -210,7 +210,7 @@ def _duplicates(db: DbSession, batch: ImportBatch) -> list[DuplicateRead]:
 
 
 def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRead:
-    base = ReconciliationRead.of(compute_batch_reconciliation(db, batch))
+    base = ReconciliationRead.model_validate(compute_batch_reconciliation(db, batch))
     items = [
         ReconciliationItemRead.model_validate(i)
         for i in batch.counters.get("reconciliation", {}).get("items", [])
@@ -239,7 +239,7 @@ def import_fields(db: DbSession, batch: ImportBatch, *, detail: bool = True) -> 
         "period_end": date.fromisoformat(c["period_end"]) if c.get("period_end") else None,
         "counters": _counters(batch),
         "reconciliation": _reconciliation(db, batch) if detail else None,
-        "job": JobRead.of(job) if job is not None else None,
+        "job": JobRead.model_validate(job) if job is not None else None,
         "duplicate_candidates": _duplicates(db, batch) if detail else [],
     }
 

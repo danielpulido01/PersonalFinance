@@ -18,9 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import error_responses
+from app.core.read_model import ReadModel
 from app.intelligence.categorization import categories, rules
 from app.intelligence.categorization.categories import category_path
-from app.intelligence.models import CategoryRule
 from app.ledger.enums import FlowGroup
 from app.ledger.models import Category
 
@@ -164,7 +164,7 @@ class RuleUpdate(RuleBody):
     version: int = Field(ge=1, description="The version being edited (optimistic concurrency).")
 
 
-class RuleRead(BaseModel):
+class RuleRead(ReadModel):
     id: uuid.UUID
     name: str
     category_id: uuid.UUID
@@ -178,29 +178,12 @@ class RuleRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    @classmethod
-    def of(cls, r: CategoryRule) -> RuleRead:
-        return cls(
-            id=r.id,
-            name=r.name,
-            category_id=r.category_id,
-            keywords=[str(k) for k in r.keywords],
-            priority=r.priority,
-            match_mode=r.match_mode,
-            account_subtype=r.account_subtype,
-            direction=r.direction,
-            active=r.active,
-            version=r.version,
-            created_at=r.created_at,
-            updated_at=r.updated_at,
-        )
-
 
 @rules_router.get("", operation_id="listCategoryRules")
 def list_rules(workspace: CurrentWorkspace, db: DbSession) -> list[RuleRead]:
     """All rules in evaluation order (priority, then name)."""
     with db.begin():
-        return [RuleRead.of(r) for r in rules.list_rules(db, workspace.id)]
+        return [RuleRead.model_validate(r) for r in rules.list_rules(db, workspace.id)]
 
 
 @rules_router.post(
@@ -208,13 +191,13 @@ def list_rules(workspace: CurrentWorkspace, db: DbSession) -> list[RuleRead]:
 )
 def create_rule(body: RuleBody, workspace: CurrentWorkspace, db: DbSession) -> RuleRead:
     with db.begin():
-        return RuleRead.of(rules.create_rule(db, workspace.id, body.to_input()))
+        return RuleRead.model_validate(rules.create_rule(db, workspace.id, body.to_input()))
 
 
 @rules_router.get("/{rule_id}", operation_id="getCategoryRule", responses=_ERRORS)
 def get_rule(rule_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession) -> RuleRead:
     with db.begin():
-        return RuleRead.of(rules.get_rule(db, workspace.id, rule_id))
+        return RuleRead.model_validate(rules.get_rule(db, workspace.id, rule_id))
 
 
 @rules_router.put("/{rule_id}", operation_id="updateCategoryRule", responses=_ERRORS)
@@ -226,7 +209,7 @@ def update_rule(
         rule = rules.update_rule(
             db, workspace.id, rule_id, body.to_input(), expected_version=body.version
         )
-        return RuleRead.of(rule)
+        return RuleRead.model_validate(rule)
 
 
 @rules_router.delete("/{rule_id}", operation_id="deactivateCategoryRule", responses=_ERRORS)
@@ -238,6 +221,6 @@ def deactivate_rule(
 ) -> RuleRead:
     """Deactivate (soft delete) a rule; suggestions stop using it immediately."""
     with db.begin():
-        return RuleRead.of(
+        return RuleRead.model_validate(
             rules.deactivate_rule(db, workspace.id, rule_id, expected_version=version)
         )

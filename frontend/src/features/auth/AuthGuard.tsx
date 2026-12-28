@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from "react-router";
+import { createPath, Navigate, Outlet, useLocation } from "react-router";
 import { useAuthStatus } from "../../api/auth";
 
 /** Renders child routes only for an authenticated owner; otherwise sends to setup or login. */
@@ -16,7 +16,7 @@ export function AuthGuard() {
   }
   if (status.data.setup_required) return <Navigate to="/setup" replace />;
   if (!status.data.authenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to="/login" replace state={{ from: createPath(location) }} />;
   }
   return <Outlet />;
 }

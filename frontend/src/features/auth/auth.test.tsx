@@ -1,10 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi } from "../../test/fetchStub";
+import "../../test/pages";
 import { createTestQueryClient } from "../../test/queryClient";
 
 const SESSION = {
@@ -27,6 +28,7 @@ function renderAt(path: string) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   document.cookie = "wi_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
 });
 
@@ -54,6 +56,29 @@ describe("auth guard", () => {
 });
 
 describe("login", () => {
+  it("returns to the full address that was asked for", async () => {
+    let authenticated = false;
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated }),
+      "POST /api/v1/auth/login": () => {
+        authenticated = true;
+        return json(SESSION);
+      },
+    });
+    const router = renderAt("/investments?start=2026-01-01&end=2026-03-31&currency=CRC#main");
+    await userEvent.type(await screen.findByLabelText("Username"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "synthetic-passphrase");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Investments" }),
+    ).toBeInTheDocument();
+    expect(router.state.location).toMatchObject({
+      pathname: "/investments",
+      search: "?start=2026-01-01&end=2026-03-31&currency=CRC",
+      hash: "#main",
+    });
+  });
+
   it("logs in and returns to the requested page", async () => {
     let authenticated = false;
     const fetchMock = stubApi({
@@ -124,7 +149,66 @@ describe("login", () => {
   });
 });
 
+function setBrowserTimeZone(timeZone: string) {
+  const options = new Intl.DateTimeFormat().resolvedOptions();
+  vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({
+    ...options,
+    timeZone,
+  });
+}
+
+async function submitSetup() {
+  await userEvent.type(await screen.findByLabelText("Username"), "owner");
+  await userEvent.type(screen.getByLabelText("Password"), "synthetic-passphrase");
+  await userEvent.type(screen.getByLabelText("Confirm password"), "synthetic-passphrase");
+  await userEvent.type(screen.getByLabelText("Workspace name"), "Synthetic household");
+  await userEvent.click(screen.getByRole("button", { name: "Create owner" }));
+}
+
 describe("setup", () => {
+  it("proposes the time zone of the browser and sends the one chosen", async () => {
+    setBrowserTimeZone("America/Costa_Rica");
+    let body: unknown;
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: true, authenticated: false }),
+      "POST /api/v1/auth/setup": (init) => {
+        body = JSON.parse(init.body as string);
+        return json(
+          {
+            code: "validation_error",
+            message: "The request failed validation.",
+            field: "timezone",
+            request_id: null,
+          },
+          422,
+        );
+      },
+    });
+    renderAt("/setup");
+    const select = await screen.findByLabelText("Time zone");
+    expect(select).toHaveValue("America/Costa_Rica");
+    await submitSetup();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server does not know this time zone. Choose another one.",
+    );
+    expect(body).toMatchObject({ timezone: "America/Costa_Rica" });
+
+    await userEvent.selectOptions(select, "UTC");
+    await userEvent.click(screen.getByRole("button", { name: "Create owner" }));
+    await waitFor(() => {
+      expect(body).toMatchObject({ timezone: "UTC" });
+    });
+  });
+
+  it("proposes UTC when the browser does not know its time zone", async () => {
+    setBrowserTimeZone("Etc/Unknown");
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: true, authenticated: false }),
+    });
+    renderAt("/setup");
+    expect(await screen.findByLabelText("Time zone")).toHaveValue("UTC");
+  });
+
   it("validates the password locally before calling the API", async () => {
     const fetchMock = stubApi({
       "GET /api/v1/auth/status": () => json({ setup_required: true, authenticated: false }),

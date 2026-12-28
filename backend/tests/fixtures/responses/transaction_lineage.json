@@ -1,0 +1,56 @@
+{
+  "event_id": "<id 1>",
+  "source_namespace": "statement",
+  "external_id": "TXN-SYN-0001",
+  "occurrence": 1,
+  "booked_date": "2026-04-02",
+  "account_id": "<id 2>",
+  "account_label": "<random>",
+  "import_batch_id": "<id 3>",
+  "import_status": "posted",
+  "import_created_at": "<time>",
+  "source_type": "card_csv",
+  "source_imported_at": "<time>",
+  "staged_row_id": "<id 4>",
+  "row_number": 2,
+  "staged_row_status": "posted",
+  "entries": [
+    {
+      "entry_id": "<id 5>",
+      "type": "standard",
+      "status": "reversed",
+      "effective_date": "2026-04-02",
+      "reversal_of": null,
+      "active": false,
+      "posted_at": "<time>"
+    },
+    {
+      "entry_id": "<id 6>",
+      "type": "standard",
+      "status": "posted",
+      "effective_date": "2026-04-02",
+      "reversal_of": null,
+      "active": true,
+      "posted_at": "<time>"
+    },
+    {
+      "entry_id": "<id 7>",
+      "type": "reversal",
+      "status": "posted",
+      "effective_date": "2026-04-02",
+      "reversal_of": "<id 5>",
+      "active": false,
+      "posted_at": "<time>"
+    }
+  ],
+  "feedback": [
+    {
+      "id": "<id 8>",
+      "proposed_category": "<id 9>",
+      "user_category": "<id 10>",
+      "method": "manual",
+      "model_version": "keywords-v1",
+      "reviewed_at": "<time>"
+    }
+  ]
+}

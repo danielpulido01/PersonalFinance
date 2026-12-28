@@ -17,11 +17,11 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.scoped import get_scoped
 from app.ingestion.models import SourceEvent
 from app.intelligence.categorization.categories import _active_category
-from app.intelligence.categorization.common import _err
 from app.intelligence.categorization.ledger_mapping import (
     FeedbackMethod,
     counter_account_for,
@@ -37,7 +37,6 @@ from app.intelligence.categorization.review import (
 )
 from app.intelligence.categorization.suggestions import Suggester, _decimal
 from app.ledger import queries
-from app.ledger.common import audit
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, EntryStatus
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting
@@ -78,7 +77,9 @@ def _load_event(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) 
 def _active_link(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> EntrySource:
     link = queries.active_booking(session, workspace_id, event_id, lock=True)
     if link is None:
-        raise _err("event_not_booked", "The transaction has no active journal entry.", status=409)
+        raise AppError(
+            "event_not_booked", "The transaction has no active journal entry.", status_code=409
+        )
     return link
 
 
@@ -144,16 +145,16 @@ def categorize_event(
     category = _active_category(session, workspace_id, category_id, "category_id")
     link = _active_link(session, workspace_id, event.id)
     if expected_entry_id is not None and link.entry_id != expected_entry_id:
-        raise _err(
+        raise AppError(
             "revision_conflict",
             "The transaction changed since it was loaded; reload it.",
-            status=409,
+            status_code=409,
             field="expected_entry_id",
         )
     entry = session.get(JournalEntry, link.entry_id)
     assert entry is not None  # noqa: S101 - FK
     if entry.status != EntryStatus.POSTED:
-        raise _err("event_not_booked", "The transaction has no posted entry.", status=409)
+        raise AppError("event_not_booked", "The transaction has no posted entry.", status_code=409)
     # After the row lock: a transfer confirmed meanwhile is seen here or already moved the link.
     _check_categorizable(session, workspace_id, event)
     stmt_leg, counter = _categorizable_legs(session, event, entry)

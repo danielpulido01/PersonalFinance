@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -60,13 +60,18 @@ def account_reconciliation(
             BalanceSnapshot.kind.in_(["opening", "closing"]),
         )
         .order_by(BalanceSnapshot.as_of_date, BalanceSnapshot.kind.desc(), BalanceSnapshot.id)
+    ).all()
+
+    def closing_day(snap: BalanceSnapshot) -> date:
+        """The day whose closing ledger balance the snapshot is compared with."""
+        return snap.as_of_date - timedelta(days=1 if snap.kind == "opening" else 0)
+
+    balances = queries.balances_by_day(
+        session, workspace_id, [account.id], {closing_day(s) for s in snaps}
     )
     checkpoints = []
     for snap in snaps:
-        if snap.kind == "opening":
-            ledger = queries.balance(session, workspace_id, account.id, before=snap.as_of_date)
-        else:
-            ledger = queries.balance(session, workspace_id, account.id, through=snap.as_of_date)
+        ledger = balances[closing_day(snap)].get(account.id) or Decimal(0)
         diff = snap.signed_amount_native - ledger
         checkpoints.append(
             Checkpoint(

@@ -22,6 +22,7 @@ APP_DIR = Path(__file__).resolve().parents[2] / "app"
 ALLOWED_PREFIXES = (
     "app.research",
     "app.core.base",
+    "app.core.clock",
     "app.core.config",
     "app.core.db",
     # Settings and session factory dependencies (no authentication, no private data).
@@ -34,6 +35,8 @@ ALLOWED_PREFIXES = (
     "app.core.redaction",
     # Cursor encoding and page trimming.
     "app.core.pagination",
+    # Base class of response models (imports only Pydantic).
+    "app.core.read_model",
     # The public research API modules share helpers (CIK parsing, SEC client dependency).
     "app.api.research",
 )

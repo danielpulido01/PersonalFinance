@@ -105,14 +105,8 @@ def batch_source_for(session: Session, batch: ImportBatch) -> BatchSource:
         return BrokerSource()
     account = session.get(Account, batch.account_id) if batch.account_id else None
     if account is None:  # statement batches always have one
-        raise approval_error("import_not_ready", "This import has no account.", status=409)
+        raise AppError("import_not_ready", "This import has no account.", status_code=409)
     return StatementSource(account)
-
-
-def approval_error(
-    code: str, message: str, *, status: int = 422, field: str | None = None
-) -> AppError:
-    return AppError(code, message, status_code=status, field=field)
 
 
 # --------------------------------------------------------------------------- broker reports
@@ -350,9 +344,10 @@ def _chosen_categories(
     for row in rows:
         if actions[row.row_number] != "accept":
             if row.row_number in explicit:
-                raise approval_error(
+                raise AppError(
                     "invalid_decision",
                     "Only accepted rows can be given a category.",
+                    status_code=422,
                     field=f"decisions.{explicit[row.row_number][0]}",
                 )
             continue
@@ -368,8 +363,11 @@ def _chosen_categories(
             continue
         category = session.get(Category, category_id)
         if category is None or category.workspace_id != workspace_id or not category.active:
-            raise approval_error(
-                "unknown_category", "The category does not exist or is inactive.", field=field_name
+            raise AppError(
+                "unknown_category",
+                "The category does not exist or is inactive.",
+                status_code=422,
+                field=field_name,
             )
         out[row.row_number] = category
     return out

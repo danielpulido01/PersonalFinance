@@ -94,7 +94,7 @@ def _sync_read(db: DbSession, job: Job, *, reused: bool = False) -> IbkrSyncRead
         sync: dict[str, Any] = batch.counters["sync"]
         cov = SyncCoverage.model_validate(sync)
     return IbkrSyncRead(
-        job=JobRead.of(job),
+        job=JobRead.model_validate(job),
         requested_from=req_from,
         requested_to=req_to,
         reused=reused,

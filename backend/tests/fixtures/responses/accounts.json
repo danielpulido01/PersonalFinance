@@ -1,0 +1,22 @@
+[
+  {
+    "id": "<id 1>",
+    "label": "Synthetic checking",
+    "institution_alias": null,
+    "type": "asset",
+    "subtype": "checking",
+    "currency": "USD",
+    "status": "active",
+    "created_at": "<time>"
+  },
+  {
+    "id": "<id 2>",
+    "label": "Opening balance equity",
+    "institution_alias": null,
+    "type": "equity",
+    "subtype": "opening_equity",
+    "currency": null,
+    "status": "active",
+    "created_at": "<time>"
+  }
+]

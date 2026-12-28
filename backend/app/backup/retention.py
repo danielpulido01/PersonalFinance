@@ -14,7 +14,6 @@ sources reduces future auditability: the original statement can no longer be re-
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -23,7 +22,8 @@ from pathlib import Path
 from sqlalchemy import Date, cast, exists, func, literal, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AuditEvent
+from app.core.audit import audit
+from app.core.storage import InvalidBlobIdError, blob_path
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceFile
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
@@ -37,7 +37,6 @@ AUDITABILITY_WARNING = (
     "be re-parsed or inspected. Content hashes, normalized transactions and ledger entries are "
     "kept."
 )
-_BLOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 @dataclass(frozen=True)
@@ -48,11 +47,9 @@ class RetentionResult:
 
 
 def _delete_blob_file(blob_dir: Path, blob_id: str) -> bool:
-    if not _BLOB_ID.fullmatch(blob_id):
-        return False
     try:
-        (blob_dir / blob_id[:2] / blob_id).unlink()
-    except FileNotFoundError:
+        blob_path(blob_dir, blob_id).unlink()
+    except (InvalidBlobIdError, FileNotFoundError):
         return False
     return True
 
@@ -93,15 +90,14 @@ def expire_raw_sources(
     for row in rows:
         blob_id = row.encrypted_blob_ref
         row.encrypted_blob_ref = RAW_EXPIRED_REF
-        session.add(
-            AuditEvent(
-                workspace_id=workspace_id,
-                action="source_file.raw_expired",
-                entity_type="source_file",
-                entity_id=row.id,
-                actor=actor,
-                reason_code="retention",
-            )
+        audit(
+            session,
+            workspace_id,
+            "source_file.raw_expired",
+            "source_file",
+            row.id,
+            actor=actor,
+            reason_code="retention",
         )
         session.flush()
         if _delete_blob_file(blob_dir, blob_id):

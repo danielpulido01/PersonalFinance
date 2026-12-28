@@ -50,6 +50,7 @@ from app.main import create_app
 from app.research.models import Issuer, MacroSeries
 from tests.support.api import error_of, make_settings
 from tests.support.db import create_database, upgrade_head
+from tests.support.golden import assert_body
 from tests.support.imports import BLOB_KEY, card_csv, card_rows, drain, make_profile
 from tests.support.ledger_db import DAY, build_chart
 
@@ -327,6 +328,7 @@ def test_backup_api_queues_job_that_writes_archive(env: Env) -> None:
     response = env.client.post(f"{V1}/settings/backup")
     assert response.status_code == 202, response.text
     job_id = response.json()["id"]
+    assert_body("settings_backup_started", response.json())
     # A second click while one is queued returns the same job.
     assert env.client.post(f"{V1}/settings/backup").json()["id"] == job_id
     drain(env.factory, env.settings)
@@ -337,6 +339,7 @@ def test_backup_api_queues_job_that_writes_archive(env: Env) -> None:
     assert name is not None and (env.settings.backup_dir / name).is_file()
     overview = env.client.get(f"{V1}/settings").json()
     assert overview["backup"]["last_backup_file"] == name
+    assert_body("settings_backup", overview["backup"], random=[name])
     assert overview["backup"]["key_configured"] is True
     imports = next(c for c in overview["connectors"] if c["connector"] == "statement_imports")
     assert imports["records"] == 1 and imports["last_success_at"] is not None
@@ -517,6 +520,7 @@ def test_retention_deletes_expired_raw_blobs_and_keeps_hashes(env: Env) -> None:
             == 1
         )
     overview = env.client.get(f"{V1}/settings").json()["retention"]
+    assert_body("settings_retention", overview)
     assert overview["files_expired"] == 1 and overview["files_with_raw"] == 0
     assert "auditability" in overview["warning"]
 

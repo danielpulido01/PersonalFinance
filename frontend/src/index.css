@@ -663,7 +663,6 @@ summary:hover {
 .badge-categorized,
 .badge-manual,
 .recon-reconciled,
-.badge-recon-reconciled,
 .badge-stage-reconciled,
 .badge-stage-posted,
 .badge-stage-approved,
@@ -682,7 +681,6 @@ summary:hover {
   color: var(--warn-ink);
 }
 .recon-discrepancy,
-.badge-recon-discrepancy,
 .badge-stage-discrepancy,
 .badge-stage-failed,
 .badge-row-invalid {
@@ -943,7 +941,8 @@ summary:hover {
   gap: 0.9rem;
   margin-top: 1.25rem;
 }
-.stack-form input:not([type="checkbox"]) {
+.stack-form input:not([type="checkbox"]),
+.stack-form select {
   width: 22rem;
 }
 
@@ -985,6 +984,9 @@ summary:hover {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 1.5rem;
   margin-top: 1rem;
+}
+.macro-series {
+  min-width: 0;
 }
 .macro-figure figcaption {
   display: grid;
@@ -1386,6 +1388,11 @@ summary:hover {
   text-align: center;
 }
 
+.app-error {
+  margin: 20vh auto;
+  padding: 0 1.5rem;
+}
+
 /* Loading ---------------------------------------------------------------------------- */
 .skeleton {
   margin-top: 1rem;
@@ -1514,7 +1521,8 @@ summary:hover {
     padding: 0.875rem 1rem;
   }
   .stack-form label,
-  .stack-form input:not([type="checkbox"]) {
+  .stack-form input:not([type="checkbox"]),
+  .stack-form select {
     width: 100%;
   }
 }

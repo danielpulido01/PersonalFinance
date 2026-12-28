@@ -1,21 +1,28 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate } from "react-router";
 import { useResetOnAuthChange } from "../../api/auth";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { Instant } from "../../shared/ui/Instant";
+import { QueryContent } from "../../shared/ui/QuerySection";
+import { browserTimeZone, TIME_ZONE_ERROR } from "../../shared/timeZones";
+import { TimeZoneSelect } from "../../shared/ui/TimeZoneSelect";
 import {
   useImportProfiles,
   useJob,
   usePurge,
   useRunRetention,
+  useSetTimeZone,
   useSettingsOverview,
   useStartBackup,
+  useWorkspace,
   type ConnectorFreshness,
   type JobRead,
   type SettingsOverview,
 } from "./api";
 
-function when(value: string | null | undefined): string {
-  return value ? value.replace("T", " ").slice(0, 16) : "Never";
+function When({ value }: { value: string | null | undefined }) {
+  return value ? <Instant value={value} /> : "Never";
 }
 
 function JobStatus({ job }: { job: JobRead }) {
@@ -28,42 +35,112 @@ function JobStatus({ job }: { job: JobRead }) {
   );
 }
 
+function TimeZoneForm({ stored }: { stored: string }) {
+  const save = useSetTimeZone();
+  // Null until the owner chooses something else than the stored zone.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const value = chosen ?? stored;
+  const browser = browserTimeZone();
+
+  function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save.mutate(value, {
+      onSuccess: () => {
+        setChosen(null);
+      },
+    });
+  }
+
+  return (
+    <form className="stack-form" onSubmit={onSubmit}>
+      <TimeZoneSelect
+        value={value}
+        disabled={save.isPending}
+        onChange={(next) => {
+          save.reset();
+          setChosen(next);
+        }}
+      />
+      {browser !== value && (
+        <p className="muted">This browser uses {browser.replaceAll("_", " ")}.</p>
+      )}
+      <button type="submit" disabled={value === stored || save.isPending}>
+        {save.isPending ? "Saving…" : "Save time zone"}
+      </button>
+      {save.isSuccess && (
+        <p role="status" className="success">
+          Time zone saved.
+        </p>
+      )}
+      {save.isError && (
+        <p role="alert" className="error">
+          {errorText(save.error, { showCode: true, byField: TIME_ZONE_ERROR })}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function TimeZone() {
+  const workspace = useWorkspace();
+  return (
+    <section aria-labelledby="timezone-title" className="research-panel">
+      <h2 id="timezone-title">Time zone</h2>
+      <p className="muted">
+        Decides which day is today in reports, and the clock for times such as an upload.
+      </p>
+      <QueryContent
+        state={queryState(workspace)}
+        loading={<p>Loading…</p>}
+        errorOptions={{ showCode: true }}
+      >
+        {(data) => <TimeZoneForm stored={data.timezone} />}
+      </QueryContent>
+    </section>
+  );
+}
+
 function ImportProfiles() {
   const profiles = useImportProfiles();
   return (
     <section aria-labelledby="profiles-title" className="research-panel">
       <h2 id="profiles-title">Import profiles</h2>
-      {profiles.isPending && <p>Loading…</p>}
-      {profiles.isError && (
-        <p role="alert" className="error">
-          {errorText(profiles.error, { showCode: true })}
-        </p>
-      )}
-      {profiles.data?.length === 0 && <p className="muted">No import profiles yet.</p>}
-      {profiles.data && profiles.data.length > 0 && (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Version</th>
-                <th scope="col">Format</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.data.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>v{p.version}</td>
-                  <td>{p.format.toUpperCase()}</td>
-                  <td>{when(p.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <QueryContent
+        state={queryState(profiles)}
+        loading={<p>Loading…</p>}
+        errorOptions={{ showCode: true }}
+      >
+        {(items) =>
+          items.length === 0 ? (
+            <p className="muted">No import profiles yet.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Format</th>
+                    <th scope="col">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td>v{p.version}</td>
+                      <td>{p.format.toUpperCase()}</td>
+                      <td>
+                        <When value={p.created_at} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </QueryContent>
     </section>
   );
 }
@@ -91,7 +168,9 @@ function Connectors({ connectors }: { connectors: ConnectorFreshness[] }) {
                 <td>{c.label}</td>
                 <td>{c.scope}</td>
                 <td className="num">{c.records}</td>
-                <td>{when(c.last_success_at)}</td>
+                <td>
+                  <When value={c.last_success_at} />
+                </td>
                 <td>{c.latest_data_date ?? "Unknown"}</td>
               </tr>
             ))}
@@ -170,7 +249,7 @@ function Backups({ overview }: { overview: SettingsOverview }) {
     <section aria-labelledby="backup-title" className="research-panel">
       <h2 id="backup-title">Backups and retention</h2>
       <p>
-        Last successful backup: {when(status.last_backup_at)}
+        Last successful backup: <When value={status.last_backup_at} />
         {status.last_backup_file ? ` (${status.last_backup_file})` : ""}
       </p>
       {!status.key_configured && (
@@ -330,6 +409,7 @@ export function SettingsPage() {
           {errorText(overview.error, { showCode: true })}
         </p>
       )}
+      <TimeZone />
       <ImportProfiles />
       {overview.data && (
         <>

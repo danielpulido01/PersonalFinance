@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { json, stubApi } from "../../test/fetchStub";
+import { WORKSPACE } from "../../test/fixtures";
 import { createTestQueryClient } from "../../test/queryClient";
 import type {
   ChunkDetail,
@@ -193,8 +194,12 @@ const CHUNK: ChunkDetail = {
   content_notice: "untrusted",
 };
 
-function renderPage(overrides: Record<string, () => Response> = {}) {
+function renderPage(
+  overrides: Record<string, () => Response> = {},
+  client = createTestQueryClient(),
+) {
   const fetchMock = stubApi({
+    "GET /api/v1/workspace": () => json(WORKSPACE),
     "GET /api/v1/research/watchlist": () => json(WATCHLIST),
     "GET /api/v1/research/issuers/0000990001/facts": () => json(FACTS),
     "GET /api/v1/research/macro/CPIAUCSL": () => json(macro("CPIAUCSL", ["300.1", null, "301.5"])),
@@ -206,7 +211,7 @@ function renderPage(overrides: Record<string, () => Response> = {}) {
     ...overrides,
   });
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={client}>
       <ResearchPage />
     </QueryClientProvider>,
   );
@@ -223,6 +228,8 @@ describe("Research page", () => {
     expect(
       await screen.findByText("Synthetic Widgets Corp", { selector: "td" }),
     ).toBeInTheDocument();
+    // Synced on 2026-01-02 at 00:00 UTC, which is still the evening before in Costa Rica.
+    expect(await screen.findByText("2026-01-01")).toBeInTheDocument();
   });
 
   it("adds issuers by ticker or CIK", async () => {
@@ -256,6 +263,25 @@ describe("Research page", () => {
     expect(within(capex).queryByText("0")).toBeNull();
   });
 
+  it("compares the issuers that loaded when another one fails", async () => {
+    renderPage({
+      "GET /api/v1/research/watchlist": () =>
+        json([WATCHLIST[0], { ...WATCHLIST[0], cik: "0000990009" }]),
+      "GET /api/v1/research/issuers/0000990009/facts": () =>
+        json({ code: "boom", message: "Synthetic failure.", field: null, request_id: null }, 500),
+    });
+    expect(await screen.findByText("0000990009: Synthetic failure.")).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Revenue" })).toHaveTextContent(
+      "1,250,000,000",
+    );
+  });
+
+  it("does not claim to search before a search was sent", async () => {
+    renderPage();
+    await screen.findByText("Synthetic Widgets Corp", { selector: "td" });
+    expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
+  });
+
   it("shows macro series with gaps for missing values and a table view", async () => {
     renderPage();
     expect(await screen.findByText(/1 missing observation/)).toBeInTheDocument();
@@ -263,6 +289,28 @@ describe("Research page", () => {
     expect(within(cpi).getByText("Missing")).toBeInTheDocument();
     expect(within(cpi).getByText("300.1")).toBeInTheDocument();
     expect(screen.getByText(/DGS10: not synced yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a macro chart when its refresh fails, and says so", async () => {
+    let response = () => json(macro("CPIAUCSL", ["300.1"]));
+    const client = createTestQueryClient();
+    renderPage({ "GET /api/v1/research/macro/CPIAUCSL": () => response() }, client);
+    await screen.findByRole("figure", { name: /CPIAUCSL/ });
+
+    response = () => json({ code: "internal", message: "Synthetic failure.", field: null }, 500);
+    await client.invalidateQueries({ queryKey: ["research", "macro"] });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "CPIAUCSL: Synthetic failure. The last data loaded is still shown.",
+    );
+    expect(screen.getByRole("figure", { name: /CPIAUCSL/ })).toBeInTheDocument();
+
+    // A series that is no longer stored has no data to keep.
+    response = () => json({ code: "not_found", message: "not found", field: null }, 404);
+    await client.invalidateQueries({ queryKey: ["research", "macro"] });
+    expect(await screen.findByText(/CPIAUCSL: not synced yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure", { name: /CPIAUCSL/ })).not.toBeInTheDocument();
   });
 
   it("renders filing search excerpts as inert escaped text with provenance", async () => {

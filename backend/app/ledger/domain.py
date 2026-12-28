@@ -23,7 +23,6 @@ functions. Rules (blueprint section 3, "Ledger invariants and posting contract")
 from __future__ import annotations
 
 import uuid
-from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -345,18 +344,6 @@ def reversed_postings(postings: Iterable[ResolvedPosting]) -> list[ResolvedPosti
         )
         for p in postings
     ]
-
-
-def grouped_sums(
-    postings: Iterable[ResolvedPosting],
-) -> dict[tuple[uuid.UUID, str], tuple[Decimal, Decimal]]:
-    """``(account_id, currency) -> (native sum, book sum)``."""
-    out: dict[tuple[uuid.UUID, str], list[Decimal]] = defaultdict(lambda: [Decimal(0), Decimal(0)])
-    for p in postings:
-        acc = out[(p.account_id, p.currency)]
-        acc[0] += p.signed_amount_native
-        acc[1] += p.signed_amount_book
-    return {k: (v[0], v[1]) for k, v in out.items()}
 
 
 def rounding_line(

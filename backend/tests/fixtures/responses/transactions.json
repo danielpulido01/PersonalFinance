@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "<id 1>",
+      "effective_date": "2026-01-01",
+      "type": "opening_balance",
+      "status": "posted",
+      "description": "Opening balance",
+      "reversal_of": null,
+      "reversed_by": null,
+      "policy_version": "ledger-2026.1",
+      "posted_at": "<time>",
+      "postings": [
+        {
+          "id": "<id 2>",
+          "account_id": "<id 3>",
+          "category_id": null,
+          "signed_amount_native": "-1500.25000000",
+          "currency": "USD",
+          "signed_amount_book": "-1500.25000000",
+          "book_currency": "USD",
+          "rate_used": "1.000000000000",
+          "fx_rate_id": null,
+          "instrument_id": null,
+          "signed_quantity": null
+        },
+        {
+          "id": "<id 4>",
+          "account_id": "<id 5>",
+          "category_id": null,
+          "signed_amount_native": "1500.25000000",
+          "currency": "USD",
+          "signed_amount_book": "1500.25000000",
+          "book_currency": "USD",
+          "rate_used": "1.000000000000",
+          "fx_rate_id": null,
+          "instrument_id": null,
+          "signed_quantity": null
+        }
+      ]
+    }
+  ],
+  "next_cursor": null
+}

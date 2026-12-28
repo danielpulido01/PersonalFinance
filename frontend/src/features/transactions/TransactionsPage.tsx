@@ -1,6 +1,8 @@
 import { useMemo, useState, type SyntheticEvent } from "react";
-import { formatMoney } from "../../shared/format/money";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { QueryContent } from "../../shared/ui/QuerySection";
+import { Amount } from "../../shared/ui/values";
 import {
   useAccounts,
   useApplySuggestions,
@@ -47,7 +49,9 @@ function ReviewRow({
         <div className="payee">{item.description ?? "—"}</div>
         <div className="muted">{item.account_label}</div>
       </td>
-      <td className="num">{formatMoney(item.amount, item.currency)}</td>
+      <td className="num">
+        <Amount value={item.amount} currency={item.currency} />
+      </td>
       <td>
         {item.category_path ?? <span className="muted">Uncategorized</span>}{" "}
         <span className={`badge badge-${item.review_status}`}>
@@ -256,44 +260,41 @@ export function TransactionsPage() {
         </p>
       )}
 
-      {review.isPending && <p>Loading transactions…</p>}
-      {review.isError && (
-        <p role="alert" className="error">
-          {errorText(review.error)}
-        </p>
-      )}
-      {review.isSuccess && items.length === 0 && (
-        <p>No transactions match these filters. Approve an import to see transactions here.</p>
-      )}
-      {items.length > 0 && (
-        <div className="table-scroll">
-          <table className="data-table review-table">
-            <caption>Transactions for review</caption>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Description and account</th>
-                <th scope="col" className="num">
-                  Amount
-                </th>
-                <th scope="col">Category</th>
-                <th scope="col">Suggestion and reason</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item) => (
-                <ReviewRow
-                  key={item.event_id}
-                  item={item}
-                  categories={categoryList}
-                  onLineage={setLineageId}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <QueryContent state={queryState(review)} loading={<p>Loading transactions…</p>}>
+        {() =>
+          items.length === 0 ? (
+            <p>No transactions match these filters. Approve an import to see transactions here.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table review-table">
+                <caption>Transactions for review</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Description and account</th>
+                    <th scope="col" className="num">
+                      Amount
+                    </th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Suggestion and reason</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <ReviewRow
+                      key={item.event_id}
+                      item={item}
+                      categories={categoryList}
+                      onLineage={setLineageId}
+                    />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </QueryContent>
       {review.hasNextPage && (
         <button
           type="button"

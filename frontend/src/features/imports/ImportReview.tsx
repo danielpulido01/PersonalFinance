@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { formatMoney, isNegative } from "../../shared/format/money";
+import { formatMoney } from "../../shared/format/money";
 import {
   REVIEWABLE,
   useApproveImport,
@@ -10,8 +10,11 @@ import {
   type MatchedEvent,
   type StagedRow,
 } from "./api";
+import { queryState } from "../../shared/asyncState";
+import { QueryContent } from "../../shared/ui/QuerySection";
+import { Amount, ReconciliationBadge } from "../../shared/ui/values";
 import { errorCode, errorText } from "../../shared/errors";
-import { JobStatus, ReconciliationBadge, StageBadge } from "./badges";
+import { JobStatus, StageBadge } from "./badges";
 import {
   ACTION_LABEL,
   ALLOWED_ACTIONS,
@@ -31,12 +34,9 @@ const DONE: ReadonlySet<ImportDetail["status"]> = new Set([
   "discrepancy",
 ]);
 
-function Amount({ value, currency }: { value: string | null; currency: string | null }) {
-  return (
-    <span className={`amount${value !== null && isNegative(value) ? " amount-negative" : ""}`}>
-      {formatMoney(value, currency)}
-    </span>
-  );
+/** As in the file, to the last decimal. The errors column explains a missing amount. */
+function StagedAmount({ value, currency }: { value: string | null; currency: string | null }) {
+  return <Amount value={value} currency={currency} exact showReason={false} />;
 }
 
 function Counters({ detail }: { detail: ImportDetail }) {
@@ -89,9 +89,11 @@ function DuplicateComparison({ row, matched }: { row: StagedRow; matched: Matche
           <tr>
             <th scope="row">Amount</th>
             <td>
-              <Amount value={row.amount} currency={row.currency} />
+              <StagedAmount value={row.amount} currency={row.currency} />
             </td>
-            <td>{matched ? <Amount value={matched.amount} currency={matched.currency} /> : "—"}</td>
+            <td>
+              {matched ? <StagedAmount value={matched.amount} currency={matched.currency} /> : "—"}
+            </td>
           </tr>
           <tr>
             <th scope="row">Description</th>
@@ -158,7 +160,7 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
                   <td>{row.booked_date ?? "—"}</td>
                   <td>{row.description ?? "—"}</td>
                   <td className="num">
-                    <Amount value={row.amount} currency={row.currency} />
+                    <StagedAmount value={row.amount} currency={row.currency} />
                   </td>
                   <td>
                     {row.errors.length === 0 ? (
@@ -234,20 +236,10 @@ function Review({ detail }: { detail: ImportDetail }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [fxRateId, setFxRateId] = useState("");
 
-  if (rowsQuery.isPending) return <p className="muted">Loading staged rows…</p>;
-  if (rowsQuery.isError)
-    return (
-      <p role="alert" className="error">
-        Could not load rows: {errorText(rowsQuery.error)}
-      </p>
-    );
-
-  const rows = rowsQuery.data.rows;
-  const totals = reviewTotals(rows, choices);
   const code = approve.isError ? errorCode(approve.error) : null;
   const needsFx = code === "fx_rate_required" || fxRateId !== "";
 
-  function onApprove() {
+  function onApprove(rows: StagedRow[]) {
     approve.mutate({
       revision: detail.revision,
       decisions: buildDecisions(rows, choices),
@@ -258,102 +250,125 @@ function Review({ detail }: { detail: ImportDetail }) {
   }
 
   return (
-    <>
-      {rowsQuery.data.truncated && (
-        <p role="alert" className="warning">
-          Only the first {rows.length} rows are shown; remaining rows use their default decision.
-        </p>
-      )}
-      <div className="segmented" role="group" aria-label="Row filter">
-        {(["all", "errors", "duplicates"] as const).map((f) => (
-          <label key={f}>
-            <input
-              type="radio"
-              name="row-filter"
-              checked={filter === f}
-              onChange={() => {
-                setFilter(f);
+    <QueryContent
+      state={queryState(rowsQuery)}
+      loading={<p className="muted">Loading staged rows…</p>}
+      errorPrefix="Could not load rows"
+    >
+      {({ rows, truncated }) => {
+        const totals = reviewTotals(rows, choices);
+        return (
+          <>
+            {truncated && (
+              <p role="alert" className="warning">
+                Only the first {rows.length} rows are shown; remaining rows use their default
+                decision.
+              </p>
+            )}
+            <div className="segmented" role="group" aria-label="Row filter">
+              {(["all", "errors", "duplicates"] as const).map((f) => (
+                <label key={f}>
+                  <input
+                    type="radio"
+                    name="row-filter"
+                    checked={filter === f}
+                    onChange={() => {
+                      setFilter(f);
+                    }}
+                  />
+                  {f === "all" ? "All rows" : f === "errors" ? "Errors" : "Duplicates"}
+                </label>
+              ))}
+            </div>
+            <RowsTable
+              rows={filterRows(rows, filter)}
+              choices={choices}
+              editable={editable && !approve.isSuccess}
+              onChoose={(n, a) => {
+                setPicked({ revision: detail.revision, map: { ...choices, [n]: a } });
               }}
             />
-            {f === "all" ? "All rows" : f === "errors" ? "Errors" : "Duplicates"}
-          </label>
-        ))}
-      </div>
-      <RowsTable
-        rows={filterRows(rows, filter)}
-        choices={choices}
-        editable={editable && !approve.isSuccess}
-        onChoose={(n, a) => {
-          setPicked({ revision: detail.revision, map: { ...choices, [n]: a } });
-        }}
-      />
-      {editable && !approve.isSuccess && (
-        <section className="approve-panel" aria-label="Approval">
-          <h3>Totals</h3>
-          <ul>
-            <li>To post: {totals.accept}</li>
-            <li>To skip: {totals.skip}</li>
-            <li>To quarantine: {totals.reject}</li>
-            <li>Undecided: {totals.undecided}</li>
-          </ul>
-          {totals.acceptedByCurrency.length > 0 && (
-            <ul aria-label="Net amount to post">
-              {totals.acceptedByCurrency.map((t) => (
-                <li key={t.currency}>
-                  Net to post ({t.rows} rows):{" "}
-                  {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
-                </li>
-              ))}
-            </ul>
-          )}
-          {needsFx && (
-            <label>
-              Recorded FX rate ID (required for accounts outside the book currency)
-              <input
-                value={fxRateId}
-                onChange={(e) => {
-                  setFxRateId(e.target.value);
-                }}
-              />
-            </label>
-          )}
-          {totals.undecided > 0 && (
-            <p className="warning">Decide every possible duplicate before approving.</p>
-          )}
-          <p className="muted">Nothing is posted until you approve.</p>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={onApprove}
-            disabled={approve.isPending || totals.undecided > 0}
-          >
-            {approve.isPending ? "Approving…" : `Approve and post ${totals.accept} rows`}
-          </button>
-          {approve.isError && (
-            <p role="alert" className="error">
-              {code === "review_changed" || code === "revision_conflict"
-                ? "The review changed since it was loaded (another import was approved). It has been reloaded; review it again."
-                : `Approval failed: ${errorText(approve.error)}`}
-            </p>
-          )}
-        </section>
-      )}
-    </>
+            {editable && !approve.isSuccess && (
+              <section className="approve-panel" aria-label="Approval">
+                <h3>Totals</h3>
+                <ul>
+                  <li>To post: {totals.accept}</li>
+                  <li>To skip: {totals.skip}</li>
+                  <li>To quarantine: {totals.reject}</li>
+                  <li>Undecided: {totals.undecided}</li>
+                </ul>
+                {totals.acceptedByCurrency.length > 0 && (
+                  <ul aria-label="Net amount to post">
+                    {totals.acceptedByCurrency.map((t) => (
+                      <li key={t.currency}>
+                        Net to post ({t.rows} rows):{" "}
+                        {t.total === null ? "unavailable" : formatMoney(t.total, t.currency)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {needsFx && (
+                  <label>
+                    Recorded FX rate ID (required for accounts outside the book currency)
+                    <input
+                      value={fxRateId}
+                      onChange={(e) => {
+                        setFxRateId(e.target.value);
+                      }}
+                    />
+                  </label>
+                )}
+                {totals.undecided > 0 && (
+                  <p className="warning">Decide every possible duplicate before approving.</p>
+                )}
+                <p className="muted">Nothing is posted until you approve.</p>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    onApprove(rows);
+                  }}
+                  disabled={approve.isPending || totals.undecided > 0}
+                >
+                  {approve.isPending ? "Approving…" : `Approve and post ${totals.accept} rows`}
+                </button>
+                {approve.isError && (
+                  <p role="alert" className="error">
+                    {code === "review_changed" || code === "revision_conflict"
+                      ? "The review changed since it was loaded (another import was approved). It has been reloaded; review it again."
+                      : `Approval failed: ${errorText(approve.error)}`}
+                  </p>
+                )}
+              </section>
+            )}
+          </>
+        );
+      }}
+    </QueryContent>
   );
 }
 
 /** Wizard step 3-4 for one import: job status, counters, preview and the explicit approval. */
-export function ImportReview({ importId, reimport }: { importId: string; reimport?: boolean }) {
+export function ImportReview({
+  importId,
+  reimport = false,
+}: {
+  importId: string;
+  reimport?: boolean;
+}) {
   const detail = useImportDetail(importId);
+  return (
+    <QueryContent
+      state={queryState(detail)}
+      loading={<p className="muted">Loading import…</p>}
+      errorPrefix="Could not load the import"
+    >
+      {(loaded) => <ReviewPanel detail={loaded} reimport={reimport} />}
+    </QueryContent>
+  );
+}
 
-  if (detail.isPending) return <p className="muted">Loading import…</p>;
-  if (detail.isError)
-    return (
-      <p role="alert" className="error">
-        Could not load the import: {errorText(detail.error)}
-      </p>
-    );
-  const d = detail.data;
+function ReviewPanel({ detail: d, reimport }: { detail: ImportDetail; reimport: boolean }) {
   const parsed = d.status !== "uploaded" && d.status !== "failed";
 
   return (
@@ -375,7 +390,7 @@ export function ImportReview({ importId, reimport }: { importId: string; reimpor
       )}
       {d.file_error && (
         <p role="alert" className="error">
-          The file could not be processed: {d.file_error}
+          The file could not be processed: {d.file_error_message ?? d.file_error}
         </p>
       )}
       <Counters detail={d} />

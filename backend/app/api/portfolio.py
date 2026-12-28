@@ -31,6 +31,7 @@ from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import error_responses
 from app.core.money import DecimalStr, MoneyStr
+from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
 from app.portfolio.models import ValuationItem, ValuationRun
 from app.portfolio.valuation import Comparison, ValuationLine, ValuationResult
@@ -39,7 +40,7 @@ from app.portfolio.valuation_service import compute_valuation, persist_valuation
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
 
-class ComparisonRead(BaseModel):
+class ComparisonRead(ReadModel):
     status: Literal["matched", "discrepancy", "unverified"]
     as_of_date: date
     reported: DecimalStr | None
@@ -102,7 +103,7 @@ class ValuationCreate(BaseModel):
     fx_stale_after_days: int | None = Field(default=None, ge=0, le=366)
 
 
-class ValuationItemRead(BaseModel):
+class ValuationItemRead(ReadModel):
     id: uuid.UUID
     account_id: uuid.UUID
     instrument_id: uuid.UUID | None
@@ -127,16 +128,7 @@ class ValuationRunRead(BaseModel):
 
 
 def _cmp(c: Comparison | None) -> ComparisonRead | None:
-    if c is None:
-        return None
-    return ComparisonRead(
-        status=c.status,
-        as_of_date=c.as_of_date,
-        reported=c.reported,
-        computed=c.computed,
-        difference=c.difference,
-        reason=c.reason,
-    )
+    return None if c is None else ComparisonRead.model_validate(c)
 
 
 def _holding(line: ValuationLine) -> HoldingRead:
@@ -257,18 +249,5 @@ def get_valuation(
             status=run.status,
             computed_at=run.computed_at,
             coverage=run.coverage,
-            items=[
-                ValuationItemRead(
-                    id=i.id,
-                    account_id=i.account_id,
-                    instrument_id=i.instrument_id,
-                    native_value=i.native_value,
-                    native_currency=i.native_currency,
-                    rate_id=i.rate_id,
-                    price_id=i.price_id,
-                    reporting_value=i.reporting_value,
-                    quality_reason=i.quality_reason,
-                )
-                for i in items
-            ],
+            items=[ValuationItemRead.model_validate(i) for i in items],
         )

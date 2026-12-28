@@ -15,11 +15,11 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Final
 
-from sqlalchemy import func, select, tuple_
+from sqlalchemy import ARRAY, Date, Uuid, func, literal, select, true, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.models import Instrument, InstrumentIdentifier
@@ -227,47 +227,50 @@ def load_price_rows(
     return [r for r in rows if r.id in keep]
 
 
-def load_price_candidates(
-    session: Session, instrument_ids: Iterable[uuid.UUID], as_of: date
-) -> list[PriceObservation]:
-    """Observations an as-of price lookup needs for each instrument.
+def candidate_price_dates(
+    session: Session, instrument_ids: Iterable[uuid.UUID], days: Iterable[date]
+) -> dict[tuple[date, uuid.UUID], date]:
+    """The price date an as-of lookup on each of ``days`` needs, per ``(day, instrument)``.
 
-    Per instrument: every revision on its latest date ``<= as_of`` (within
-    :data:`PRICE_LOOKBACK_DAYS`); when nothing is dated on or before ``as_of`` the earliest
-    future date is included so the lookup can say ``only_future_observations``.
+    The latest date ``<= day`` within :data:`PRICE_LOOKBACK_DAYS`; when there is none, the
+    earliest future date, so the lookup can say ``only_future_observations``. Pairs without
+    either are left out.
     """
-    ids = list(set(instrument_ids))
-    if not ids:
-        return []
-    floor = as_of - timedelta(days=PRICE_LOOKBACK_DAYS)
-    past = (
-        select(SecurityPrice.instrument_id, func.max(SecurityPrice.price_date).label("day"))
-        .where(
-            SecurityPrice.instrument_id.in_(ids),
-            SecurityPrice.price_date.between(floor, as_of),
-        )
-        .group_by(SecurityPrice.instrument_id)
+    ids, wanted = list(set(instrument_ids)), list(set(days))
+    if not ids or not wanted:
+        return {}
+    day_rows = select(func.unnest(literal(wanted, ARRAY(Date)), type_=Date).label("day")).subquery()
+    id_rows = select(func.unnest(literal(ids, ARRAY(Uuid)), type_=Uuid).label("id")).subquery()
+    day, instrument = day_rows.c.day, id_rows.c.id
+    same = SecurityPrice.instrument_id == instrument
+    # One index lookup per pair, however long the price history is.
+    past = select(func.max(SecurityPrice.price_date)).where(
+        same, SecurityPrice.price_date.between(day - PRICE_LOOKBACK_DAYS, day)
     )
-    future = (
-        select(SecurityPrice.instrument_id, func.min(SecurityPrice.price_date).label("day"))
-        .where(SecurityPrice.instrument_id.in_(ids), SecurityPrice.price_date > as_of)
-        .group_by(SecurityPrice.instrument_id)
+    future = select(func.min(SecurityPrice.price_date)).where(same, SecurityPrice.price_date > day)
+    found = func.coalesce(past.scalar_subquery(), future.scalar_subquery())
+    rows = session.execute(
+        select(day, instrument, found).select_from(day_rows).join(id_rows, true())
     )
-    wanted = {(r.instrument_id, r.day) for r in session.execute(past)}
-    with_past = {i for i, _ in wanted}
-    wanted |= {
-        (r.instrument_id, r.day)
-        for r in session.execute(future)
-        if r.instrument_id not in with_past
-    }
+    return {(d, i): price_date for d, i, price_date in rows if price_date is not None}
+
+
+def load_prices_on(
+    session: Session, pairs: Iterable[tuple[uuid.UUID, date]]
+) -> dict[tuple[uuid.UUID, date], list[PriceObservation]]:
+    """Every source and revision dated exactly on the given ``(instrument, date)`` pairs."""
+    wanted = list(set(pairs))
     if not wanted:
-        return []
+        return {}
     rows = session.scalars(
         select(SecurityPrice).where(
-            tuple_(SecurityPrice.instrument_id, SecurityPrice.price_date).in_(list(wanted))
+            tuple_(SecurityPrice.instrument_id, SecurityPrice.price_date).in_(wanted)
         )
-    ).all()
-    return [to_price_observation(r) for r in rows]
+    )
+    out: dict[tuple[uuid.UUID, date], list[PriceObservation]] = {}
+    for row in rows:
+        out.setdefault((row.instrument_id, row.price_date), []).append(to_price_observation(row))
+    return out
 
 
 class DbPriceProvider:

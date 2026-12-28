@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - The transaction lineage drawer is a modal dialog: it takes focus, closes with Escape and returns
   focus to the button that opened it.
 - Unknown addresses show a real "Not found" page.
+- `compose.yaml` passes the documented settings from `.env` to the API and the worker. Before, most
+  of them had no effect in Docker. `.env.example` lists the ones that need an override file.
 
 ## [0.1.0] - 2026-12-26
 

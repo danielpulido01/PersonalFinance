@@ -4,7 +4,9 @@
   latest position snapshot ``<= as_of``), broker cash balances (posted ledger) with their latest
   closing balance snapshot, price and FX observations needed on ``as_of``.
 * :func:`compute_valuation` - pure valuation of those inputs (no writes).
-* :func:`create_valuation_run` - persist ``valuation_run`` + ``valuation_item`` rows.
+* :func:`gather_inputs_by_day`, :func:`compute_valuations` - the same for several days, reading
+  the database once.
+* :func:`persist_valuation` - persist ``valuation_run`` + ``valuation_item`` rows.
 
 Only *posted* ledger history counts (``posted`` and ``reversed`` entries; a reversal is itself a
 posted entry, so the pair nets out). Broker events kept for review (not posted) are not in the
@@ -16,22 +18,23 @@ Allocation, gain, returns and FIFO P&L (WI-17) build on these valuations in
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.core.days import as_of_each_day, day_index
 from app.core.models import Instrument
 from app.ingestion.models import SourceFile
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype
 from app.ledger.models import Account, BalanceSnapshot
-from app.market_data.fx_store import FxWindow, load_reference_fx
-from app.market_data.models import SecurityPrice
-from app.market_data.price_store import load_price_candidates, to_price_observation
+from app.market_data.fx_store import load_reference_fx_by_day
+from app.market_data.price_store import candidate_price_dates, load_prices_on
 from app.market_data.prices import PriceObservation
 from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
 from app.portfolio.models import PositionSnapshot, ValuationItem, ValuationRun
@@ -53,13 +56,19 @@ def _accounts(session: Session, ws: uuid.UUID, subtype: AccountSubtype) -> dict[
     return {a.id: a for a in rows}
 
 
+def _later[V](_earlier: V, later: V) -> V:
+    return later
+
+
 def _latest_snapshots(
-    session: Session, ws: uuid.UUID, account_ids: list[uuid.UUID], as_of: date
-) -> dict[tuple[uuid.UUID, uuid.UUID], PositionSnapshot]:
+    session: Session, ws: uuid.UUID, account_ids: list[uuid.UUID], days: Sequence[date]
+) -> dict[date, dict[tuple[uuid.UUID, uuid.UUID], PositionSnapshot]]:
+    """The latest position snapshot per account and instrument, for each day."""
     if not account_ids:
-        return {}
-    rows = session.scalars(
-        select(PositionSnapshot)
+        return {day: {} for day in days}
+    index = day_index(PositionSnapshot.as_of_date, days).label("day_index")
+    rows = session.execute(
+        select(index, PositionSnapshot)
         .join(
             SourceFile,
             (SourceFile.workspace_id == PositionSnapshot.workspace_id)
@@ -68,53 +77,198 @@ def _latest_snapshots(
         .where(
             PositionSnapshot.workspace_id == ws,
             PositionSnapshot.account_id.in_(account_ids),
-            PositionSnapshot.as_of_date <= as_of,
+            PositionSnapshot.as_of_date <= days[-1],
         )
-        .ext(distinct_on(PositionSnapshot.account_id, PositionSnapshot.instrument_id))
+        .ext(distinct_on(index, PositionSnapshot.account_id, PositionSnapshot.instrument_id))
         .order_by(
+            index,
             PositionSnapshot.account_id,
             PositionSnapshot.instrument_id,
             PositionSnapshot.as_of_date.desc(),
             SourceFile.imported_at.desc(),
             PositionSnapshot.id.desc(),
         )
-    ).all()
-    return {(s.account_id, s.instrument_id): s for s in rows}
+    )
+    found = ((n, (s.account_id, s.instrument_id), s) for n, s in rows)
+    return as_of_each_day(days, found, _later)
 
 
 def _latest_cash_snapshots(
-    session: Session, ws: uuid.UUID, accounts: dict[uuid.UUID, Account], as_of: date
-) -> dict[uuid.UUID, BalanceSnapshot]:
+    session: Session, ws: uuid.UUID, accounts: dict[uuid.UUID, Account], days: Sequence[date]
+) -> dict[date, dict[uuid.UUID, BalanceSnapshot]]:
+    """The latest closing balance per account, for each day. It is not used (and no older one
+    either) when its currency is not the account's."""
     if not accounts:
-        return {}
-    rows = session.scalars(
-        select(BalanceSnapshot)
+        return {day: {} for day in days}
+    index = day_index(BalanceSnapshot.as_of_date, days).label("day_index")
+    rows = session.execute(
+        select(index, BalanceSnapshot)
         .where(
             BalanceSnapshot.workspace_id == ws,
             BalanceSnapshot.account_id.in_(list(accounts)),
-            BalanceSnapshot.as_of_date <= as_of,
+            BalanceSnapshot.as_of_date <= days[-1],
             BalanceSnapshot.kind == "closing",
         )
-        .ext(distinct_on(BalanceSnapshot.account_id))
+        .ext(distinct_on(index, BalanceSnapshot.account_id))
         .order_by(
+            index,
             BalanceSnapshot.account_id,
             BalanceSnapshot.as_of_date.desc(),
             BalanceSnapshot.imported_at.desc(),
             BalanceSnapshot.id.desc(),
         )
-    ).all()
-    return {s.account_id: s for s in rows if s.currency == accounts[s.account_id].currency}
+    )
+    latest = as_of_each_day(days, ((n, s.account_id, s) for n, s in rows), _later)
+    return {
+        day: {a: s for a, s in found.items() if s.currency == accounts[a].currency}
+        for day, found in latest.items()
+    }
 
 
-def _prices_on(session: Session, pairs: set[tuple[uuid.UUID, date]]) -> list[PriceObservation]:
-    if not pairs:
-        return []
-    rows = session.scalars(
-        select(SecurityPrice).where(
-            tuple_(SecurityPrice.instrument_id, SecurityPrice.price_date).in_(list(pairs))
+def _positions_by_day(
+    session: Session, ws: uuid.UUID, days: Sequence[date]
+) -> dict[date, list[PositionInput]]:
+    accounts = _accounts(session, ws, AccountSubtype.BROKER_SECURITY)
+    snapshots = _latest_snapshots(session, ws, list(accounts), days)
+    snapshot_days = {s.as_of_date for found in snapshots.values() for s in found.values()}
+    quantities = queries.quantities_by_day(session, ws, accounts, {*days, *snapshot_days})
+    keys = {day: set(quantities[day]) | set(snapshots[day]) for day in days}
+    instruments = {
+        i.id: i
+        for i in session.scalars(
+            select(Instrument).where(
+                Instrument.id.in_(list({i for found in keys.values() for _, i in found}))
+            )
         )
-    ).all()
-    return [to_price_observation(r) for r in rows]
+    }
+
+    def position(day: date, key: tuple[uuid.UUID, uuid.UUID]) -> PositionInput:
+        account_id, instrument_id = key
+        snap = snapshots[day].get(key)
+        instrument = instruments[instrument_id]
+        return PositionInput(
+            account_id=account_id,
+            instrument_id=instrument_id,
+            ledger_quantity=quantities[day].get(key, Decimal(0)),
+            snapshot=SnapshotRef(
+                id=snap.id,
+                as_of_date=snap.as_of_date,
+                quantity=snap.quantity,
+                currency=snap.currency,
+                reported_price=snap.reported_price,
+                reported_market_value=snap.reported_market_value,
+            )
+            if snap
+            else None,
+            ledger_quantity_at_snapshot=quantities[snap.as_of_date].get(key, Decimal(0))
+            if snap
+            else None,
+            symbol=instrument.symbol,
+            account_label=accounts[account_id].label,
+            quote_currency=instrument.quote_currency,
+        )
+
+    return {
+        day: [position(day, k) for k in sorted(keys[day], key=lambda k: (str(k[0]), str(k[1])))]
+        for day in days
+    }
+
+
+def _cash_by_day(
+    session: Session, ws: uuid.UUID, days: Sequence[date]
+) -> dict[date, list[CashInput]]:
+    accounts = _accounts(session, ws, AccountSubtype.BROKER_CASH)
+    snapshots = _latest_cash_snapshots(session, ws, accounts, days)
+    snapshot_days = {s.as_of_date for found in snapshots.values() for s in found.values()}
+    balances = queries.balances_by_day(session, ws, accounts, {*days, *snapshot_days})
+    out: dict[date, list[CashInput]] = {}
+    for day in days:
+        out[day] = []
+        for account_id in sorted(set(balances[day]) | set(snapshots[day]), key=str):
+            account = accounts[account_id]
+            if account.currency is None:  # pragma: no cover - broker cash has a currency
+                continue
+            snap = snapshots[day].get(account_id)
+            out[day].append(
+                CashInput(
+                    account_id=account_id,
+                    currency=account.currency,
+                    balance=balances[day].get(account_id, Decimal(0)),
+                    snapshot=CashSnapshotRef(
+                        id=snap.id,
+                        as_of_date=snap.as_of_date,
+                        amount=snap.signed_amount_native,
+                        ledger_at_snapshot=balances[snap.as_of_date].get(account_id, Decimal(0)),
+                    )
+                    if snap
+                    else None,
+                    account_label=account.label,
+                )
+            )
+    return out
+
+
+def _prices_by_day(
+    session: Session, positions: dict[date, list[PositionInput]]
+) -> dict[date, list[PriceObservation]]:
+    """Per day, the prices its as-of lookups need and those of its snapshot dates, no others: a
+    price that only another day needs could change a missing price into a stale one."""
+    instruments = {p.instrument_id for found in positions.values() for p in found}
+    candidates = candidate_price_dates(session, instruments, positions)
+    needed: dict[date, set[tuple[uuid.UUID, date]]] = {}
+    for day, found in positions.items():
+        needed[day] = {(p.instrument_id, p.snapshot.as_of_date) for p in found if p.snapshot}
+        for p in found:
+            price_date = candidates.get((day, p.instrument_id))
+            if price_date is not None:
+                needed[day].add((p.instrument_id, price_date))
+    prices = load_prices_on(session, {pair for pairs in needed.values() for pair in pairs})
+    return {
+        day: [price for pair in pairs for price in prices.get(pair, ())]
+        for day, pairs in needed.items()
+    }
+
+
+def gather_inputs_by_day(
+    session: Session,
+    ws: uuid.UUID,
+    days: Iterable[date],
+    reporting_currency: str,
+    *,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
+) -> dict[date, ValuationInputs]:
+    """The inputs of a valuation on each of ``days``.
+
+    The number of queries does not depend on the number of days, and every day gets exactly the
+    inputs it would get if it were read alone.
+    """
+    ordered = sorted(set(days))
+    if not ordered:
+        return {}
+    positions = _positions_by_day(session, ws, ordered)
+    cash = _cash_by_day(session, ws, ordered)
+    prices = _prices_by_day(session, positions)
+    currencies = {
+        day: {o.currency for o in prices[day]}
+        | {p.snapshot.currency for p in positions[day] if p.snapshot}
+        | {c.currency for c in cash[day]}
+        for day in ordered
+    }
+    fx = load_reference_fx_by_day(
+        session, {c for found in currencies.values() for c in found}, reporting_currency, ordered
+    )
+    return {
+        day: ValuationInputs(
+            as_of=day,
+            reporting_currency=reporting_currency,
+            positions=positions[day],
+            cash=cash[day],
+            prices=prices[day],
+            fx=[o for c in sorted(currencies[day] & set(fx)) for o in fx[c][day]],
+            stale=stale,
+        )
+        for day in ordered
+    }
 
 
 def gather_inputs(
@@ -125,95 +279,20 @@ def gather_inputs(
     *,
     stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationInputs:
-    security = _accounts(session, ws, AccountSubtype.BROKER_SECURITY)
-    cash_accounts = _accounts(session, ws, AccountSubtype.BROKER_CASH)
-    quantities = queries.quantities(session, ws, security, through=as_of)
-    snapshots = _latest_snapshots(session, ws, list(security), as_of)
-    keys = set(quantities) | set(snapshots)
-    instruments = {
-        i.id: i
-        for i in session.scalars(
-            select(Instrument).where(Instrument.id.in_(list({i for _, i in keys})))
-        ).all()
-    }
-    at_snapshot: dict[date, dict[tuple[uuid.UUID, uuid.UUID], Decimal]] = {}
-    for day in {s.as_of_date for s in snapshots.values()}:
-        at_snapshot[day] = queries.quantities(session, ws, security, through=day)
-    positions = []
-    for key in sorted(keys, key=lambda k: (str(k[0]), str(k[1]))):
-        account_id, instrument_id = key
-        snap = snapshots.get(key)
-        instrument = instruments[instrument_id]
-        positions.append(
-            PositionInput(
-                account_id=account_id,
-                instrument_id=instrument_id,
-                ledger_quantity=quantities.get(key, Decimal(0)),
-                snapshot=SnapshotRef(
-                    id=snap.id,
-                    as_of_date=snap.as_of_date,
-                    quantity=snap.quantity,
-                    currency=snap.currency,
-                    reported_price=snap.reported_price,
-                    reported_market_value=snap.reported_market_value,
-                )
-                if snap
-                else None,
-                ledger_quantity_at_snapshot=at_snapshot[snap.as_of_date].get(key, Decimal(0))
-                if snap
-                else None,
-                symbol=instrument.symbol,
-                account_label=security[account_id].label,
-                quote_currency=instrument.quote_currency,
-            )
-        )
+    return gather_inputs_by_day(session, ws, [as_of], reporting_currency, stale=stale)[as_of]
 
-    balances = queries.balances(session, ws, cash_accounts, through=as_of)
-    cash_snaps = _latest_cash_snapshots(session, ws, cash_accounts, as_of)
-    cash = []
-    for account_id in sorted(set(balances) | set(cash_snaps), key=str):
-        account = cash_accounts[account_id]
-        if account.currency is None:  # pragma: no cover - broker cash accounts have a currency
-            continue
-        snap_row = cash_snaps.get(account_id)
-        cash_snapshot = None
-        if snap_row is not None:
-            at = queries.balances(session, ws, [account_id], through=snap_row.as_of_date)
-            cash_snapshot = CashSnapshotRef(
-                id=snap_row.id,
-                as_of_date=snap_row.as_of_date,
-                amount=snap_row.signed_amount_native,
-                ledger_at_snapshot=at.get(account_id, Decimal(0)),
-            )
-        cash.append(
-            CashInput(
-                account_id=account_id,
-                currency=account.currency,
-                balance=balances.get(account_id, Decimal(0)),
-                snapshot=cash_snapshot,
-                account_label=account.label,
-            )
-        )
 
-    instrument_ids = {p.instrument_id for p in positions}
-    prices = load_price_candidates(session, instrument_ids, as_of)
-    prices += _prices_on(
-        session, {(p.instrument_id, p.snapshot.as_of_date) for p in positions if p.snapshot}
-    )
-    unique_prices = list({(o.id or uuid.uuid4()): o for o in prices}.values())
-    currencies = {o.currency for o in unique_prices}
-    currencies |= {p.snapshot.currency for p in positions if p.snapshot}
-    currencies |= {c.currency for c in cash}
-    fx = load_reference_fx(session, currencies, reporting_currency, as_of, window=FxWindow.AS_OF)
-    return ValuationInputs(
-        as_of=as_of,
-        reporting_currency=reporting_currency,
-        positions=positions,
-        cash=cash,
-        prices=unique_prices,
-        fx=fx,
-        stale=stale,
-    )
+def compute_valuations(
+    session: Session,
+    ws: uuid.UUID,
+    days: Iterable[date],
+    reporting_currency: str,
+    *,
+    stale: StalenessPolicy = DEFAULT_STALENESS,
+) -> dict[date, ValuationResult]:
+    """Read-only valuations on several days (nothing persisted)."""
+    inputs = gather_inputs_by_day(session, ws, days, reporting_currency, stale=stale)
+    return {day: value_portfolio(found) for day, found in inputs.items()}
 
 
 def compute_valuation(
@@ -225,15 +304,7 @@ def compute_valuation(
     stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> ValuationResult:
     """Read-only valuation (nothing persisted)."""
-    return value_portfolio(
-        gather_inputs(
-            session,
-            ws,
-            as_of,
-            reporting_currency,
-            stale=stale,
-        )
-    )
+    return compute_valuations(session, ws, [as_of], reporting_currency, stale=stale)[as_of]
 
 
 @dataclass(frozen=True)
@@ -275,21 +346,3 @@ def persist_valuation(session: Session, ws: uuid.UUID, result: ValuationResult) 
         items.append(item)
     session.flush()
     return PersistedRun(run, items, result)
-
-
-def create_valuation_run(
-    session: Session,
-    ws: uuid.UUID,
-    as_of: date,
-    reporting_currency: str,
-    *,
-    stale: StalenessPolicy = DEFAULT_STALENESS,
-) -> PersistedRun:
-    result = compute_valuation(
-        session,
-        ws,
-        as_of,
-        reporting_currency,
-        stale=stale,
-    )
-    return persist_valuation(session, ws, result)

@@ -247,6 +247,18 @@ describe("InvestmentsPage", () => {
     expect(within(synb).getAllByText("Opening lot not in imported history")).toHaveLength(2);
   });
 
+  it("explains an unknown quantity in words", async () => {
+    stubApi(
+      handlers({
+        "GET /api/v1/portfolio/holdings": () =>
+          json(holdings({ items: [holding({ quantity: null })] })),
+      }),
+    );
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Holdings" });
+    expect(within(table).getByText("Quantity not verified")).toBeInTheDocument();
+  });
+
   it("refetches holdings and performance in the report currency chosen in the switch", async () => {
     const fetchMock = stubApi(handlers());
     renderPage();
@@ -303,6 +315,47 @@ describe("InvestmentsPage", () => {
     expect(screen.getByText(/Cash could not be loaded/)).toBeInTheDocument();
   });
 
+  it("says that the home currency is unknown instead of loading forever, and can retry", async () => {
+    let fails = true;
+    const fetchMock = stubApi(
+      handlers({
+        "GET /api/v1/workspace": () =>
+          fails
+            ? json(
+                { code: "internal", message: "Synthetic failure.", field: null, request_id: "r1" },
+                500,
+              )
+            : json(WORKSPACE),
+      }),
+    );
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The home currency could not be loaded: Synthetic failure.",
+    );
+    expect(screen.queryByRole("status", { name: /^Loading/ })).not.toBeInTheDocument();
+    // The API needs a currency for these reports, so nothing is asked without one.
+    expect(urlsFor(fetchMock, "/portfolio/holdings")).toHaveLength(0);
+
+    fails = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("table", { name: "Holdings" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("reports in a chosen currency when the home currency could not be loaded", async () => {
+    stubApi(
+      handlers({
+        "GET /api/v1/workspace": () =>
+          json({ code: "internal", message: "Synthetic failure.", field: null }, 500),
+      }),
+    );
+    renderPage();
+    await screen.findByRole("alert");
+    await userEvent.click(screen.getByRole("button", { name: "CRC" }));
+    expect(await screen.findByRole("table", { name: "Holdings" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows an empty holdings state", async () => {
     stubApi(
       handlers({
@@ -331,9 +384,9 @@ describe("InvestmentsPage", () => {
     ).toBeInTheDocument();
     await screen.findByRole("table", { name: "Holdings" });
     expect(urlsFor(fetchMock, "/portfolio/performance")).toHaveLength(0);
-    expect(
-      screen.getAllByText(/could not be loaded: Choose a start date before the end date\.$/),
-    ).toHaveLength(4);
+    // One mistake, one alert; the four cards only say what they wait for.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByText("Choose a start date before the end date.")).toHaveLength(4);
   });
 
   it("changes the period with a preset and keeps it in the URL", async () => {
@@ -344,6 +397,9 @@ describe("InvestmentsPage", () => {
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("start")).toMatch(/^\d{4}-12-31$/);
     expect(screen.getByRole("button", { name: "YTD" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("To (as of)")).toHaveValue(params.get("end"));
+    expect(screen.getByRole("form", { name: "Performance period" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Period presets" })).toBeInTheDocument();
   });
 });
 
@@ -395,7 +451,7 @@ describe("investments helpers", () => {
 
   it("builds (start, end] presets", () => {
     const presets = periodPresets(new Date(2026, 4, 31));
-    expect(presets.map((p) => [p.label, p.period.start, p.period.end])).toEqual([
+    expect(presets.map((p) => [p.label, p.range.start, p.range.end])).toEqual([
       ["3M", "2026-02-28", "2026-05-31"],
       ["6M", "2025-11-30", "2026-05-31"],
       ["12M", "2025-05-31", "2026-05-31"],

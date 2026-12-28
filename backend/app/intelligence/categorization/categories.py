@@ -7,11 +7,11 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
+from app.core.errors import AppError
 from app.core.models import Workspace
 from app.core.scoped import find_scoped, get_scoped
-from app.intelligence.categorization.common import _err
 from app.intelligence.categorization.seed import category_paths
-from app.ledger.common import audit
 from app.ledger.enums import FlowGroup
 from app.ledger.models import Category
 
@@ -80,16 +80,20 @@ def _active_category(
 ) -> Category:
     category = find_scoped(session, Category, category_id, workspace_id)
     if category is None:
-        raise _err("unknown_category", "The category does not exist.", field=field)
+        raise AppError(
+            "unknown_category", "The category does not exist.", status_code=422, field=field
+        )
     if not category.active:
-        raise _err("inactive_category", "The category is inactive.", field=field)
+        raise AppError(
+            "inactive_category", "The category is inactive.", status_code=422, field=field
+        )
     return category
 
 
 def _clean_name(name: str) -> str:
     cleaned = " ".join(name.split())
     if not cleaned:
-        raise _err("blank_name", "The name must not be blank.", field="name")
+        raise AppError("blank_name", "The name must not be blank.", status_code=422, field="name")
     return cleaned
 
 
@@ -105,7 +109,12 @@ def create_category(
     parent = _active_category(session, workspace_id, parent_id, "parent_id") if parent_id else None
     group = flow_group or (FlowGroup(parent.flow_group) if parent else None)
     if group is None:
-        raise _err("flow_group_required", "A root category needs a flow group.", field="flow_group")
+        raise AppError(
+            "flow_group_required",
+            "A root category needs a flow group.",
+            status_code=422,
+            field="flow_group",
+        )
     cleaned = _clean_name(name)
     clash = session.scalar(
         select(Category.id).where(
@@ -115,7 +124,9 @@ def create_category(
         )
     )
     if clash is not None:
-        raise _err("category_exists", "A category with this name already exists.", status=409)
+        raise AppError(
+            "category_exists", "A category with this name already exists.", status_code=409
+        )
     category = Category(
         workspace_id=workspace_id,
         parent_id=parent.id if parent else None,
@@ -151,7 +162,9 @@ def update_category(
             )
         )
         if clash is not None:
-            raise _err("category_exists", "A category with this name already exists.", status=409)
+            raise AppError(
+                "category_exists", "A category with this name already exists.", status_code=409
+            )
         category.name = cleaned
     if active is not None:
         category.active = active

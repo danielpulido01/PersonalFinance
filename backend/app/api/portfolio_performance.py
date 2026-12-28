@@ -27,6 +27,7 @@ from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import AppError
 from app.core.money import DecimalStr, MoneyStr, decimal_to_str
+from app.core.read_model import ReadModel
 from app.portfolio.analytics.fifo import FIFO_DISCLOSURE
 from app.portfolio.analytics.performance import PerformanceResult
 from app.portfolio.analytics.service import compute_portfolio_performance
@@ -64,14 +65,14 @@ class FlowsRead(BaseModel):
     items: list[FlowRead]
 
 
-class PerformanceMetricRead(BaseModel):
+class PerformanceMetricRead(ReadModel):
     status: MetricStatus
     value: DecimalStr | None
     method: str
     reason: str | None = None
 
 
-class SubPeriodRead(BaseModel):
+class SubPeriodRead(ReadModel):
     start: date
     end: date
     start_value: MoneyStr
@@ -92,7 +93,7 @@ class DietzRead(PerformanceMetricRead):
     denominator: MoneyStr | None
 
 
-class AllocationItemRead(BaseModel):
+class AllocationItemRead(ReadModel):
     kind: Literal["security", "cash"]
     account_id: uuid.UUID
     instrument_id: uuid.UUID | None
@@ -115,7 +116,7 @@ class AllocationRead(BaseModel):
     excluded: list[dict[str, Any]]
 
 
-class DisposalRead(BaseModel):
+class DisposalRead(ReadModel):
     trade_id: uuid.UUID
     account_id: uuid.UUID
     instrument_id: uuid.UUID
@@ -134,7 +135,7 @@ class RealizedRead(PerformanceMetricRead):
     items: list[DisposalRead]
 
 
-class UnrealizedItemRead(BaseModel):
+class UnrealizedItemRead(ReadModel):
     account_id: uuid.UUID
     instrument_id: uuid.UUID
     symbol: str | None
@@ -231,37 +232,9 @@ def to_read(r: PerformanceResult) -> PerformanceRead:
                 for f in r.flows
             ],
         ),
-        absolute_gain=PerformanceMetricRead(
-            status=r.gain.status, value=r.gain.value, method=r.gain.method, reason=r.gain.reason
-        ),
-        twr=TwrRead(
-            status=twr.status,
-            value=twr.value,
-            method=twr.method,
-            reason=twr.reason,
-            missing_dates=list(twr.missing_dates),
-            subperiods=[
-                SubPeriodRead(
-                    start=s.start,
-                    end=s.end,
-                    start_value=s.start_value,
-                    end_value=s.end_value,
-                    flow_at_end=s.flow_at_end,
-                    period_return=s.period_return,
-                )
-                for s in twr.subperiods
-            ],
-        ),
-        modified_dietz=DietzRead(
-            status=md.status,
-            value=md.value,
-            method=md.method,
-            reason=md.reason,
-            is_approximation=md.is_approximation,
-            disclosure=md.disclosure,
-            numerator=md.numerator,
-            denominator=md.denominator,
-        ),
+        absolute_gain=PerformanceMetricRead.model_validate(r.gain),
+        twr=TwrRead.model_validate(twr),
+        modified_dietz=DietzRead.model_validate(md),
         allocation=AllocationRead(
             status=alloc.status,
             method=alloc.method,
@@ -271,18 +244,7 @@ def to_read(r: PerformanceResult) -> PerformanceRead:
             denominator=alloc.denominator,
             securities_weight=alloc.securities_weight,
             cash_weight=alloc.cash_weight,
-            items=[
-                AllocationItemRead(
-                    kind=i.kind,
-                    account_id=i.account_id,
-                    instrument_id=i.instrument_id,
-                    symbol=i.symbol,
-                    native_currency=i.native_currency,
-                    market_value=i.market_value,
-                    weight=i.weight,
-                )
-                for i in alloc.items
-            ],
+            items=[AllocationItemRead.model_validate(i) for i in alloc.items],
             excluded=[
                 {
                     "kind": e.kind,
@@ -303,42 +265,9 @@ def to_read(r: PerformanceResult) -> PerformanceRead:
                 known_value=realized.known_value,
                 disposals_total=len(realized.disposals),
                 disposals_known=realized.disposals_known,
-                items=[
-                    DisposalRead(
-                        trade_id=d.trade_id,
-                        account_id=d.account_id,
-                        instrument_id=d.instrument_id,
-                        trade_date=d.trade_date,
-                        quantity=d.quantity,
-                        net_proceeds=d.net_proceeds,
-                        allocated_cost=d.allocated_cost,
-                        realized=d.realized,
-                        reason=d.reason,
-                    )
-                    for d in realized.disposals
-                ],
+                items=[DisposalRead.model_validate(d) for d in realized.disposals],
             ),
-            unrealized=UnrealizedRead(
-                status=unrealized.status,
-                value=unrealized.value,
-                method=unrealized.method,
-                reason=unrealized.reason,
-                known_value=unrealized.known_value,
-                items=[
-                    UnrealizedItemRead(
-                        account_id=i.account_id,
-                        instrument_id=i.instrument_id,
-                        symbol=i.symbol,
-                        quantity=i.quantity,
-                        lot_quantity=i.lot_quantity,
-                        market_value=i.market_value,
-                        basis=i.basis,
-                        unrealized=i.unrealized,
-                        reason=i.reason,
-                    )
-                    for i in unrealized.items
-                ],
-            ),
+            unrealized=UnrealizedRead.model_validate(unrealized),
         ),
         denominators=[
             DenominatorRead(
