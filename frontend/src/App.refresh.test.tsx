@@ -44,7 +44,7 @@ const PRIVATE_RESOURCES = [
   "portfolio",
   "research",
   "settings",
-  "transactions-review",
+  "transactions",
   "workspace",
 ];
 
