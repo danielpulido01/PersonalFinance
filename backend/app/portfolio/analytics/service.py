@@ -1,8 +1,9 @@
 """Gather performance inputs from the database and run :func:`compute_performance`.
 
-* Valuations (WI-16 ``compute_valuation``, read-only) at ``start``, ``end`` and every external
+* Valuations (WI-16 ``compute_valuations``, read-only) at ``start``, ``end`` and every external
   flow date strictly inside the period (at most :data:`MAX_FLOW_VALUATIONS` dates; beyond that
-  exact TWR is unavailable with reason ``too_many_flow_dates`` instead of slow).
+  exact TWR is unavailable with reason ``too_many_flow_dates`` instead of slow). They read the
+  database once for all dates.
 * Journal entries dated in ``(start, end]`` that touch a broker cash/security account, with all
   their postings (``posted`` and ``reversed`` entries: a reversal is itself posted, so the pair
   nets out), each leg tagged with its role for flow classification. Reversals carry the entry
@@ -43,8 +44,7 @@ from app.portfolio.analytics.performance import (
     compute_performance,
 )
 from app.portfolio.models import BrokerEvent
-from app.portfolio.valuation import ValuationResult
-from app.portfolio.valuation_service import compute_valuation
+from app.portfolio.valuation_service import compute_valuations
 
 MAX_FLOW_VALUATIONS = 120
 FX_LOOKBACK_DAYS = 30
@@ -193,19 +193,12 @@ def gather_performance_inputs(
     *,
     stale: StalenessPolicy = DEFAULT_STALENESS,
 ) -> PerformanceInputs:
-    def valuation(day: date) -> ValuationResult:
-        return compute_valuation(
-            session,
-            ws,
-            day,
-            reporting_currency,
-            stale=stale,
-        )
-
     entries = load_entries(session, ws, start, end)
     flow_dates = sorted({e.effective_date for e in external_entries(entries)} - {end})
-    flow_valuations = (
-        {d: valuation(d) for d in flow_dates} if len(flow_dates) <= MAX_FLOW_VALUATIONS else {}
+    over_limit = len(flow_dates) > MAX_FLOW_VALUATIONS
+    valued = [] if over_limit else flow_dates
+    valuations = compute_valuations(
+        session, ws, {start, end, *valued}, reporting_currency, stale=stale
     )
     trades, blocked = load_trades(session, ws, end)
     currencies = {leg.currency for e in entries for leg in e.legs}
@@ -216,9 +209,9 @@ def gather_performance_inputs(
         start=start,
         end=end,
         reporting_currency=reporting_currency,
-        start_valuation=valuation(start),
-        end_valuation=valuation(end),
-        flow_valuations=flow_valuations,
+        start_valuation=valuations[start],
+        end_valuation=valuations[end],
+        flow_valuations={d: valuations[d] for d in valued},
         entries=entries,
         trades=trades,
         fx=load_reference_fx(
@@ -230,7 +223,7 @@ def gather_performance_inputs(
         ),
         blocked_from=blocked,
         stale=stale,
-        flow_dates_over_limit=len(flow_dates) > MAX_FLOW_VALUATIONS,
+        flow_dates_over_limit=over_limit,
     )
 
 

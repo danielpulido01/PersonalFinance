@@ -44,8 +44,9 @@ the ids of every posting, account, rate and price used: same inputs, same hash.
 * **As-of**: latest observation with `rate_date <= date`; only the highest revision per
   `(pair, date, source, kind)` counts. Future observations are never used (`only_future`).
 * **Stale**: `as_of - rate_date > WI_FX_STALE_AFTER_DAYS` (default 5 calendar days).
-* **How far back rates are read** (`load_reference_fx`): cash flow, balances and valuations use the
-  latest rate however old, so a sparse series is *stale*. Performance flows and FIFO trades read
+* **How far back rates are read** (`load_reference_fx`, for valuations
+  `load_reference_fx_by_day`): cash flow, balances and valuations use the latest rate however old,
+  so a sparse series is *stale*. Performance flows and FIFO trades read
   from 30 days before the period or the first trade, so an older rate is *missing* for them.
   Missing rates name a reason: `no_observation`, `only_future_observations` or
   `no_usable_observation` (for example a buy without its sell).

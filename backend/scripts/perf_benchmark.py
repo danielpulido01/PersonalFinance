@@ -20,11 +20,18 @@ BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
-from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy import create_engine, select  # noqa: E402
 
-from app.core.db import make_session_factory  # noqa: E402
+from app.core.db import make_session_factory, transaction  # noqa: E402
+from app.core.models import Workspace  # noqa: E402
 from app.demo.ingest import ensure_session, ingest_demo  # noqa: E402
-from tests.eval.performance import measure_queries, measure_staging, render_markdown  # noqa: E402
+from tests.eval.performance import (  # noqa: E402
+    DEPOSIT_QUERIES,
+    add_deposit_year,
+    measure_queries,
+    measure_staging,
+    render_markdown,
+)
 from tests.support.db import upgrade_head  # noqa: E402
 from tests.support.demo import (  # noqa: E402
     DEMO_DATA,
@@ -88,11 +95,15 @@ def main() -> int:
                 for i in range(args.runs)
             ]
             queries = measure_queries(client, repeats=args.repeats)
+            with transaction(factory) as session:
+                add_deposit_year(session, session.scalars(select(Workspace.id)).one())
+            queries += measure_queries(client, DEPOSIT_QUERIES, repeats=args.repeats)
         engine.dispose()
     meta = {
         "Date (UTC)": datetime.now(UTC).date().isoformat(),
         "Database": "PostgreSQL 17 (postgres:17-alpine, local Docker)",
-        "Dataset": "demo/data (synthetic Q1 2026) + generated 1k-row card CSVs",
+        "Dataset": "demo/data (synthetic Q1 2026) + generated 1k-row card CSVs, then deposits "
+        "on 40 dates of 2026 with daily prices and rates",
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_markdown(staging, queries, meta), encoding="utf-8", newline="\n")
