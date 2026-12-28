@@ -78,7 +78,12 @@ class SubPeriodRead(ReadModel):
     start_value: MoneyStr
     end_value: MoneyStr
     flow_at_end: MoneyStr
-    period_return: DecimalStr | None
+    period_return: DecimalStr | None = Field(
+        description="Null when nothing was invested in the sub-period"
+    )
+    cumulative_return: DecimalStr | None = Field(
+        description="Exact TWR from the period start to `end`; null when `period_return` is"
+    )
 
 
 class TwrRead(PerformanceMetricRead):
