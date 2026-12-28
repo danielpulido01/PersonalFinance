@@ -24,7 +24,7 @@ import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
 import type { DateRange, RangePreset } from "../../shared/dateRange";
 import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { formatPercent } from "../../shared/format/money";
-import { MissingValue, ReasonBadge } from "../../shared/ui/values";
+import { MissingValue, NotAvailable, PartialBadge } from "../../shared/ui/values";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TotalValue } from "./parts";
 
@@ -122,8 +122,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
         {report.status === "partial" && (
           <>
             {" "}
-            <span className="badge badge-partial">Partial</span> some flows lack an FX rate or are
-            unreconciled
+            <PartialBadge /> some flows lack an FX rate or are unreconciled
           </>
         )}
       </p>
@@ -214,11 +213,7 @@ function TrendBody({ report }: { report: CashFlowReport }) {
 export function RateValue({ total }: { total: Total | undefined }) {
   if (!total) return <MissingValue reason="input_unknown" />;
   if (total.status === "not_applicable") {
-    return (
-      <span className="missing-value">
-        N/A <ReasonBadge reason={total.reason ?? "not_applicable"} />
-      </span>
-    );
+    return <NotAvailable reason={total.reason ?? "not_applicable"} />;
   }
   if (total.value === null) return <MissingValue reason={total.reason} />;
   return (
@@ -229,7 +224,7 @@ export function RateValue({ total }: { total: Total | undefined }) {
       {total.status === "partial" && (
         <>
           {" "}
-          <span className="badge badge-partial">Partial</span>
+          <PartialBadge />
         </>
       )}
     </>

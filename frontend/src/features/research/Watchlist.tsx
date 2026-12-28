@@ -8,6 +8,7 @@ import {
 } from "./api";
 import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { Instant } from "../../shared/ui/Instant";
 import { QueryContent } from "../../shared/ui/QuerySection";
 
 function IssuerRow({ item }: { item: WatchlistItem }) {
@@ -19,7 +20,7 @@ function IssuerRow({ item }: { item: WatchlistItem }) {
       <td>{label}</td>
       <td>{item.ticker ?? "—"}</td>
       <td>{item.cik}</td>
-      <td>{item.last_synced_at ? item.last_synced_at.slice(0, 10) : "Never"}</td>
+      <td>{item.last_synced_at ? <Instant value={item.last_synced_at} dateOnly /> : "Never"}</td>
       <td>
         <button
           type="button"

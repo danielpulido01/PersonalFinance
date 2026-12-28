@@ -1,15 +1,17 @@
-import { Amount, MissingValue, ReasonBadge } from "../../shared/ui/values";
+import {
+  Amount,
+  MissingValue,
+  NotAvailable,
+  PartialBadge,
+  ReasonBadge,
+} from "../../shared/ui/values";
 import type { Quality, Total } from "./api";
 
 /** A report total: value (or missing), plus a "Partial" badge when the total is incomplete. */
 export function TotalValue({ total, currency }: { total: Total | undefined; currency: string }) {
   if (!total) return <MissingValue reason="input_unknown" />;
   if (total.status === "not_applicable") {
-    return (
-      <span className="missing-value">
-        N/A <ReasonBadge reason={total.reason ?? "not_applicable"} />
-      </span>
-    );
+    return <NotAvailable reason={total.reason ?? "not_applicable"} />;
   }
   return (
     <>
@@ -17,7 +19,7 @@ export function TotalValue({ total, currency }: { total: Total | undefined; curr
       {total.status === "partial" && total.value !== null && (
         <>
           {" "}
-          <span className="badge badge-partial">Partial</span>
+          <PartialBadge />
         </>
       )}
     </>

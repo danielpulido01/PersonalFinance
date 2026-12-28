@@ -105,7 +105,7 @@ function renderSettings(extra: Record<string, Handler> = {}, keyConfigured = tru
         name: "Synthetic",
         home_currency: "USD",
         book_currency: "USD",
-        timezone: "UTC",
+        timezone: "America/Costa_Rica",
       }),
     "GET /api/v1/import-profiles": () => json(PROFILES),
     ...extra,
@@ -206,7 +206,10 @@ describe("SettingsPage", () => {
       },
     });
     await userEvent.click(await screen.findByRole("button", { name: "Create encrypted backup" }));
-    expect(await screen.findByText("Last successful backup: 2026-01-02 00:05")).toBeInTheDocument();
+    const backup = await screen.findByText(/^Last successful backup:/);
+    await waitFor(() => {
+      expect(backup).toHaveTextContent("Last successful backup: 2026-01-01 18:05");
+    });
   });
 
   it("shows the server error and its code when the password is wrong, without a new session check", async () => {

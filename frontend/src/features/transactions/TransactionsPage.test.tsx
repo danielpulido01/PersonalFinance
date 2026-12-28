@@ -169,6 +169,22 @@ describe("TransactionsPage", () => {
     expect(within(second).queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
+  it("shows amounts like the other pages", async () => {
+    stubApi(
+      baseHandlers(() =>
+        page([
+          item({ event_id: "ev-1", amount: "-72.3" }),
+          item({ event_id: "ev-2", amount: "10.23456" }),
+          item({ event_id: "ev-3", amount: null }),
+        ]),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText("-72.30 USD")).toHaveClass("amount-negative");
+    expect(screen.getByText("10.23 USD")).toHaveAttribute("title", "Exact: 10.23456 USD");
+    expect(screen.getByText("Input unknown")).toBeInTheDocument();
+  });
+
   it("sends filters to the API", async () => {
     const fetchMock = stubApi(baseHandlers(() => page([item({})])));
     renderPage();

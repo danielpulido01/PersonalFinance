@@ -111,7 +111,7 @@ describe("OverviewPage", () => {
     ).toBeInTheDocument();
     const debts = within(balances).getByRole("table", { name: "Debts" });
     expect(within(debts).getAllByText("-250.00 USD")).toHaveLength(2);
-    expect(await within(debts).findByText("reconciled")).toBeInTheDocument();
+    expect(await within(debts).findByText("Reconciled")).toHaveClass("recon-reconciled");
 
     // Defaults to the workspace home currency once it is known.
     await waitFor(() => {

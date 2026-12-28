@@ -62,6 +62,10 @@ One family. Page titles and headline figures use a wider cut (112%); everything 
 
 `Amount` shows two decimals and keeps the exact value in its tooltip. A nonzero value that would round to zero is shown in full. Unknown values are an em dash with a reason.
 
+## Dates
+
+Calendar dates, such as a booking date, are shown as they are. Moments, such as an upload, use `Instant`: the workspace's time zone, with the time and the zone in the tooltip.
+
 ## Motion
 
 State changes only, 150 to 220 ms. Charts do not animate. Reduced-motion settings remove all of it.

@@ -4,10 +4,10 @@ import { AXIS, CATEGORY_TICK, GRID_COLOR, HOVER_FILL, SERIES } from "../../share
 import { formatMoney, roundForDisplay } from "../../shared/format/money";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatPercent, toChartNumber } from "../../shared/format/money";
-import { Amount } from "../../shared/ui/values";
+import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { Allocation, AllocationItem, PerformanceReport } from "./api";
 import { methodLabel, portfolioReason, str } from "./format";
-import { CoverageLabel, NotAvailable } from "./parts";
+import { CoverageLabel } from "./parts";
 
 /**
  * Allocation is a magnitude-per-holding job, so it is one hue with bars sorted by weight; identity is the axis label,
@@ -58,7 +58,7 @@ function AllocationBody({ allocation, currency }: { allocation: Allocation; curr
     return (
       <>
         <p>
-          <NotAvailable reason={allocation.reason} />
+          <NotAvailable reason={allocation.reason} domain="portfolio" />
         </p>
         <Excluded allocation={allocation} />
       </>

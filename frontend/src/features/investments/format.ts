@@ -5,47 +5,9 @@ import { isoDate } from "../../shared/format/dates";
 import { reasonLabel } from "../../shared/format/reasons";
 import type { Holding, TwrMetric } from "./api";
 
-/** Human labels for portfolio quality flags and N/A reasons; other codes fall back to Overview's. */
-const PORTFOLIO_REASONS: Record<string, string> = {
-  price_missing: "Missing price",
-  price_only_future: "Only later prices",
-  price_stale: "Stale price",
-  fx_missing: "Missing FX rate",
-  fx_stale: "Stale FX rate",
-  quantity_discrepancy: "Quantity differs from broker",
-  quantity_unverified: "Quantity not verified",
-  snapshot_value_discrepancy: "Value differs from broker",
-  cash_discrepancy: "Cash differs from broker",
-  valuation_partial: "Valuation incomplete",
-  valuation_stale: "Valuation uses stale inputs",
-  start_valuation_incomplete: "Start value incomplete",
-  end_valuation_incomplete: "End value incomplete",
-  external_flow_unknown: "An external flow has no known amount",
-  valuation_missing_at_flow: "No complete valuation on a flow date",
-  too_many_flow_dates: "Too many flow dates",
-  non_positive_subperiod_start_value: "A sub-period starts at zero or below",
-  non_positive_denominator: "Denominator zero or negative",
-  empty_period: "Empty period",
-  short_position_unsupported: "Short position (unsupported)",
-  leverage_unsupported: "Leverage (unsupported)",
-  no_positive_known_value: "No known positive value",
-  unknown_lot_basis: "Unknown lot basis",
-  opening_lot_not_in_history: "Opening lot not in imported history",
-  trade_fx_missing: "Missing trade-date FX rate",
-  unsupported_corporate_action: "Unsupported corporate action",
-  lot_quantity_mismatch: "Lots do not match the position",
-  market_value_missing: "No market value",
-  in_kind_transfer_unsupported: "In-kind transfer (no cash amount)",
-  no_observation: "No observation",
-  only_future_observations: "Only later observations",
-};
-
+/** The text for a portfolio reason or quality code. */
 export function portfolioReason(code: string | null | undefined): string {
-  if (!code) return "Input unknown";
-  return code
-    .split(",")
-    .map((c) => PORTFOLIO_REASONS[c.trim()] ?? reasonLabel(c.trim()))
-    .join(", ");
+  return reasonLabel(code || "input_unknown", "portfolio");
 }
 
 const METHODS: Record<string, string> = {

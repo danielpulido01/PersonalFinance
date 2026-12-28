@@ -18,10 +18,10 @@ import {
   ZERO_LINE_COLOR,
 } from "../../shared/ui/chartTheme";
 import { formatPercent } from "../../shared/format/money";
-import { Amount } from "../../shared/ui/values";
+import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { PerformanceReport } from "./api";
 import { growthPoints, methodLabel, portfolioReason, type GrowthPoint } from "./format";
-import { CoverageLabel, MetricValue, NotAvailable } from "./parts";
+import { CoverageLabel, MetricValue } from "./parts";
 
 /** Single series, so one hue and no legend; the title names it. */
 const PERFORMANCE_COLOR = SERIES.petrol;
@@ -36,7 +36,7 @@ function ValuePoint({
   if (point.value !== null) return <Amount value={point.value} currency={currency} />;
   return (
     <>
-      <NotAvailable reason={point.reason} />{" "}
+      <NotAvailable reason={point.reason} domain="portfolio" />{" "}
       <span className="muted">
         (known <Amount value={point.known_value} currency={currency} />)
       </span>
@@ -83,7 +83,8 @@ function FlowsGainBody({ report }: { report: PerformanceReport }) {
                 <Amount
                   value={f.contributions}
                   currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
+                  reason="external_flow_unknown"
+                  domain="portfolio"
                 />
               </td>
             </tr>
@@ -93,7 +94,8 @@ function FlowsGainBody({ report }: { report: PerformanceReport }) {
                 <Amount
                   value={f.withdrawals}
                   currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
+                  reason="external_flow_unknown"
+                  domain="portfolio"
                 />
               </td>
             </tr>
@@ -103,7 +105,8 @@ function FlowsGainBody({ report }: { report: PerformanceReport }) {
                 <Amount
                   value={f.net_external_flows}
                   currency={c}
-                  reason={portfolioReason("external_flow_unknown")}
+                  reason="external_flow_unknown"
+                  domain="portfolio"
                 />
               </td>
             </tr>
