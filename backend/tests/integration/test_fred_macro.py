@@ -32,6 +32,7 @@ from tests.support.fred_fixtures import (
     series_payload,
     vintage_observations_payload,
 )
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 
@@ -107,6 +108,7 @@ def test_sync_metadata_observations_nulls_and_pagination(api: TestClient) -> Non
         response = api.post("/api/v1/research/macro/cpiaucsl/sync", json=SYNC_BODY)
     assert response.status_code == 200, response.text
     body = response.json()
+    assert_body("macro_sync", body)
     assert (body["fetched"], body["inserted"], body["revised"], body["missing"]) == (6, 6, 0, 1)
     assert body["vintage"] is False
     assert body["series"]["units"] == "Synthetic Index 1982-1984=100"  # from the response
@@ -119,6 +121,7 @@ def test_sync_metadata_observations_nulls_and_pagination(api: TestClient) -> Non
     got = api.get("/api/v1/research/macro/CPIAUCSL", params={"include_yoy": "true"})
     assert got.status_code == 200
     data = got.json()
+    assert_body("macro_observations", data)
     assert data["view"] == "latest" and data["as_of"] is None
     values = _values(data)
     assert values["2023-03-01"] is None  # "." stored as NULL, never zero

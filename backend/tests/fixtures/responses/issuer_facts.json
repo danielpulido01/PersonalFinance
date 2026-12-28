@@ -1,0 +1,467 @@
+{
+  "cik": "0000990001",
+  "name": "Synthetic Widgets Corp",
+  "as_of": null,
+  "annual_forms": [
+    "10-K",
+    "10-K/A"
+  ],
+  "fetched_at": "<time>",
+  "companyfacts_url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000990001.json",
+  "source": {
+    "url": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000990001.json",
+    "etag": "\"v1\"",
+    "origin": "network",
+    "fetched_at": "<time>",
+    "validated_at": "<time>",
+    "last_modified": null,
+    "content_sha256": "<sha256>"
+  },
+  "metrics": [
+    {
+      "metric": "revenue",
+      "label": "Revenue",
+      "description": "Total revenue for the fiscal year as reported in the 10-K.",
+      "taxonomy": "us-gaap",
+      "unit": "USD",
+      "accepted_tags": [
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "SalesRevenueNet"
+      ],
+      "status": "available",
+      "reason": null,
+      "values": [
+        {
+          "period_start": "2021-01-01",
+          "period_end": "2021-12-31",
+          "status": "available",
+          "tag": "Revenues",
+          "value": "900000000",
+          "original": {
+            "value": "900000000",
+            "tag": "Revenues",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 1>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "latest": {
+            "value": "900000000",
+            "tag": "Revenues",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 1>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "900000000",
+              "tag": "Revenues",
+              "accession": "0000990001-23-000010",
+              "form": "10-K",
+              "filed": "2023-02-15",
+              "fact_id": "<id 1>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+            }
+          ],
+          "reason": null
+        },
+        {
+          "period_start": "2022-01-01",
+          "period_end": "2022-12-31",
+          "status": "available",
+          "tag": "Revenues",
+          "value": "1000000000",
+          "original": {
+            "value": "1000000000",
+            "tag": "Revenues",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 2>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "latest": {
+            "value": "1000000000",
+            "tag": "Revenues",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 3>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "1000000000",
+              "tag": "Revenues",
+              "accession": "0000990001-23-000010",
+              "form": "10-K",
+              "filed": "2023-02-15",
+              "fact_id": "<id 2>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+            },
+            {
+              "value": "1000000000",
+              "tag": "Revenues",
+              "accession": "0000990001-24-000010",
+              "form": "10-K",
+              "filed": "2024-02-14",
+              "fact_id": "<id 3>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+            }
+          ],
+          "reason": null
+        },
+        {
+          "period_start": "2023-01-01",
+          "period_end": "2023-12-31",
+          "status": "available",
+          "tag": "Revenues",
+          "value": "1150000000",
+          "original": {
+            "value": "1200000000",
+            "tag": "Revenues",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 4>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "latest": {
+            "value": "1150000000",
+            "tag": "Revenues",
+            "accession": "0000990001-24-000030",
+            "form": "10-K/A",
+            "filed": "2024-06-10",
+            "fact_id": "<id 5>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000030/syn-10ka2023.htm"
+          },
+          "restated": true,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "1200000000",
+              "tag": "Revenues",
+              "accession": "0000990001-24-000010",
+              "form": "10-K",
+              "filed": "2024-02-14",
+              "fact_id": "<id 4>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+            },
+            {
+              "value": "1150000000",
+              "tag": "Revenues",
+              "accession": "0000990001-24-000030",
+              "form": "10-K/A",
+              "filed": "2024-06-10",
+              "fact_id": "<id 5>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000030/syn-10ka2023.htm"
+            }
+          ],
+          "reason": null
+        }
+      ]
+    },
+    {
+      "metric": "net_income",
+      "label": "Net income attributable to the parent",
+      "description": "Net income (loss) attributable to the parent.",
+      "taxonomy": "us-gaap",
+      "unit": "USD",
+      "accepted_tags": [
+        "NetIncomeLoss"
+      ],
+      "status": "available",
+      "reason": null,
+      "values": [
+        {
+          "period_start": "2021-01-01",
+          "period_end": "2021-12-31",
+          "status": "unavailable",
+          "tag": null,
+          "value": null,
+          "original": null,
+          "latest": null,
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [],
+          "reason": "no_comparable_fact"
+        },
+        {
+          "period_start": "2022-01-01",
+          "period_end": "2022-12-31",
+          "status": "available",
+          "tag": "NetIncomeLoss",
+          "value": "120000000",
+          "original": {
+            "value": "120000000",
+            "tag": "NetIncomeLoss",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 6>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "latest": {
+            "value": "120000000",
+            "tag": "NetIncomeLoss",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 7>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "120000000",
+              "tag": "NetIncomeLoss",
+              "accession": "0000990001-23-000010",
+              "form": "10-K",
+              "filed": "2023-02-15",
+              "fact_id": "<id 6>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+            },
+            {
+              "value": "120000000",
+              "tag": "NetIncomeLoss",
+              "accession": "0000990001-24-000010",
+              "form": "10-K",
+              "filed": "2024-02-14",
+              "fact_id": "<id 7>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+            }
+          ],
+          "reason": null
+        },
+        {
+          "period_start": "2023-01-01",
+          "period_end": "2023-12-31",
+          "status": "available",
+          "tag": "NetIncomeLoss",
+          "value": "140000000",
+          "original": {
+            "value": "150000000",
+            "tag": "NetIncomeLoss",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 8>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "latest": {
+            "value": "140000000",
+            "tag": "NetIncomeLoss",
+            "accession": "0000990001-24-000030",
+            "form": "10-K/A",
+            "filed": "2024-06-10",
+            "fact_id": "<id 9>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000030/syn-10ka2023.htm"
+          },
+          "restated": true,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "150000000",
+              "tag": "NetIncomeLoss",
+              "accession": "0000990001-24-000010",
+              "form": "10-K",
+              "filed": "2024-02-14",
+              "fact_id": "<id 8>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+            },
+            {
+              "value": "140000000",
+              "tag": "NetIncomeLoss",
+              "accession": "0000990001-24-000030",
+              "form": "10-K/A",
+              "filed": "2024-06-10",
+              "fact_id": "<id 9>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000030/syn-10ka2023.htm"
+            }
+          ],
+          "reason": null
+        }
+      ]
+    },
+    {
+      "metric": "operating_cash_flow",
+      "label": "Net cash from operating activities",
+      "description": "Net cash provided by (used in) operating activities.",
+      "taxonomy": "us-gaap",
+      "unit": "USD",
+      "accepted_tags": [
+        "NetCashProvidedByUsedInOperatingActivities"
+      ],
+      "status": "available",
+      "reason": null,
+      "values": [
+        {
+          "period_start": "2021-01-01",
+          "period_end": "2021-12-31",
+          "status": "unavailable",
+          "tag": null,
+          "value": null,
+          "original": null,
+          "latest": null,
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [],
+          "reason": "no_comparable_fact"
+        },
+        {
+          "period_start": "2022-01-01",
+          "period_end": "2022-12-31",
+          "status": "available",
+          "tag": "NetCashProvidedByUsedInOperatingActivities",
+          "value": "200000000",
+          "original": {
+            "value": "200000000",
+            "tag": "NetCashProvidedByUsedInOperatingActivities",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 10>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "latest": {
+            "value": "200000000",
+            "tag": "NetCashProvidedByUsedInOperatingActivities",
+            "accession": "0000990001-23-000010",
+            "form": "10-K",
+            "filed": "2023-02-15",
+            "fact_id": "<id 10>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+          },
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "200000000",
+              "tag": "NetCashProvidedByUsedInOperatingActivities",
+              "accession": "0000990001-23-000010",
+              "form": "10-K",
+              "filed": "2023-02-15",
+              "fact_id": "<id 10>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000123000010/syn-10k2022.htm"
+            }
+          ],
+          "reason": null
+        },
+        {
+          "period_start": "2023-01-01",
+          "period_end": "2023-12-31",
+          "status": "available",
+          "tag": "NetCashProvidedByUsedInOperatingActivities",
+          "value": "230000000",
+          "original": {
+            "value": "230000000",
+            "tag": "NetCashProvidedByUsedInOperatingActivities",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 11>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "latest": {
+            "value": "230000000",
+            "tag": "NetCashProvidedByUsedInOperatingActivities",
+            "accession": "0000990001-24-000010",
+            "form": "10-K",
+            "filed": "2024-02-14",
+            "fact_id": "<id 11>",
+            "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+          },
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [
+            {
+              "value": "230000000",
+              "tag": "NetCashProvidedByUsedInOperatingActivities",
+              "accession": "0000990001-24-000010",
+              "form": "10-K",
+              "filed": "2024-02-14",
+              "fact_id": "<id 11>",
+              "filing_url": "https://www.sec.gov/Archives/edgar/data/990001/000099000124000010/syn-10k2023.htm"
+            }
+          ],
+          "reason": null
+        }
+      ]
+    },
+    {
+      "metric": "capex",
+      "label": "Capital expenditures (PP&E)",
+      "description": "Payments to acquire property, plant and equipment (reported positive).",
+      "taxonomy": "us-gaap",
+      "unit": "USD",
+      "accepted_tags": [
+        "PaymentsToAcquirePropertyPlantAndEquipment"
+      ],
+      "status": "unavailable",
+      "reason": "no_comparable_fact",
+      "values": [
+        {
+          "period_start": "2021-01-01",
+          "period_end": "2021-12-31",
+          "status": "unavailable",
+          "tag": null,
+          "value": null,
+          "original": null,
+          "latest": null,
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [],
+          "reason": "no_comparable_fact"
+        },
+        {
+          "period_start": "2022-01-01",
+          "period_end": "2022-12-31",
+          "status": "unavailable",
+          "tag": null,
+          "value": null,
+          "original": null,
+          "latest": null,
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [],
+          "reason": "no_comparable_fact"
+        },
+        {
+          "period_start": "2023-01-01",
+          "period_end": "2023-12-31",
+          "status": "unavailable",
+          "tag": null,
+          "value": null,
+          "original": null,
+          "latest": null,
+          "restated": false,
+          "definition_changed": false,
+          "newer_filing_under_other_tag": false,
+          "versions": [],
+          "reason": "no_comparable_fact"
+        }
+      ]
+    }
+  ]
+}

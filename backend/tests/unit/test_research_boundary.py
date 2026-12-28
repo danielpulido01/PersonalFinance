@@ -35,6 +35,8 @@ ALLOWED_PREFIXES = (
     "app.core.redaction",
     # Cursor encoding and page trimming.
     "app.core.pagination",
+    # Base class of response models (imports only Pydantic).
+    "app.core.read_model",
     # The public research API modules share helpers (CIK parsing, SEC client dependency).
     "app.api.research",
 )

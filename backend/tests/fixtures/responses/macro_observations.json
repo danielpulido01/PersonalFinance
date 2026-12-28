@@ -1,0 +1,74 @@
+{
+  "series": {
+    "series_id": "CPIAUCSL",
+    "title": "Synthetic Series Title",
+    "units": "Synthetic Index 1982-1984=100",
+    "frequency": "Monthly",
+    "notes": "Synthetic notes for tests.",
+    "source_uri": "https://fred.stlouisfed.org/series/CPIAUCSL",
+    "updated_at": "<time>"
+  },
+  "view": "latest",
+  "as_of": null,
+  "start": null,
+  "end": null,
+  "observations": [
+    {
+      "date": "2023-01-01",
+      "value": "300.0",
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": null
+    },
+    {
+      "date": "2023-02-01",
+      "value": "301.0",
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": null
+    },
+    {
+      "date": "2023-03-01",
+      "value": null,
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": null
+    },
+    {
+      "date": "2024-01-01",
+      "value": "309.0",
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": "3.00"
+    },
+    {
+      "date": "2024-02-01",
+      "value": "310.5",
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": "3.1561461794019933554817275747508305648"
+    },
+    {
+      "date": "2024-03-01",
+      "value": "311.0",
+      "realtime_start": "2026-12-20",
+      "realtime_end": "2026-12-20",
+      "revision": 1,
+      "retrieved_at": "<time>",
+      "yoy_pct_change": null
+    }
+  ],
+  "missing_count": 1,
+  "provider": "FRED (Federal Reserve Bank of St. Louis)",
+  "disclaimer": "Descriptive public macro data, not a market prediction."
+}

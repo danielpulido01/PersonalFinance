@@ -8,7 +8,7 @@ from decimal import Decimal
 import pytest
 
 from app.api.research import AnnualValueRead, FactVersionRead
-from app.research.edgar.metrics import ValueStatus
+from app.research.edgar.metrics import FactVersion, ValueStatus
 
 
 @pytest.mark.parametrize(
@@ -16,15 +16,16 @@ from app.research.edgar.metrics import ValueStatus
     [("3.83E+11", "383000000000"), ("1E-7", "0.0000001"), ("1150000000", "1150000000")],
 )
 def test_values_have_no_exponent(value: str, expected: str) -> None:
-    version = FactVersionRead(
+    fact = FactVersion(
         value=Decimal(value),
         tag="Revenues",
         accession="0000990001-24-000001",
         form="10-K",
         filed=date(2024, 2, 1),
         fact_id=None,
-        filing_url=None,
+        source_url=None,
     )
+    version = FactVersionRead.model_validate(fact)
     annual = AnnualValueRead(
         period_start=date(2023, 1, 1),
         period_end=date(2023, 12, 31),
