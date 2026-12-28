@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { formatPercent, toChartNumber } from "../../shared/format/money";
 import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { Allocation, AllocationItem, PerformanceReport } from "./api";
-import { methodLabel, portfolioReason, str } from "./format";
+import { methodLabel, portfolioReason } from "./format";
 import { CoverageLabel } from "./parts";
 
 /**
@@ -166,7 +166,7 @@ function Excluded({ allocation }: { allocation: Allocation }) {
       <ul aria-label="Excluded from allocation">
         {allocation.excluded.map((e, i) => (
           <li key={i}>
-            {str(e.kind, "line")}: {portfolioReason(typeof e.reason === "string" ? e.reason : null)}
+            {e.kind}: {portfolioReason(e.reason)}
           </li>
         ))}
       </ul>

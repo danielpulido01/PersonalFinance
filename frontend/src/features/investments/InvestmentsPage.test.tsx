@@ -338,6 +338,25 @@ describe("InvestmentsPage", () => {
     expect(screen.getAllByText("Choose a start date before the end date.")).toHaveLength(4);
   });
 
+  it("names the currencies and the date of a missing exchange rate", async () => {
+    const report = holdings({
+      status: "partial",
+      total: null,
+      missing_inputs: [
+        {
+          kind: "fx_rate",
+          currency_pair: "EUR/USD",
+          date: "2026-03-31",
+          reason: "no_observation",
+        },
+      ],
+    });
+    mockPage(http.get("/api/v1/portfolio/holdings", () => HttpResponse.json(report)));
+    renderPage();
+    const missing = await screen.findByRole("list", { name: "Missing inputs" });
+    expect(missing).toHaveTextContent("FX rate: missing · EUR/USD as of 2026-03-31");
+  });
+
   it("changes the period with a preset and keeps it in the URL", async () => {
     mockPage();
     const router = renderPage();

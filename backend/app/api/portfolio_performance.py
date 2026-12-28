@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -26,15 +26,15 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import AppError
+from app.core.missing_inputs import PerformanceMissingInput
 from app.core.money import DecimalStr, MoneyStr, decimal_to_str
 from app.core.read_model import ReadModel
 from app.portfolio.analytics.fifo import FIFO_DISCLOSURE
 from app.portfolio.analytics.performance import PerformanceResult
 from app.portfolio.analytics.service import compute_portfolio_performance
+from app.portfolio.coverage import MetricStatus, PerformanceCoverage
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
-
-MetricStatus = Literal["available", "unavailable"]
 
 
 class ValuePointRead(BaseModel):
@@ -108,6 +108,13 @@ class AllocationItemRead(ReadModel):
     weight: DecimalStr = Field(description="Fraction of the known positive value (0.25 = 25%)")
 
 
+class ExcludedLineRead(ReadModel):
+    kind: Literal["security", "cash"]
+    account_id: uuid.UUID
+    instrument_id: uuid.UUID | None
+    reason: str | None
+
+
 class AllocationRead(BaseModel):
     status: MetricStatus
     method: str
@@ -118,7 +125,7 @@ class AllocationRead(BaseModel):
     securities_weight: DecimalStr | None
     cash_weight: DecimalStr | None
     items: list[AllocationItemRead]
-    excluded: list[dict[str, Any]]
+    excluded: list[ExcludedLineRead]
 
 
 class DisposalRead(ReadModel):
@@ -177,8 +184,8 @@ class PerformanceRead(BaseModel):
     calculation_version: str
     status: Literal["complete", "partial"]
     input_manifest_hash: str
-    data_coverage: dict[str, Any]
-    missing_inputs: list[dict[str, Any]]
+    data_coverage: PerformanceCoverage
+    missing_inputs: list[PerformanceMissingInput]
     start_value: ValuePointRead
     end_value: ValuePointRead
     flows: FlowsRead
@@ -250,15 +257,7 @@ def to_read(r: PerformanceResult) -> PerformanceRead:
             securities_weight=alloc.securities_weight,
             cash_weight=alloc.cash_weight,
             items=[AllocationItemRead.model_validate(i) for i in alloc.items],
-            excluded=[
-                {
-                    "kind": e.kind,
-                    "account_id": str(e.account_id),
-                    "instrument_id": str(e.instrument_id) if e.instrument_id else None,
-                    "reason": e.reason,
-                }
-                for e in alloc.excluded
-            ],
+            excluded=[ExcludedLineRead.model_validate(e) for e in alloc.excluded],
         ),
         pnl=PnlRead(
             disclosure=FIFO_DISCLOSURE,

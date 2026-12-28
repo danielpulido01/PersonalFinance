@@ -345,4 +345,4 @@ def test_s5_partial_coverage() -> None:
     # SYNA: 750 - 700 = 50 known; SYNB has no lots and no price -> the total stays N/A.
     assert r.unrealized.status == "unavailable" and r.unrealized.known_value == Decimal(50)
     assert r.status == "partial"
-    assert any(m.get("kind") == "price" for m in r.missing_inputs)
+    assert any(m.kind == "price" for m in r.missing_inputs)

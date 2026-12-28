@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
+from app.core.missing_inputs import MissingFxRate, MissingPrice
 from app.market_data.fx import USD_CRC, FxObservation
 from app.market_data.models import PriceKind
 from app.market_data.prices import PriceObservation
@@ -93,7 +94,7 @@ def test_stale_price_is_valued_and_flagged() -> None:
     assert line.reporting_value == Decimal("500")
     assert PRICE_STALE in line.flags and line.status == "stale"
     assert line.quality_reason == PRICE_STALE
-    assert result.coverage()["lines_stale"] == 1
+    assert result.coverage().lines_stale == 1
     assert result.status == "complete"
 
 
@@ -111,7 +112,7 @@ def test_missing_price_is_never_zero() -> None:
     assert result.total is None
     assert result.known_total == Decimal("500")
     assert result.missing_inputs == (
-        {"kind": "price", "instrument_id": str(SYNB), "reason": "only_future_observations"},
+        MissingPrice(kind="price", instrument_id=SYNB, reason="only_future_observations"),
     )
     none_at_all = value_portfolio(inputs(positions=[position()]))
     assert none_at_all.lines[0].quality_reason == PRICE_MISSING
@@ -129,12 +130,9 @@ def test_missing_fx_gives_partial_result_with_missing_input() -> None:
     assert line.native_value == Decimal("500") and line.reporting_value is None
     assert line.quality_reason == FX_MISSING
     assert result.status == "partial"
-    assert {
-        "kind": "fx",
-        "pair": "USD/CRC",
-        "as_of": "2026-03-31",
-        "reason": "no_observation",
-    } in result.missing_inputs
+    assert result.missing_inputs == (
+        MissingFxRate(kind="fx_rate", currency_pair="USD/CRC", date=AS_OF, reason="no_observation"),
+    )
 
 
 def test_multi_currency_holdings_and_cash_convert_to_report_currency() -> None:
@@ -229,7 +227,7 @@ def test_snapshot_value_discrepancy_is_flagged() -> None:
     (line,) = result.lines
     assert SNAPSHOT_VALUE_DISCREPANCY in line.flags
     assert line.value_check is not None and line.value_check.difference == Decimal("20")
-    assert result.coverage()["discrepancies"][0]["flag"] == SNAPSHOT_VALUE_DISCREPANCY
+    assert result.coverage().discrepancies[0].flag == SNAPSHOT_VALUE_DISCREPANCY
 
 
 def test_cash_is_valued_once_at_ledger_balance_and_compared_with_snapshot() -> None:

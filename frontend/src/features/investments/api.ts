@@ -5,6 +5,7 @@ import type { components } from "../../api/schema";
 type S = components["schemas"];
 export type HoldingsReport = S["HoldingsRead"];
 export type Holding = S["HoldingRead"];
+export type HoldingsMissingInput = HoldingsReport["missing_inputs"][number];
 export type PerformanceReport = S["PerformanceRead"];
 export type PerformanceMetric = S["PerformanceMetricRead"];
 export type TwrMetric = S["TwrRead"];

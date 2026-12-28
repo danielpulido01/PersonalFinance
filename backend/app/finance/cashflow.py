@@ -36,11 +36,15 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from app.core.missing_inputs import (
+    FinanceMissingFxRate,
+    FinanceMissingInput,
+    MissingClassification,
+)
 from app.core.money import DecimalStr
 from app.finance.classify import UNCLASSIFIED_METRICS, Metric, classify
 from app.finance.conversion import Converted, PresentationFx
 from app.finance.envelope import (
-    MissingInput,
     Quality,
     ReportEnvelope,
     ReportStatus,
@@ -228,7 +232,7 @@ def cash_flow_report(
         postings = [p for p in postings if p.entry_id in touching]
     fx = PresentationFx(snapshot.fx, snapshot.stale_after_days)
     groups: dict[tuple[Metric, str, uuid.UUID, uuid.UUID | None, str], _Group] = {}
-    missing: dict[tuple[str, str, str, date, date | None], int] = {}
+    missing: dict[tuple[str, str, date, date | None], int] = {}
     # (account, currency, metric) -> [net metric value, originals, reversals] for suspense legs.
     suspense: dict[tuple[uuid.UUID, str, Metric], list[Decimal]] = {}
     converted = missing_fx = stale_fx = 0
@@ -239,21 +243,16 @@ def cash_flow_report(
             continue
         metric, sign = found
         conv = fx.posting(posting, sign, report_currency)
+        pair = f"{posting.currency}/{report_currency}"
         if conv.value is None:
             missing_fx += 1
-            key_m = ("fx_rate", conv.reason or "missing", conv.pair or "", posting.effective_date)
+            key_m = (conv.reason or "missing", pair, posting.effective_date)
             missing[(*key_m, None)] = missing.get((*key_m, None), 0) + 1
         else:
             converted += 1
             if conv.quality is Quality.STALE_FX:
                 stale_fx += 1
-                key_s = (
-                    "fx_rate",
-                    "stale",
-                    conv.pair or "",
-                    posting.effective_date,
-                    conv.rate_date,
-                )
+                key_s = ("stale", pair, posting.effective_date, conv.rate_date)
                 missing[key_s] = missing.get(key_s, 0) + 1
         if metric in UNCLASSIFIED_METRICS:
             bucket = suspense.setdefault(
@@ -296,21 +295,21 @@ def cash_flow_report(
             ),
         )
     ]
-    missing_inputs = [
-        MissingInput(
-            kind=kind,
+    missing_inputs: list[FinanceMissingInput] = [
+        FinanceMissingFxRate(
+            kind="fx_rate",
             reason=reason,
-            currency_pair=pair or None,
+            currency_pair=pair,
             date=day,
             rate_date=rate_day,
             count=count,
         )
-        for (kind, reason, pair, day, rate_day), count in sorted(
-            missing.items(), key=lambda kv: (kv[0][3], kv[0][1], kv[0][2])
+        for (reason, pair, day, rate_day), count in sorted(
+            missing.items(), key=lambda kv: (kv[0][2], kv[0][0], kv[0][1])
         )
     ]
     missing_inputs += [
-        MissingInput(
+        MissingClassification(
             kind="classification", reason="suspense_unreconciled", account_id=acc, count=count
         )
         for acc, count in sorted(unclassified_accounts.items(), key=lambda kv: str(kv[0]))
