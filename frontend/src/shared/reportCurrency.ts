@@ -1,7 +1,7 @@
-import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import { workspaceQuery } from "../api/queries/workspace";
+import { usePatchSearchParams } from "./searchParams";
 
 /** Report currencies the finance API supports (USD/CRC rate = CRC per USD). */
 export const REPORT_CURRENCIES = ["USD", "CRC"] as const;
@@ -26,27 +26,17 @@ export function useReportCurrency(): {
   ready: boolean;
   setCurrency: (next: ReportCurrency) => void;
 } {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const patchParams = usePatchSearchParams();
   const workspace = useQuery(workspaceQuery());
   const fromUrl = parseReportCurrency(params.get(CURRENCY_PARAM));
   const home = parseReportCurrency(workspace.data?.home_currency);
-  const setCurrency = useCallback(
-    (next: ReportCurrency) => {
-      setParams(
-        (prev) => {
-          const out = new URLSearchParams(prev);
-          out.set(CURRENCY_PARAM, next);
-          return out;
-        },
-        { replace: true },
-      );
-    },
-    [setParams],
-  );
   return {
     currency: fromUrl ?? home,
     explicit: fromUrl !== null,
     ready: fromUrl !== null || !workspace.isPending,
-    setCurrency,
+    setCurrency: (next) => {
+      patchParams({ [CURRENCY_PARAM]: next }, { replace: true });
+    },
   };
 }

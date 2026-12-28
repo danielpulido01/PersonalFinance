@@ -344,6 +344,9 @@ describe("InvestmentsPage", () => {
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("start")).toMatch(/^\d{4}-12-31$/);
     expect(screen.getByRole("button", { name: "YTD" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("To (as of)")).toHaveValue(params.get("end"));
+    expect(screen.getByRole("form", { name: "Performance period" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Period presets" })).toBeInTheDocument();
   });
 });
 
@@ -395,7 +398,7 @@ describe("investments helpers", () => {
 
   it("builds (start, end] presets", () => {
     const presets = periodPresets(new Date(2026, 4, 31));
-    expect(presets.map((p) => [p.label, p.period.start, p.period.end])).toEqual([
+    expect(presets.map((p) => [p.label, p.range.start, p.range.end])).toEqual([
       ["3M", "2026-02-28", "2026-05-31"],
       ["6M", "2025-11-30", "2026-05-31"],
       ["12M", "2025-05-31", "2026-05-31"],

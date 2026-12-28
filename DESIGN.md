@@ -22,7 +22,7 @@ rounded:
 
 The look comes from *mosaico*, the patterned cement tile floors of Costa Rican houses: mineral pigments, a repeating petal, and a pattern that only closes when every tile is laid.
 
-Tokens live in `frontend/src/index.css`, chart constants in `frontend/src/lib/chartTheme.ts`. Change a value there, not in a component.
+Tokens live in `frontend/src/index.css`, chart constants in `frontend/src/shared/ui/chartTheme.ts`. Change a value there, not in a component.
 
 ## Signature: the coverage floor
 

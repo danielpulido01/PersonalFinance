@@ -20,6 +20,8 @@ import {
 import { formatMoney, roundForDisplay } from "../../shared/format/money";
 import type { CashFlowReport, Total } from "./api";
 import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
+import type { DateRange, RangePreset } from "../../shared/dateRange";
+import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { errorText } from "../../shared/errors";
 import { formatPercent } from "../../shared/format/money";
 import { MissingValue, ReasonBadge } from "../../shared/ui/values";
@@ -63,16 +65,12 @@ function TrendTooltip({
   );
 }
 
-export interface DateRange {
-  start: string;
-  end: string;
-}
-
 export function CashFlowTrend({
   report,
   isPending,
   error,
   range,
+  validRange,
   onRangeChange,
   presets,
 }: {
@@ -80,12 +78,12 @@ export function CashFlowTrend({
   isPending: boolean;
   error: unknown;
   range: DateRange;
+  validRange: boolean;
   onRangeChange: (next: DateRange) => void;
-  presets: { label: string; range: DateRange }[];
+  presets: readonly RangePreset[];
 }) {
-  const invalid = range.start > range.end;
   let body: ReactNode;
-  if (invalid) {
+  if (!validRange) {
     body = (
       <p role="alert" className="error">
         The start date must not be after the end date.
@@ -107,47 +105,12 @@ export function CashFlowTrend({
   return (
     <section className="card card-main" aria-labelledby="cf-title">
       <h2 id="cf-title">Monthly cash flow</h2>
-      <form
-        className="inline-form range-filter"
-        onSubmit={(e) => {
-          e.preventDefault();
-        }}
-      >
-        <label>
-          From{" "}
-          <input
-            type="date"
-            value={range.start}
-            onChange={(e) => {
-              if (e.target.value) onRangeChange({ ...range, start: e.target.value });
-            }}
-          />
-        </label>
-        <label>
-          To{" "}
-          <input
-            type="date"
-            value={range.end}
-            onChange={(e) => {
-              if (e.target.value) onRangeChange({ ...range, end: e.target.value });
-            }}
-          />
-        </label>
-        <div role="group" aria-label="Range presets" className="presets">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              aria-pressed={p.range.start === range.start && p.range.end === range.end}
-              onClick={() => {
-                onRangeChange(p.range);
-              }}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </form>
+      <DateRangeFilter
+        range={range}
+        onChange={onRangeChange}
+        presets={presets}
+        presetsLabel="Range presets"
+      />
       {body}
     </section>
   );
