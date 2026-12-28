@@ -50,6 +50,7 @@ from app.ledger.opening_balances import post_opening_balance
 from app.ledger.service import post_entry
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
 from app.portfolio.models import BrokerEvent
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -268,6 +269,7 @@ def golden(session_factory: sessionmaker[Session], new_workspace: Workspace) -> 
 
 def test_golden_performance_usd(api: TestClient, golden: Book) -> None:
     body = _performance(api)
+    assert_body("portfolio_performance", body, random=[body["allocation"]["items"][0]["symbol"]])
     assert body["status"] == "complete"
     assert body["calculation_version"] == "portfolio-analytics-v2"
     assert body["start_value"]["value"] == "1000.00000000"

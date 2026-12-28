@@ -35,6 +35,7 @@ from app.portfolio.models import (
     PositionSnapshot,
     ValuationItem,
 )
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 V1 = "/api/v1"
@@ -341,6 +342,7 @@ def test_holdings_value_quantities_and_cash_once_and_compare_snapshot(
     )
     sec = next(i for i in body["items"] if i["kind"] == "security")
     assert sec["quantity"] == "10.000000000000"
+    assert_body("portfolio_holdings", body, random=[sec["symbol"]])
     assert sec["quantity_source"] == "snapshot"
     assert (sec["price"], sec["price_date"], sec["price_source"]) == (
         "60.000000000000",
@@ -417,6 +419,8 @@ def test_valuation_run_is_persisted(
     assert run["input_manifest_hash"] == body["input_manifest_hash"]
     assert run["coverage"]["missing_inputs"][0]["kind"] == "price"
     by_kind = {i["instrument_id"] is None: i for i in run["items"]}
+    run["items"].sort(key=lambda i: i["quality_reason"] or "")  # stored order is by random id
+    assert_body("valuation_run", run)
     assert by_kind[False]["reporting_value"] is None
     assert by_kind[False]["quality_reason"] == "price_missing"
     assert by_kind[True]["reporting_value"] == "300000.00000000"

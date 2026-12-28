@@ -19,6 +19,7 @@ from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, error_responses
 from app.core.pagination import InvalidCursorError
+from app.core.read_model import ReadModel
 from app.research.edgar.cik import is_accession
 from app.research.filings.chunking import DEFAULT_CHUNK_CONFIG
 from app.research.filings.public_store import open_public_store
@@ -33,7 +34,6 @@ from app.research.filings.search import get_chunk as find_chunk
 from app.research.filings.service import (
     MAX_INDEX_PER_REQUEST,
     FilingSummary,
-    IndexResult,
     index_filings,
     list_filings,
 )
@@ -111,7 +111,7 @@ class IndexRequest(BaseModel):
     limit: int = Field(default=2, ge=1, le=MAX_INDEX_PER_REQUEST)
 
 
-class IndexResultRead(BaseModel):
+class IndexResultRead(ReadModel):
     accession: str
     form: str
     filed_date: date
@@ -121,28 +121,10 @@ class IndexResultRead(BaseModel):
     revision_id: uuid.UUID | None
     content_hash: str | None
     public_blob_ref: str | None
-    retrieved_at: datetime | None
+    retrieved_at: datetime | None = Field(validation_alias="fetched_at")
     origin: str | None
     chunk_count: int
     sections: list[str]
-
-    @classmethod
-    def of(cls, r: IndexResult) -> IndexResultRead:
-        return cls(
-            accession=r.accession,
-            form=r.form,
-            filed_date=r.filed_date,
-            source_url=r.source_url,
-            status=r.status,
-            reason=r.reason,
-            revision_id=r.revision_id,
-            content_hash=r.content_hash,
-            public_blob_ref=r.public_blob_ref,
-            retrieved_at=r.fetched_at,
-            origin=r.origin,
-            chunk_count=r.chunk_count,
-            sections=list(r.sections),
-        )
 
 
 class IndexResponse(BaseModel):
@@ -304,7 +286,7 @@ def post_index_filings(
     return IndexResponse(
         cik=normalized,
         index_version=DEFAULT_CHUNK_CONFIG.index_version,
-        results=[IndexResultRead.of(r) for r in results],
+        results=[IndexResultRead.model_validate(r) for r in results],
     )
 
 

@@ -25,6 +25,7 @@ from app.research.edgar.cik import COMPANY_TICKERS_URL, companyfacts_url, submis
 from app.research.models import Fact, Filing, Issuer, SourceCache, Watchlist
 from tests.support import sec_fixtures as fx
 from tests.support.api import api_client, make_settings
+from tests.support.golden import assert_body
 
 pytestmark = pytest.mark.integration
 
@@ -136,6 +137,7 @@ def test_sync_persists_with_provenance_and_is_idempotent(
         first = api.post(f"{V1}/issuers/990001/sync")
         assert first.status_code == 200, first.text
         report = first.json()
+        assert_body("issuer_sync", report)
         assert report["mode"] == "synchronous"
         assert report["filings_seen"] == 4 and report["filings_inserted"] == 4
         assert report["facts_inserted"] == report["facts_seen"] == 15
@@ -167,6 +169,7 @@ def test_sync_persists_with_provenance_and_is_idempotent(
 
     listed = api.get(f"{V1}/watchlist").json()
     assert listed[0]["name"] == "Synthetic Widgets Corp" and listed[0]["last_synced_at"]
+    assert_body("watchlist", listed)
 
 
 def test_filing_first_seen_in_facts_gets_primary_document_url_later(
@@ -279,6 +282,7 @@ def test_annual_facts_endpoint_with_restatement_and_cutoff(api: TestClient) -> N
 
     everything = api.get(f"{V1}/issuers/{fx.WIDGETS_CIK}/facts").json()
     by_metric = {m["metric"]: m for m in everything["metrics"]}
+    assert_body("issuer_facts", everything)
     assert list(by_metric) == ["revenue", "net_income", "operating_cash_flow", "capex"]
     assert by_metric["capex"]["status"] == "unavailable"
     assert all(v["value"] is None for v in by_metric["capex"]["values"])

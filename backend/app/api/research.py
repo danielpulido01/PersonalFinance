@@ -17,16 +17,14 @@ from app.core.db import DbSession
 from app.core.deps import SessionFactory
 from app.core.errors import error_responses
 from app.core.money import DecimalStr
+from app.core.read_model import ReadModel
 from app.research.edgar.cik import companyfacts_url
 from app.research.edgar.metrics import (
     ANNUAL_FORMS,
-    FactVersion,
     MetricSeries,
     ValueStatus,
 )
 from app.research.edgar.service import (
-    SyncReport,
-    WatchlistEntry,
     add_to_watchlist,
     issuer_annual_metrics,
     list_watchlist,
@@ -51,24 +49,13 @@ _SEC_ERRORS = error_responses(
 # --- schemas -------------------------------------------------------------------------------
 
 
-class WatchlistItem(BaseModel):
+class WatchlistItem(ReadModel):
     cik: str
     ticker: str | None
     label: str | None
     added_at: datetime
     name: str | None
     last_synced_at: datetime | None
-
-    @classmethod
-    def of(cls, e: WatchlistEntry) -> WatchlistItem:
-        return cls(
-            cik=e.cik,
-            ticker=e.ticker,
-            label=e.label,
-            added_at=e.added_at,
-            name=e.name,
-            last_synced_at=e.last_synced_at,
-        )
 
 
 class WatchlistAdd(BaseModel):
@@ -97,7 +84,7 @@ class SourceProvenance(BaseModel):
     origin: Literal["network", "not_modified", "cache"]
 
 
-class SyncResponse(BaseModel):
+class SyncResponse(ReadModel):
     cik: str
     name: str
     mode: Literal["synchronous"] = "synchronous"  # TODO(WI-05): "queued" with a job id
@@ -112,49 +99,18 @@ class SyncResponse(BaseModel):
     older_filing_pages_skipped: int
     sources: list[SourceProvenance]
 
-    @classmethod
-    def of(cls, r: SyncReport) -> SyncResponse:
-        return cls(
-            cik=r.cik,
-            name=r.name,
-            filings_seen=r.filings_seen,
-            filings_inserted=r.filings_inserted,
-            facts_seen=r.facts_seen,
-            facts_inserted=r.facts_inserted,
-            facts_skipped=r.facts_skipped,
-            facts_other_forms=r.facts_other_forms,
-            facts_duplicate=r.facts_duplicate,
-            companyfacts_available=r.companyfacts_available,
-            older_filing_pages_skipped=r.older_filing_pages_skipped,
-            sources=[SourceProvenance.model_validate(s) for s in r.sources],
-        )
 
-
-class FactVersionRead(BaseModel):
+class FactVersionRead(ReadModel):
     value: DecimalStr
     tag: str
     accession: str
     form: str
     filed: date
     fact_id: str | None
-    filing_url: str | None
-
-    @classmethod
-    def of(cls, v: FactVersion | None) -> FactVersionRead | None:
-        if v is None:
-            return None
-        return cls(
-            value=v.value,
-            tag=v.tag,
-            accession=v.accession,
-            form=v.form,
-            filed=v.filed,
-            fact_id=v.fact_id,
-            filing_url=v.source_url,
-        )
+    filing_url: str | None = Field(validation_alias="source_url")
 
 
-class AnnualValueRead(BaseModel):
+class AnnualValueRead(ReadModel):
     period_start: date
     period_end: date
     status: ValueStatus
@@ -193,23 +149,7 @@ class MetricRead(BaseModel):
             accepted_tags=list(s.metric.tags),
             status=s.status,
             reason=s.reason,
-            values=[
-                AnnualValueRead(
-                    period_start=v.period_start,
-                    period_end=v.period_end,
-                    status=v.status,
-                    tag=v.tag,
-                    value=v.value,
-                    original=FactVersionRead.of(v.original),
-                    latest=FactVersionRead.of(v.latest),
-                    restated=v.restated,
-                    definition_changed=v.definition_changed,
-                    newer_filing_under_other_tag=v.newer_filing_under_other_tag,
-                    versions=[x for x in map(FactVersionRead.of, v.versions) if x],
-                    reason=v.reason,
-                )
-                for v in s.values
-            ],
+            values=[AnnualValueRead.model_validate(v) for v in s.values],
         )
 
 
@@ -230,7 +170,7 @@ class IssuerFactsResponse(BaseModel):
 @router.get("/watchlist", operation_id="listResearchWatchlist")
 def get_watchlist(session: DbSession) -> list[WatchlistItem]:
     with session.begin():
-        return [WatchlistItem.of(e) for e in list_watchlist(session)]
+        return [WatchlistItem.model_validate(e) for e in list_watchlist(session)]
 
 
 @router.post(
@@ -255,7 +195,7 @@ def post_watchlist(
         entry, created = add_to_watchlist(session, cik=cik, ticker=ticker, label=body.label)
     if not created:
         response.status_code = status.HTTP_200_OK
-    return WatchlistItem.of(entry)
+    return WatchlistItem.model_validate(entry)
 
 
 @router.post(
@@ -268,7 +208,7 @@ def post_issuer_sync(cik: CikPath, factory: SessionFactory, client: Edgar) -> Sy
 
     Runs synchronously for now. TODO(WI-05): enqueue a job and return its id instead.
     """
-    return SyncResponse.of(sync_issuer(factory, client, parse_cik(cik)))
+    return SyncResponse.model_validate(sync_issuer(factory, client, parse_cik(cik)))
 
 
 @router.get(
