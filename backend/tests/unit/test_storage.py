@@ -25,8 +25,10 @@ from app.core.storage import (
     BlobStore,
     InvalidBlobIdError,
     StorageError,
+    blob_path,
     decode_key,
     generate_key,
+    iter_blobs,
     load_blob_key,
     open_blob_store,
     write_key_file,
@@ -123,6 +125,19 @@ def test_invalid_blob_ids_rejected(store: BlobStore, blob_id: str) -> None:
         store.get(blob_id)
     with pytest.raises(InvalidBlobIdError):
         store.delete(blob_id)
+
+
+def test_blob_layout_is_fixed_and_strays_are_not_listed(store: BlobStore) -> None:
+    """Existing blobs must stay findable, so the layout is spelled out here."""
+    blob_id = "ab" + "0" * 30
+    assert blob_path(store.root, blob_id) == store.root / "ab" / blob_id
+    assert list(iter_blobs(store.root)) == []  # the directory does not exist yet
+    stored = sorted(store.put(PAYLOAD) for _ in range(3))
+    for stray in ("zz/" + blob_id, "cd/" + blob_id, f"ab/.{blob_id}.0000.tmp", "ab/notes", blob_id):
+        path = store.root / stray
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(b"stray")
+    assert list(iter_blobs(store.root)) == [(i, _blob_file(store, i)) for i in stored]
 
 
 def test_missing_blob_and_delete(store: BlobStore) -> None:
