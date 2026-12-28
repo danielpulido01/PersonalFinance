@@ -194,7 +194,10 @@ const CHUNK: ChunkDetail = {
   content_notice: "untrusted",
 };
 
-function renderPage(overrides: Record<string, () => Response> = {}) {
+function renderPage(
+  overrides: Record<string, () => Response> = {},
+  client = createTestQueryClient(),
+) {
   const fetchMock = stubApi({
     "GET /api/v1/workspace": () => json(WORKSPACE),
     "GET /api/v1/research/watchlist": () => json(WATCHLIST),
@@ -208,7 +211,7 @@ function renderPage(overrides: Record<string, () => Response> = {}) {
     ...overrides,
   });
   render(
-    <QueryClientProvider client={createTestQueryClient()}>
+    <QueryClientProvider client={client}>
       <ResearchPage />
     </QueryClientProvider>,
   );
@@ -287,6 +290,27 @@ describe("Research page", () => {
     expect(within(cpi).getByText("300.1")).toBeInTheDocument();
     expect(screen.getByText(/DGS10: not synced yet/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a macro chart when its refresh fails, and says so", async () => {
+    let response = () => json(macro("CPIAUCSL", ["300.1"]));
+    const client = createTestQueryClient();
+    renderPage({ "GET /api/v1/research/macro/CPIAUCSL": () => response() }, client);
+    await screen.findByRole("figure", { name: /CPIAUCSL/ });
+
+    response = () => json({ code: "internal", message: "Synthetic failure.", field: null }, 500);
+    await client.invalidateQueries({ queryKey: ["research", "macro"] });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "CPIAUCSL: Synthetic failure. The last data loaded is still shown.",
+    );
+    expect(screen.getByRole("figure", { name: /CPIAUCSL/ })).toBeInTheDocument();
+
+    // A series that is no longer stored has no data to keep.
+    response = () => json({ code: "not_found", message: "not found", field: null }, 404);
+    await client.invalidateQueries({ queryKey: ["research", "macro"] });
+    expect(await screen.findByText(/CPIAUCSL: not synced yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("figure", { name: /CPIAUCSL/ })).not.toBeInTheDocument();
   });
 
   it("renders filing search excerpts as inert escaped text with provenance", async () => {
