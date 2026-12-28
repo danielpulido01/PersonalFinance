@@ -108,6 +108,7 @@ SUBPERIOD = SubPeriod(
     end_value=Decimal("110.00"),
     flow_at_end=Decimal("7.00"),
     period_return=Decimal("0.1"),
+    cumulative_return=Decimal("0.21"),
 )
 SUBPERIOD_JSON = {
     "start": "2026-04-01",
@@ -116,6 +117,7 @@ SUBPERIOD_JSON = {
     "end_value": "110.00",
     "flow_at_end": "7.00",
     "period_return": "0.1",
+    "cumulative_return": "0.21",
 }
 UNREALIZED = UnrealizedItem(
     account_id=_id(1),

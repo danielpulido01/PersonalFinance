@@ -195,6 +195,7 @@ export function performance(over: Partial<PerformanceReport> = {}): PerformanceR
           end_value: "880.00000000",
           flow_at_end: "200.00000000",
           period_return: "0.1000000000",
+          cumulative_return: "0.1000000000",
         },
         {
           start: "2026-02-15",
@@ -203,6 +204,7 @@ export function performance(over: Partial<PerformanceReport> = {}): PerformanceR
           end_value: "1100.00000000",
           flow_at_end: "0.00000000",
           period_return: "0.0000000000",
+          cumulative_return: "0.1000000000",
         },
       ],
     },

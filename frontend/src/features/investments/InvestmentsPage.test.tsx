@@ -25,6 +25,7 @@ import {
   portfolioReason,
 } from "./format";
 import { InvestmentsPage } from "./InvestmentsPage";
+import { GrowthTooltip } from "./PerformanceCard";
 
 // All data is SYNTHETIC. fetch is stubbed per route; no network is used.
 
@@ -425,15 +426,27 @@ describe("investments helpers", () => {
 
   it("builds the cumulative TWR path only for an available TWR", () => {
     const twr = performance().twr;
-    expect(growthPoints(twr)?.map((p) => [p.date, p.cumulative])).toEqual([
-      ["2025-12-31", 0],
-      ["2026-02-15", 10],
-      ["2026-03-31", 10],
+    expect(growthPoints(twr)).toEqual([
+      { date: "2025-12-31", cumulative: "0", plotted: 0 },
+      { date: "2026-02-15", cumulative: "0.1000000000", plotted: 10 },
+      { date: "2026-03-31", cumulative: "0.1000000000", plotted: 10 },
     ]);
     expect(growthPoints(partialPerformance().twr)).toBeNull();
     const first = twr.subperiods[0];
     if (!first) throw new Error("fixture has sub-periods");
-    expect(growthPoints({ ...twr, subperiods: [{ ...first, period_return: null }] })).toBeNull();
+    const empty = { ...first, period_return: null, cumulative_return: null };
+    expect(growthPoints({ ...twr, subperiods: [empty, first] })).toBeNull();
+  });
+
+  it("shows the API's cumulative return in the chart tooltip, not one from the browser", () => {
+    const point = { date: "2026-02-15", cumulative: "0.1234567891", plotted: 99 };
+    const { rerender } = render(<GrowthTooltip active payload={[{ payload: point }]} />);
+    expect(screen.getByText("Cumulative TWR: 12.35%")).toBeInTheDocument();
+    // A small return is written out: it is not zero.
+    rerender(
+      <GrowthTooltip active payload={[{ payload: { ...point, cumulative: "-0.0000100000" } }]} />,
+    );
+    expect(screen.getByText("Cumulative TWR: -0.001%")).toBeInTheDocument();
   });
 
   it("derives quality badges for stale, missing and snapshot inputs", () => {

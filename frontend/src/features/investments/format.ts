@@ -1,4 +1,4 @@
-import { sumDecimals } from "../../shared/format/money";
+import { sumDecimals, toChartNumber } from "../../shared/format/money";
 import type { DecimalString } from "../../shared/format/money";
 import type { RangePreset } from "../../shared/dateRange";
 import { isoDate } from "../../shared/format/dates";
@@ -80,8 +80,10 @@ export function cashByCurrency(items: readonly Holding[]): CashRow[] {
 
 export interface GrowthPoint {
   date: string;
-  /** Cumulative return since the period start, in percent (plot only; exact values are text). */
-  cumulative: number;
+  /** Cumulative return since the period start, from the API: the value to show. */
+  cumulative: DecimalString;
+  /** The same in percent, only to place the point. */
+  plotted: number;
 }
 
 /**
@@ -92,14 +94,11 @@ export function growthPoints(twr: TwrMetric): GrowthPoint[] | null {
   if (twr.status !== "available" || twr.subperiods.length === 0) return null;
   const first = twr.subperiods[0];
   if (!first) return null;
-  const points: GrowthPoint[] = [{ date: first.start, cumulative: 0 }];
-  let index = 1;
-  for (const s of twr.subperiods) {
-    if (s.period_return === null) return null;
-    const r = Number(s.period_return);
-    if (!Number.isFinite(r)) return null;
-    index *= 1 + r;
-    points.push({ date: s.end, cumulative: Number(((index - 1) * 100).toFixed(6)) });
+  const points: GrowthPoint[] = [{ date: first.start, cumulative: "0", plotted: 0 }];
+  for (const { end, cumulative_return: cumulative } of twr.subperiods) {
+    const ratio = toChartNumber(cumulative);
+    if (cumulative === null || ratio === null) return null;
+    points.push({ date: end, cumulative, plotted: ratio * 100 });
   }
   return points;
 }

@@ -17,7 +17,7 @@ import {
   SERIES,
   ZERO_LINE_COLOR,
 } from "../../shared/ui/chartTheme";
-import { formatPercent } from "../../shared/format/money";
+import { formatPercent, roundForDisplay } from "../../shared/format/money";
 import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { PerformanceReport } from "./api";
 import { growthPoints, methodLabel, portfolioReason, type GrowthPoint } from "./format";
@@ -134,7 +134,7 @@ function FlowsGainBody({ report }: { report: PerformanceReport }) {
   );
 }
 
-function GrowthTooltip({
+export function GrowthTooltip({
   active,
   payload,
 }: {
@@ -146,7 +146,7 @@ function GrowthTooltip({
   return (
     <div className="chart-tooltip">
       <strong>{p.date}</strong>
-      <p>Cumulative TWR: {p.cumulative.toFixed(2)}%</p>
+      <p>Cumulative TWR: {formatPercent(roundForDisplay(p.cumulative, 4))}</p>
     </div>
   );
 }
@@ -214,7 +214,7 @@ function PerformanceBody({ report }: { report: PerformanceReport }) {
                 <Tooltip content={<GrowthTooltip />} />
                 <Line
                   type="linear"
-                  dataKey="cumulative"
+                  dataKey="plotted"
                   name="Cumulative TWR"
                   stroke={PERFORMANCE_COLOR}
                   strokeWidth={2}

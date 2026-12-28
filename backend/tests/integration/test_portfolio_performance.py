@@ -294,6 +294,12 @@ def test_golden_performance_usd(api: TestClient, golden: Book) -> None:
         "0.0712500000",
         "0.0330250991",
     ]
+    # 1.1 - 1, 1.1 x 1.07125 - 1 and the TWR itself.
+    assert [p["cumulative_return"] for p in body["twr"]["subperiods"]] == [
+        "0.1000000000",
+        "0.1783750000",
+        "0.2172909511",
+    ]
     md = body["modified_dietz"]
     assert md["value"] == "0.2088135593" and md["is_approximation"] is True
     assert md["disclosure"].startswith("Approximation")

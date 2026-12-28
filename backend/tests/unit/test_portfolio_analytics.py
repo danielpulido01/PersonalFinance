@@ -163,7 +163,9 @@ def test_twr_rejects_non_positive_subperiod_start_but_skips_empty_capital() -> N
         {D(2026, 1, 5): ValuePoint(D(2026, 1, 5), Decimal(100))},
     )
     assert twr.value == Decimal("0.1000000000")
-    assert twr.subperiods[0].period_return is None
+    empty, invested = twr.subperiods
+    assert empty.period_return is None and empty.cumulative_return is None  # never zero
+    assert invested.cumulative_return == twr.value
     negative = time_weighted_return(
         ValuePoint(D(2026, 1, 1), Decimal(-5)),
         ValuePoint(D(2026, 1, 31), Decimal(110)),
@@ -171,6 +173,22 @@ def test_twr_rejects_non_positive_subperiod_start_but_skips_empty_capital() -> N
         {D(2026, 1, 5): ValuePoint(D(2026, 1, 5), Decimal(100))},
     )
     assert negative.status == "unavailable" and negative.reason == NON_POSITIVE_SUBPERIOD_START
+
+
+def test_cumulative_return_compounds_before_rounding() -> None:
+    # 3001/3 and then 1000/1. Compounding the rounded 999.3333333333 would end in ...3333333000.
+    day, end = D(2026, 1, 5), D(2026, 1, 31)
+    twr = time_weighted_return(
+        ValuePoint(D(2026, 1, 1), Decimal(3)),
+        ValuePoint(end, Decimal(1000)),
+        classify_flows([deposit(day, "-3000")], "USD", [], fx_stale_after_days=5),
+        {day: ValuePoint(day, Decimal(1))},
+    )
+    assert [p.cumulative_return for p in twr.subperiods] == [
+        Decimal("999.3333333333"),
+        Decimal("1000332.3333333333"),
+    ]
+    assert twr.subperiods[-1].cumulative_return == twr.value
 
 
 def test_twr_without_flows_is_simple_return() -> None:

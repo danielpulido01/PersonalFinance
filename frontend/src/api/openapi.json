@@ -10017,6 +10017,22 @@
       },
       "SubPeriodRead": {
         "properties": {
+          "cumulative_return": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exact TWR from the period start to `end`; null when `period_return` is",
+            "title": "Cumulative Return"
+          },
           "end": {
             "format": "date",
             "title": "End",
@@ -10051,6 +10067,7 @@
                 "type": "null"
               }
             ],
+            "description": "Null when nothing was invested in the sub-period",
             "title": "Period Return"
           },
           "start": {
@@ -10073,7 +10090,8 @@
           "start_value",
           "end_value",
           "flow_at_end",
-          "period_return"
+          "period_return",
+          "cumulative_return"
         ],
         "title": "SubPeriodRead",
         "type": "object"
