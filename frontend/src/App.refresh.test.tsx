@@ -142,6 +142,38 @@ describe("after an action that posts to the ledger", () => {
     });
   });
 
+  it("keeps the figures on screen, with a warning, when they cannot be refreshed", async () => {
+    let down = false;
+    const unlessDown = (body: unknown) => () => (down ? failure("boom", 500) : json(body));
+    const app = renderApp("/", {
+      "GET /api/v1/imports": () => json([summary()]),
+      [APPROVE]: () => json(posted, 201),
+      [NET_WORTH]: unlessDown(netWorth()),
+      [HOLDINGS]: unlessDown(holdings()),
+      [REVIEW]: unlessDown({ items: [SUGGESTED], next_cursor: null }),
+    });
+    await loadReports(app);
+    await app.open("Imports");
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    down = true;
+    await userEvent.click(await screen.findByRole("button", { name: /Approve and post/ }));
+    await waitFor(() => {
+      expect(app.count(APPROVE)).toBe(1);
+    });
+
+    await app.open("Overview");
+    expect(await screen.findByText(/^Net worth could not be loaded: Synthetic/)).toHaveTextContent(
+      "Net worth could not be loaded: Synthetic failure. The last data loaded is still shown.",
+    );
+    expect(screen.getByRole("table", { name: "Cash balances" })).toBeInTheDocument();
+    await app.open("Investments");
+    expect(await screen.findByText(/^Holdings could not be loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Holdings" })).toBeInTheDocument();
+    await app.open("Transactions");
+    expect(await screen.findByText(/The last data loaded is still shown/)).toBeInTheDocument();
+    expect(screen.getByText("SYNTHETIC GROCERY")).toBeInTheDocument();
+  });
+
   it("reloads the review when the approval fails", async () => {
     const app = renderApp(`/imports?import=${IMPORT_ID}`, {
       [APPROVE]: () => failure("revision_conflict", 409),

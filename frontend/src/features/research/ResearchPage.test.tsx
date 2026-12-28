@@ -256,6 +256,25 @@ describe("Research page", () => {
     expect(within(capex).queryByText("0")).toBeNull();
   });
 
+  it("compares the issuers that loaded when another one fails", async () => {
+    renderPage({
+      "GET /api/v1/research/watchlist": () =>
+        json([WATCHLIST[0], { ...WATCHLIST[0], cik: "0000990009" }]),
+      "GET /api/v1/research/issuers/0000990009/facts": () =>
+        json({ code: "boom", message: "Synthetic failure.", field: null, request_id: null }, 500),
+    });
+    expect(await screen.findByText("0000990009: Synthetic failure.")).toBeInTheDocument();
+    expect(await screen.findByRole("table", { name: "Revenue" })).toHaveTextContent(
+      "1,250,000,000",
+    );
+  });
+
+  it("does not claim to search before a search was sent", async () => {
+    renderPage();
+    await screen.findByText("Synthetic Widgets Corp", { selector: "td" });
+    expect(screen.queryByText("Searching…")).not.toBeInTheDocument();
+  });
+
   it("shows macro series with gaps for missing values and a table view", async () => {
     renderPage();
     expect(await screen.findByText(/1 missing observation/)).toBeInTheDocument();
@@ -263,6 +282,7 @@ describe("Research page", () => {
     expect(within(cpi).getByText("Missing")).toBeInTheDocument();
     expect(within(cpi).getByText("300.1")).toBeInTheDocument();
     expect(screen.getByText(/DGS10: not synced yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders filing search excerpts as inert escaped text with provenance", async () => {
