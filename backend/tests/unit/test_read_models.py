@@ -14,8 +14,9 @@ from typing import Any
 
 import pytest
 
+from app.api.accounts import AccountCreated, AccountRead
 from app.api.categories import RuleRead
-from app.api.imports import ImportReconciliationRead
+from app.api.imports import DuplicateRead, ImportReconciliationRead
 from app.api.jobs import JobRead
 from app.api.portfolio import ComparisonRead, ValuationItemRead
 from app.api.portfolio_performance import (
@@ -39,9 +40,12 @@ from app.api.research import AnnualValueRead, FactVersionRead, SyncResponse, Wat
 from app.api.research_filings import IndexResultRead
 from app.api.research_macro import MacroSeriesRead
 from app.api.transaction_review import CategorizeRead, FeedbackRead
+from app.api.transactions import PostingRead
+from app.api.transfers import TransferLegRead
 from app.core.read_model import ReadModel
 from app.ingestion.account_reconciliation import Checkpoint
-from app.ingestion.enums import ReconciliationStatus
+from app.ingestion.enums import ReconciliationStatus, StagedRowStatus
+from app.ingestion.queries import Duplicate
 from app.ingestion.reconciliation_math import StatementReconciliation, UnmatchedRow
 from app.intelligence.categorization.categorizing import CategorizeResult
 from app.intelligence.models import CategoryFeedback, CategoryRule
@@ -49,7 +53,7 @@ from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.ledger.enums import AccountStatus, AccountType
 from app.ledger.models import Account, Posting
-from app.ledger.routes import AccountCreated, AccountRead, PostingRead
+from app.ledger.transfers import LegDetail
 from app.portfolio.analytics.allocation import AllocationItem
 from app.portfolio.analytics.fifo import Disposal, UnrealizedItem, UnrealizedSummary
 from app.portfolio.analytics.returns import DietzResult, Metric, SubPeriod, TwrResult
@@ -656,6 +660,46 @@ CASES: list[tuple[type[ReadModel], object, dict[str, Any]]] = [
             "allocated_cost": "60.00",
             "realized": "30.00",
             "reason": "why",
+        },
+    ),
+    (
+        DuplicateRead,
+        Duplicate(
+            row_number=4,
+            status=StagedRowStatus.DUPLICATE_CANDIDATE,
+            reason="fingerprint_match",
+            matched_source_event_id=_id(1),
+        ),
+        {
+            "row_number": 4,
+            "status": "duplicate_candidate",
+            "reason": "fingerprint_match",
+            "matched_source_event_id": _s(1),
+        },
+    ),
+    (
+        TransferLegRead,
+        LegDetail(
+            source_event_id=_id(1),
+            account_id=_id(2),
+            account_label="Synthetic checking",
+            account_subtype="checking",
+            booked_date=date(2026, 5, 4),
+            amount=Decimal("-25.00"),
+            currency="USD",
+            description="SYNTHETIC PAYMENT",
+            reference="SYN-1",
+        ),
+        {
+            "source_event_id": _s(1),
+            "account_id": _s(2),
+            "account_label": "Synthetic checking",
+            "account_subtype": "checking",
+            "booked_date": "2026-05-04",
+            "amount": "-25.00",
+            "currency": "USD",
+            "description": "SYNTHETIC PAYMENT",
+            "reference": "SYN-1",
         },
     ),
     (UnrealizedItemRead, UNREALIZED, UNREALIZED_JSON),

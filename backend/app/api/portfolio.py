@@ -18,7 +18,6 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 
 from app.api.params import (
     RequiredCurrency,
@@ -33,9 +32,9 @@ from app.core.errors import error_responses
 from app.core.money import DecimalStr, MoneyStr
 from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
-from app.portfolio.models import ValuationItem, ValuationRun
+from app.portfolio.models import ValuationRun
 from app.portfolio.valuation import Comparison, ValuationLine, ValuationResult
-from app.portfolio.valuation_service import compute_valuation, persist_valuation
+from app.portfolio.valuation_service import compute_valuation, persist_valuation, valuation_items
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
 
@@ -235,11 +234,7 @@ def get_valuation(
         run = get_scoped(
             db, ValuationRun, run_id, workspace.id, message="The valuation run was not found."
         )
-        items = db.scalars(
-            workspace.scope(select(ValuationItem), ValuationItem)
-            .where(ValuationItem.run_id == run.id)
-            .order_by(ValuationItem.id)
-        ).all()
+        items = valuation_items(db, run)
         return ValuationRunRead(
             id=run.id,
             as_of=run.as_of_date,

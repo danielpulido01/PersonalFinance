@@ -31,6 +31,7 @@ from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting, T
 from app.market_data.models import FxRate, PriceKind
 from tests.support import reconciliation_fixtures as fx
 from tests.support.api import error_of
+from tests.support.golden import assert_body
 from tests.support.imports import (
     card_csv,
     card_rows,
@@ -234,6 +235,8 @@ def test_bank_and_card_reconcile_and_repayment_is_not_double_counted(h: Harness)
     confirmed = resp.json()
     assert confirmed["status"] == "confirmed" and confirmed["requires_confirmation"] is False
     assert len(confirmed["entry_ids"]) == 2
+    labels = [confirmed[leg]["account_label"] for leg in ("outflow", "inflow")]
+    assert_body("transfer_confirmed", confirmed, random=labels)
 
     # After: the repayment is an internal transfer; only purchases/fees stay to be categorized.
     after = h.open_suspense_debits()
@@ -338,6 +341,8 @@ def test_cross_currency_transfer_uses_executed_amounts(h: Harness) -> None:
     assert t["confidence"] != "high" and t["requires_confirmation"] is True
     assert Decimal(t["implied_rate"]) == Decimal("517.241379310345")
     assert t["outflow"]["currency"] == "CRC" and t["inflow"]["currency"] == "USD"
+    labels = [t[leg]["account_label"] for leg in ("outflow", "inflow")]
+    assert_body("transfers", h.transfers(), random=labels)
 
     resp = h.api.post(f"{V1}/transfers/{t['id']}/confirm")
     assert resp.status_code == 200, resp.json()

@@ -18,6 +18,7 @@ match rejects the other proposals that share one of its events.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -272,3 +273,121 @@ def reject_transfer(
     )
     session.flush()
     return match
+
+
+# --------------------------------------------------------------------------- reading candidates
+
+
+@dataclass(frozen=True)
+class LegDetail:
+    """One side of a transfer: the imported event and its account."""
+
+    source_event_id: uuid.UUID
+    account_id: uuid.UUID
+    account_label: str
+    account_subtype: str
+    booked_date: date
+    amount: Decimal
+    currency: str
+    description: str | None
+    reference: str | None
+
+
+@dataclass(frozen=True)
+class TransferDetail:
+    match: TransferMatch
+    outflow: LegDetail
+    inflow: LegDetail
+    #: An event of this open candidate is also in another open candidate.
+    ambiguous: bool
+
+
+def transfers(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    status: TransferMatchStatus | None = None,
+    account_id: uuid.UUID | None = None,
+    limit: int,
+) -> list[TransferDetail]:
+    """Transfer candidates with both legs, best score first."""
+    stmt = select(TransferMatch).where(TransferMatch.workspace_id == workspace_id)
+    if status is not None:
+        stmt = stmt.where(TransferMatch.status == status)
+    if account_id is not None:
+        in_account = select(SourceEvent.id).where(
+            SourceEvent.workspace_id == workspace_id, SourceEvent.account_id == account_id
+        )
+        stmt = stmt.where(
+            or_(TransferMatch.event_a.in_(in_account), TransferMatch.event_b.in_(in_account))
+        )
+    matches = session.scalars(
+        stmt.order_by(TransferMatch.match_score.desc(), TransferMatch.id).limit(limit)
+    ).all()
+    return _details(session, workspace_id, matches)
+
+
+def transfer_detail(
+    session: Session, workspace_id: uuid.UUID, match: TransferMatch
+) -> TransferDetail:
+    return _details(session, workspace_id, [match])[0]
+
+
+def _details(
+    session: Session, workspace_id: uuid.UUID, matches: Sequence[TransferMatch]
+) -> list[TransferDetail]:
+    if not matches:
+        return []
+    event_ids = {m.event_a for m in matches} | {m.event_b for m in matches}
+    rows = session.execute(
+        select(SourceEvent, Account)
+        .join(
+            Account,
+            (Account.workspace_id == SourceEvent.workspace_id)
+            & (Account.id == SourceEvent.account_id),
+        )
+        .where(SourceEvent.workspace_id == workspace_id, SourceEvent.id.in_(event_ids))
+    )
+    legs = {event.id: _leg_detail(event, account) for event, account in rows}
+    ambiguous = _ambiguous_ids(session, workspace_id, matches)
+    return [
+        TransferDetail(m, legs[m.event_a], legs[m.event_b], ambiguous=m.id in ambiguous)
+        for m in matches
+    ]
+
+
+def _leg_detail(event: SourceEvent, account: Account) -> LegDetail:
+    p = event.canonical_payload
+    return LegDetail(
+        source_event_id=event.id,
+        account_id=account.id,
+        account_label=account.label,
+        account_subtype=account.subtype,
+        booked_date=event.booked_date,
+        amount=Decimal(str(p["amount"])),
+        currency=str(p["currency"]),
+        description=p.get("description"),
+        reference=p.get("reference"),
+    )
+
+
+def _ambiguous_ids(
+    session: Session, workspace_id: uuid.UUID, matches: Sequence[TransferMatch]
+) -> set[uuid.UUID]:
+    open_ids = [m for m in matches if m.status == TransferMatchStatus.PROPOSED]
+    if not open_ids:
+        return set()
+    events = {m.event_a for m in open_ids} | {m.event_b for m in open_ids}
+    counts: dict[uuid.UUID, int] = {}
+    for col in (TransferMatch.event_a, TransferMatch.event_b):
+        for event_id, n in session.execute(
+            select(col, func.count())
+            .where(
+                TransferMatch.workspace_id == workspace_id,
+                TransferMatch.status == TransferMatchStatus.PROPOSED,
+                col.in_(events),
+            )
+            .group_by(col)
+        ):
+            counts[event_id] = counts.get(event_id, 0) + n
+    return {m.id for m in open_ids if counts.get(m.event_a, 0) > 1 or counts.get(m.event_b, 0) > 1}
