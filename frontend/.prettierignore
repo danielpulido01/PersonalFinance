@@ -1,5 +1,4 @@
-# Generated or tool-owned files: `pnpm gen:api`, the backend OpenAPI export and pnpm write these.
-src/api/schema.d.ts
+# Tool-owned files: the backend OpenAPI export and pnpm write these.
 src/api/openapi.json
 pnpm-lock.yaml
 

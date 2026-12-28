@@ -3,8 +3,8 @@ import { defineConfig } from "orval";
 /** `API_BASE` in src/api/client.ts, which adds it again to every request. */
 const API_PREFIX = /^\/api\/v1(?=\/)/;
 
-// The part of the API client that Orval generates (`pnpm gen:api`). Features move here one tag at a
-// time; the rest still uses the types of `openapi-typescript`.
+// The API client: types, request functions and React Query options (`pnpm gen:api`). A tag of the
+// API that the app starts to use has to be added to the list below.
 export default defineConfig({
   api: {
     input: {

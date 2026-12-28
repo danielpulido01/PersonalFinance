@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
 import { apiError, mockApi, requestsTo } from "../test/server";
-import { ApiError, api, apiFetch, apiRequest, toQueryString } from "./client";
+import { ApiError, apiRequest, toQueryString } from "./client";
 import { getGetHealthUrl } from "./generated/health";
 import { updateCurrentWorkspace } from "./generated/workspace";
 
@@ -22,27 +22,12 @@ function sent(method: "GET" | "POST"): Request {
   return request;
 }
 
-describe("apiFetch", () => {
-  it("sends credentials and JSON headers to /api/v1", async () => {
-    mockThings();
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    await api.post("/things", { amount: "10.50" });
-    // Browsers act on this option and do not send it, so it is not in the request MSW sees.
-    const [input, init] = fetchSpy.mock.calls[0] ?? [];
-    const asked = input instanceof Request ? input : new URL(String(input), location.href);
-    expect(new Request(asked, init).credentials).toBe("include");
-
-    const request = sent("POST");
-    expect(request.headers.get("Accept")).toBe("application/json");
-    expect(request.headers.get("Content-Type")).toBe("application/json");
-    expect(await request.text()).toBe('{"amount":"10.50"}');
-  });
-
+describe("apiRequest", () => {
   it("sends FormData as multipart without forcing a JSON content type", async () => {
     mockThings();
     const form = new FormData();
     form.append("account_id", "synthetic");
-    await api.post("/things", form);
+    await apiRequest("/things", { method: "POST", body: form });
     const request = sent("POST");
     expect(request.headers.get("Content-Type")).toMatch(/^multipart\/form-data; boundary=/);
     expect([...(await request.formData())]).toEqual([["account_id", "synthetic"]]);
@@ -54,7 +39,7 @@ describe("apiFetch", () => {
         HttpResponse.json({ amount: "12345678901234.12345678", qty: "0.000000000001" }),
       ),
     );
-    const data = await apiFetch<{ amount: string; qty: string }>("/things");
+    const data = await apiRequest<{ amount: string; qty: string }>("/things", { method: "GET" });
     expect(data.amount).toBe("12345678901234.12345678");
     expect(typeof data.qty).toBe("string");
   });
@@ -73,7 +58,7 @@ describe("apiFetch", () => {
         ),
       ),
     );
-    const error = await apiFetch("/things").catch((e: unknown) => e);
+    const error = await apiRequest("/things", { method: "GET" }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
     const apiFailure = error as ApiError;
     expect(apiFailure.status).toBe(422);
@@ -91,7 +76,9 @@ describe("apiFetch", () => {
         }),
       ),
     );
-    const error = (await apiFetch("/things").catch((e: unknown) => e)) as ApiError;
+    const error = (await apiRequest("/things", { method: "GET" }).catch(
+      (e: unknown) => e,
+    )) as ApiError;
     expect(error.code).toBe("http_error");
     expect(error.status).toBe(502);
     expect(error.requestId).toBe("req-5678");
@@ -99,7 +86,9 @@ describe("apiFetch", () => {
 
   it("maps fetch rejection to network_error", async () => {
     mockApi(http.get(THINGS, () => HttpResponse.error()));
-    const error = (await apiFetch("/things").catch((e: unknown) => e)) as ApiError;
+    const error = (await apiRequest("/things", { method: "GET" }).catch(
+      (e: unknown) => e,
+    )) as ApiError;
     expect(error).toBeInstanceOf(ApiError);
     expect(error.code).toBe("network_error");
     expect(error.status).toBe(0);
@@ -107,11 +96,9 @@ describe("apiFetch", () => {
 
   it("returns undefined for empty 204 responses", async () => {
     mockApi(http.delete(THINGS, () => new HttpResponse(null, { status: 204 })));
-    await expect(apiFetch("/things", { method: "DELETE" })).resolves.toBeUndefined();
+    await expect(apiRequest("/things", { method: "DELETE" })).resolves.toBeUndefined();
   });
-});
 
-describe("apiRequest", () => {
   /** The options given to fetch: browsers act on some of them and do not send them. */
   async function optionsFor(init: RequestInit) {
     mockApi(http.all(THINGS, () => HttpResponse.json({})));
@@ -184,9 +171,9 @@ describe("CSRF header", () => {
     document.cookie = "wi_csrf=csrf-synthetic%2Fvalue; path=/";
     try {
       mockThings();
-      await api.post("/things", {});
+      await apiRequest("/things", { method: "POST" });
       expect(sent("POST").headers.get("X-CSRF-Token")).toBe("csrf-synthetic/value");
-      await api.get("/things");
+      await apiRequest("/things", { method: "GET" });
       expect(sent("GET").headers.has("X-CSRF-Token")).toBe(false);
     } finally {
       document.cookie = "wi_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
@@ -195,7 +182,7 @@ describe("CSRF header", () => {
 
   it("omits the header when no CSRF cookie exists", async () => {
     mockThings();
-    await api.post("/things", { username: "u", password: "p" });
+    await apiRequest("/things", { method: "POST" });
     expect(sent("POST").headers.has("X-CSRF-Token")).toBe(false);
   });
 });
