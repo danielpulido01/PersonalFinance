@@ -5,6 +5,9 @@
   blueprint's provisional goal (< 5 s).
 * **Common read queries**: p50/p95 over repeated in-process requests on the loaded demo
   (provisional goal < 500 ms).
+* **A year with many deposits**: the performance report values the portfolio on every deposit
+  date, so it is also measured over a year with :data:`DEPOSIT_DATES` extra ones (issue #107).
+  :func:`add_deposit_year` adds them after the common queries were measured.
 
 Used by ``scripts/perf_benchmark.py`` (writes ``docs/evaluation/performance.md``) and by a
 small integration smoke test. Numbers depend on the machine; the report records where they
@@ -19,6 +22,7 @@ import platform
 import random
 import statistics
 import time
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -26,6 +30,14 @@ from decimal import Decimal
 from typing import Any
 
 import httpx2
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.ledger.domain import DraftEntry, DraftPosting
+from app.ledger.enums import AccountSubtype, EntryType
+from app.ledger.models import Account, Posting
+from app.ledger.service import post_entry
+from app.market_data.models import FxRate, PriceKind, SecurityPrice
 
 V1 = "/api/v1"
 STAGING_GOAL_SECONDS = 5.0
@@ -43,6 +55,78 @@ COMMON_QUERIES: tuple[tuple[str, str], ...] = (
     ("performance Q1", "/portfolio/performance?start=2025-12-31&end=2026-03-31&currency=USD"),
     ("FX series", "/market-data/fx?pair=USD/CRC&start=2026-01-01&end=2026-03-31"),
 )
+
+DEPOSIT_DATES = 40
+#: The year the deposits are spread over; the demo's trades and prices are in its first quarter.
+DEPOSIT_YEAR = 2026
+DEPOSIT_QUERIES: tuple[tuple[str, str], ...] = tuple(
+    (
+        f"performance, year with {DEPOSIT_DATES} deposit dates ({currency})",
+        f"/portfolio/performance?start=2025-12-31&end=2026-12-31&currency={currency}",
+    )
+    for currency in ("USD", "CRC")
+)
+
+
+def add_deposit_year(session: Session, ws: uuid.UUID) -> None:
+    """Deposits on 40 dates of the demo year.
+
+    Weekdays without a price or a USD/CRC rate get a SYNTHETIC one, so that every valuation is
+    complete and fresh and the exact return is computed too.
+    """
+
+    def account(subtype: AccountSubtype) -> Account:
+        return session.scalars(
+            select(Account)
+            .where(
+                Account.workspace_id == ws, Account.subtype == subtype, Account.currency == "USD"
+            )
+            .order_by(Account.label)
+            .limit(1)
+        ).one()
+
+    broker, bank = account(AccountSubtype.BROKER_CASH), account(AccountSubtype.CHECKING)
+    first = date(DEPOSIT_YEAR, 1, 5)
+    for n in range(DEPOSIT_DATES):
+        legs = (
+            DraftPosting(broker.id, Decimal(100), "USD"),
+            DraftPosting(bank.id, Decimal(-100), "USD"),
+        )
+        day = first + timedelta(days=9 * n)
+        post_entry(session, ws, DraftEntry(day, legs, type=EntryType.TRANSFER))
+
+    year = [first + timedelta(days=n) for n in range(-4, 361)]
+    weekdays = [day for day in year if day.weekday() < 5]
+    held = select(Posting.instrument_id).where(Posting.workspace_id == ws).distinct()
+    closes: dict[uuid.UUID, dict[date, Decimal]] = {}
+    for instrument_id in session.scalars(held.where(Posting.instrument_id.is_not(None))):
+        rows = session.scalars(
+            select(SecurityPrice).where(SecurityPrice.instrument_id == instrument_id)
+        )
+        closes[instrument_id] = {row.price_date: row.close for row in rows}
+    rates = {row.rate_date: row.rate for row in session.scalars(select(FxRate))}
+    for day in weekdays:
+        step = Decimal(day.toordinal() % 31) / 100
+        for instrument_id, known in closes.items():
+            if day not in known:
+                price = SecurityPrice(
+                    instrument_id=instrument_id,
+                    price_date=day,
+                    currency="USD",
+                    close=50 + step,
+                    source="SYNTHETIC-EOD",
+                )
+                session.add(price)
+        if day not in rates:
+            rate = FxRate(
+                base_currency="USD",
+                quote_currency="CRC",
+                rate_date=day,
+                price_kind=PriceKind.REFERENCE,
+                rate=500 + step,
+                source="SYNTHETIC-REF",
+            )
+            session.add(rate)
 
 
 def synthetic_card_csv(rows: int = 1000, seed: int = 1000) -> bytes:
@@ -130,10 +214,14 @@ def measure_staging(
 
 
 def measure_queries(
-    client: httpx2.Client, *, repeats: int = 30, warmup: int = 2
+    client: httpx2.Client,
+    queries: Sequence[tuple[str, str]] = COMMON_QUERIES,
+    *,
+    repeats: int = 30,
+    warmup: int = 2,
 ) -> list[QueryResult]:
     results = []
-    for label, path in COMMON_QUERIES:
+    for label, path in queries:
         status = 0
         for _ in range(warmup):
             client.get(V1 + path)
