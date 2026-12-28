@@ -21,7 +21,6 @@ from typing import Any, Final
 
 from sqlalchemy.orm import Session
 
-from app.backup.retention import retention_until_for
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.storage import StorageError, open_blob_store
@@ -32,6 +31,7 @@ from app.ingestion.ibkr_flex_client import (
     build_flex_client,
 )
 from app.ingestion.ibkr_staging import stage_ibkr_xml
+from app.ingestion.raw_retention import retention_until_for
 from app.jobs.models import Job
 from app.jobs.queue import enqueue_exclusive
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError

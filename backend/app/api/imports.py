@@ -19,7 +19,6 @@ from sqlalchemy import func, select
 from app.api.jobs import JobRead
 from app.api.reconciliation import ReconciliationRead
 from app.auth.deps import CurrentWorkspace
-from app.backup.retention import retention_until_for
 from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import error_responses
@@ -43,6 +42,7 @@ from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ingestion.raw_retention import retention_until_for
 from app.ingestion.reconciliation import compute_batch_reconciliation
 from app.ingestion.staging import create_import, parse_job_for
 from app.intelligence.categorization.schemas import CategorySuggestionRead
