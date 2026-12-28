@@ -17,22 +17,19 @@ from app.core.errors import violated_constraint
 from app.core.models import Currency
 from app.ledger.common import _conflict
 from app.ledger.domain import LedgerError
-from app.ledger.enums import SUBTYPES_BY_TYPE, AccountStatus, AccountSubtype, AccountType
+from app.ledger.enums import (
+    SINGLE_CURRENCY_SUBTYPES,
+    SUBTYPES_BY_TYPE,
+    AccountStatus,
+    AccountSubtype,
+    AccountType,
+)
 from app.ledger.models import Account
 
 #: A run of 6+ digits looks like an account/card number; labels must be aliases.
 _ACCOUNT_NUMBER_LIKE = re.compile(r"\d[\d \-]{4,}\d")
 OPENING_EQUITY_LABEL = "Opening balance equity"
 ROUNDING_LABEL = "FX rounding"
-CASH_SUBTYPES = frozenset(
-    {
-        AccountSubtype.CHECKING,
-        AccountSubtype.SAVINGS,
-        AccountSubtype.CASH,
-        AccountSubtype.CREDIT_CARD,
-        AccountSubtype.BROKER_CASH,
-    }
-)
 
 
 def suspense_label(currency: str) -> str:
@@ -83,7 +80,7 @@ def create_account(
         raise LedgerError(
             "subtype_type_mismatch", "The subtype is not valid for this type.", field="subtype"
         )
-    if sub in CASH_SUBTYPES and currency is None:
+    if sub in SINGLE_CURRENCY_SUBTYPES and currency is None:
         raise LedgerError(
             "currency_required", "Cash and card accounts need a currency.", field="currency"
         )

@@ -72,8 +72,7 @@ from app.intelligence.categorization.suggestions import annotate_staged_rows
 from app.jobs.models import Job
 from app.jobs.queue import enqueue, job_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
-from app.ledger.accounts import CASH_SUBTYPES
-from app.ledger.enums import AccountStatus, AccountSubtype
+from app.ledger.enums import SINGLE_CURRENCY_SUBTYPES, AccountStatus, AccountSubtype
 from app.ledger.models import Account
 from app.tabular.errors import ImportFileError
 
@@ -114,7 +113,7 @@ def load_import_account(
     )
     if (
         account.status != AccountStatus.ACTIVE
-        or account.subtype not in CASH_SUBTYPES
+        or account.subtype not in SINGLE_CURRENCY_SUBTYPES
         or account.subtype == AccountSubtype.BROKER_CASH
         or account.currency is None
     ):

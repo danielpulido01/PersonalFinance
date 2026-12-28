@@ -7,7 +7,6 @@ That is what guarantees both formats map to the *same* typed staging events.
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime
 from decimal import Decimal
@@ -361,7 +360,3 @@ class TabularMapper:
             reader.fail(column, RowErrorCode.ZERO_AMOUNT)
             return None
         return -amount if cfg.sign_rule == "positive_is_outflow" else amount
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
