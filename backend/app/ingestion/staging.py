@@ -70,7 +70,7 @@ from app.ingestion.review import (
 )
 from app.intelligence.categorization.suggestions import annotate_staged_rows
 from app.jobs.models import Job
-from app.jobs.queue import enqueue, job_by_key
+from app.jobs.queue import enqueue, job_by_key, jobs_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import SINGLE_CURRENCY_SUBTYPES, AccountStatus, AccountSubtype
 from app.ledger.models import Account
@@ -323,7 +323,7 @@ def stage_validated(
     job, _ = enqueue(
         session,
         job_type=PARSE_JOB_TYPE,
-        idempotency_key=f"{PARSE_JOB_TYPE}:{batch.id}",
+        idempotency_key=_parse_job_key(batch.id),
         resource_id=str(batch.id),
         workspace_id=workspace_id,
     )
@@ -332,8 +332,18 @@ def stage_validated(
     return CreatedImport(batch, job, created=True)
 
 
+def _parse_job_key(batch_id: uuid.UUID) -> str:
+    return f"{PARSE_JOB_TYPE}:{batch_id}"
+
+
 def parse_job_for(session: Session, batch: ImportBatch) -> Job | None:
-    return job_by_key(session, f"{PARSE_JOB_TYPE}:{batch.id}")
+    return job_by_key(session, _parse_job_key(batch.id))
+
+
+def parse_jobs_for(session: Session, batches: Sequence[ImportBatch]) -> dict[uuid.UUID, Job]:
+    """The parse job of each import, by import id, in one query."""
+    jobs = jobs_by_key(session, [_parse_job_key(b.id) for b in batches])
+    return {b.id: jobs[key] for b in batches if (key := _parse_job_key(b.id)) in jobs}
 
 
 # --------------------------------------------------------------------------- parse

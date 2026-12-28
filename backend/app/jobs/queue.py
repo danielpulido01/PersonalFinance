@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -288,6 +289,14 @@ def get_job(
 
 def job_by_key(session: Session, idempotency_key: str) -> Job | None:
     return session.scalars(select(Job).where(Job.idempotency_key == idempotency_key)).first()
+
+
+def jobs_by_key(session: Session, idempotency_keys: Sequence[str]) -> dict[str, Job]:
+    """The jobs with these keys, by key, in one query. Keys without a job are left out."""
+    if not idempotency_keys:
+        return {}
+    jobs = session.scalars(select(Job).where(Job.idempotency_key.in_(idempotency_keys)))
+    return {job.idempotency_key: job for job in jobs}
 
 
 def active_job(session: Session, workspace_id: uuid.UUID, job_type: str) -> Job | None:
