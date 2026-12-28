@@ -1,16 +1,13 @@
 import { useState, type SyntheticEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuthStatus, useLogin } from "../../api/auth";
-import { ApiError } from "../../api/client";
+import { errorText } from "../../shared/errors";
 import { AuthShell } from "./AuthShell";
 
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === "rate_limited") return "Too many attempts. Wait a few minutes and retry.";
-    return error.message;
-  }
-  return "Login failed.";
-}
+const ERROR_TEXT = {
+  fallback: "Login failed.",
+  byCode: { rate_limited: "Too many attempts. Wait a few minutes and retry." },
+};
 
 export function LoginPage() {
   const status = useAuthStatus();
@@ -67,7 +64,7 @@ export function LoginPage() {
         </label>
         {login.isError && (
           <p role="alert" className="error">
-            {errorText(login.error)}
+            {errorText(login.error, ERROR_TEXT)}
           </p>
         )}
         <button type="submit" className="btn-primary" disabled={login.isPending}>

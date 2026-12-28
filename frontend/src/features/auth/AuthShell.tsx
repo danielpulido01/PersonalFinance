@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrandMark, MosaicFloor } from "../../components/Mosaic";
+import { BrandMark, MosaicFloor } from "../../shared/ui/Mosaic";
 
 /** Sign-in and setup frame: the form beside a mosaic floor with a few tiles still to be laid. */
 export function AuthShell({

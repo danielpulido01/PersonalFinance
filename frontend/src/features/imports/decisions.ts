@@ -1,4 +1,4 @@
-import { sumDecimals } from "../../lib/money";
+import { sumDecimals } from "../../shared/format/money";
 import type { Decision, DecisionAction, StagedRow, StagedRowStatus } from "./api";
 
 /**

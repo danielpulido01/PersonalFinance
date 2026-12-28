@@ -1,5 +1,5 @@
 import type { MissingInput } from "./api";
-import { reasonLabel } from "./format";
+import { reasonLabel } from "../../shared/format/reasons";
 
 const KIND_LABELS: Record<string, string> = {
   fx_rate: "FX rate",

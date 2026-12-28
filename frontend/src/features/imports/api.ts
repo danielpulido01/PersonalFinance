@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, api } from "../../api/client";
+import { api } from "../../api/client";
 import { accountsQuery } from "../../api/queries/accounts";
 import {
   IMPORT_HISTORY_KEY,
@@ -98,13 +98,4 @@ export function useApproveImport(importId: string) {
     // On failure too: after a revision conflict the page says that the review was reloaded.
     onSettled: () => invalidateLedger(queryClient),
   });
-}
-
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  return "Something went wrong.";
-}
-
-export function errorCode(error: unknown): string | null {
-  return error instanceof ApiError ? error.code : null;
 }

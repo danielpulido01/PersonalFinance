@@ -1,5 +1,6 @@
 import { useIssuerFacts, type AnnualValue, type IssuerFacts, type WatchlistItem } from "./api";
-import { errorText, formatDecimal } from "./format";
+import { errorText } from "../../shared/errors";
+import { formatDecimal } from "../../shared/format/money";
 
 const METRICS = [
   { key: "revenue", label: "Revenue" },

@@ -6,7 +6,8 @@ import {
   type SearchParams,
   type WatchlistItem,
 } from "./api";
-import { errorText, isSecUrl, segments } from "./format";
+import { errorText } from "../../shared/errors";
+import { isSecUrl, segments } from "./format";
 
 /**
  * Filing text is untrusted third-party content. It is only ever rendered as React text

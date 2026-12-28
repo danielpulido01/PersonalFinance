@@ -1,4 +1,4 @@
-import { Icon } from "../../components/Icon";
+import { Icon } from "../../shared/ui/Icon";
 import type { DataQualityAlert } from "./alerts";
 
 const SEVERITY_LABEL = { critical: "Action needed", warning: "Warning" } as const;

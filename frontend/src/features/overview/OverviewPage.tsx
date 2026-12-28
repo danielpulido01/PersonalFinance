@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { useHealth } from "../../api/health";
-import { useReportCurrency } from "../../lib/reportCurrency";
+import { InputError } from "../../shared/errors";
+import { useReportCurrency } from "../../shared/reportCurrency";
 import { buildAlerts } from "./alerts";
 import { useCashFlow, useNetWorth, useReconciliations } from "./api";
 import { BalancesTable } from "./BalancesTable";
 import { CashFlowTrend, SavingsRateCard, type DateRange } from "./CashFlowTrend";
 import { DataQualityAlerts } from "./DataQualityAlerts";
-import { defaultRange, isIsoDate, isoDate } from "./format";
+import { defaultRange } from "./format";
+import { isIsoDate, isoDate } from "../../shared/format/dates";
 import { NetWorthCard } from "./NetWorthCard";
 
 function presetsFor(today: Date): { label: string; range: DateRange }[] {
@@ -61,7 +63,7 @@ export function OverviewPage() {
   const invalidRange = range.start > range.end;
   const cfPending = !invalidRange && (!ready || cashFlow.isPending);
   const cfError = invalidRange
-    ? new Error("Choose a start date on or before the end date.")
+    ? new InputError("Choose a start date on or before the end date.")
     : cashFlow.error;
   let apiStatus: string;
   if (health.isPending) apiStatus = "Checking API...";

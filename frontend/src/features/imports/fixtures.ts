@@ -1,19 +1,11 @@
 // SYNTHETIC test data only: fictional accounts, merchants and amounts.
 import type { Account, ImportDetail, ImportProfile, ImportSummary, Job, StagedRow } from "./api";
 
-export const WS_ID = "00000000-0000-4000-8000-000000000001";
 export const ACCOUNT_ID = "00000000-0000-4000-8000-0000000000a1";
 export const PROFILE_ID = "00000000-0000-4000-8000-0000000000b1";
 export const IMPORT_ID = "00000000-0000-4000-8000-0000000000c1";
 export const EVENT_ID = "00000000-0000-4000-8000-0000000000e1";
 export const PRIOR_IMPORT_ID = "00000000-0000-4000-8000-0000000000c0";
-
-export const WORKSPACE = {
-  id: WS_ID,
-  name: "Synthetic workspace",
-  home_currency: "USD",
-  book_currency: "USD",
-};
 
 export const ACCOUNT: Account = {
   id: ACCOUNT_ID,

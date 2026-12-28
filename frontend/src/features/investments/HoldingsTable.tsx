@@ -1,8 +1,9 @@
-import { CoverageFloor } from "../../components/Mosaic";
-import type { CoverageTile } from "../../components/mosaicTiles";
-import { formatDecimal } from "../../lib/money";
-import { errorText } from "../overview/errors";
-import { Amount, MissingValue, Skeleton } from "../overview/parts";
+import { CoverageFloor } from "../../shared/ui/Mosaic";
+import type { CoverageTile } from "../../shared/ui/mosaicTiles";
+import { formatDecimal } from "../../shared/format/money";
+import { errorText } from "../../shared/errors";
+import { Amount, MissingValue } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Holding, HoldingsReport } from "./api";
 import { cashByCurrency, holdingBadges, portfolioReason, str } from "./format";
 import { Badges, CoverageLabel } from "./parts";

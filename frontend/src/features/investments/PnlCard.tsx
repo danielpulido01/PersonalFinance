@@ -1,6 +1,7 @@
-import { formatDecimal } from "../../lib/money";
-import { errorText } from "../overview/errors";
-import { Amount, Skeleton } from "../overview/parts";
+import { formatDecimal } from "../../shared/format/money";
+import { errorText } from "../../shared/errors";
+import { Amount } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import type { PerformanceReport } from "./api";
 import { methodLabel, portfolioReason } from "./format";
 import { MetricValue, NotAvailable } from "./parts";

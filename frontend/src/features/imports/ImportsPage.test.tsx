@@ -14,11 +14,11 @@ import {
   PROFILE,
   PROFILE_ID,
   ROWS,
-  WORKSPACE,
   detail,
   job,
   summary,
 } from "./fixtures";
+import { WORKSPACE } from "../../test/fixtures";
 import { ImportsPage } from "./ImportsPage";
 
 // All data is SYNTHETIC. fetch is stubbed per route; no network is used.

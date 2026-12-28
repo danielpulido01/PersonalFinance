@@ -7,7 +7,9 @@ import {
   type ResearchEvidence,
   type WatchlistItem,
 } from "./api";
-import { errorText, formatDecimal, isSecUrl } from "./format";
+import { errorText } from "../../shared/errors";
+import { formatDecimal } from "../../shared/format/money";
+import { isSecUrl } from "./format";
 
 /**
  * Question box + grounded answer. Every claim lists the IDs of the public sources (and
