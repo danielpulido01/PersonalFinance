@@ -15,6 +15,8 @@ export default defineConfig({
           "auth",
           "finance",
           "health",
+          "import-profiles",
+          "imports",
           "jobs",
           "reconciliation",
           "research",

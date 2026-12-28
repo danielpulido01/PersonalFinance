@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../api/client";
-import { getListAccountsQueryOptions } from "../../api/generated/accounts";
+import { createAccount, getListAccountsQueryOptions } from "../../api/generated/accounts";
+import type { AccountCreate, ApproveIn, ImportStage } from "../../api/generated/api.schemas";
+import { approveImport, createImport } from "../../api/generated/imports";
 import {
-  IMPORT_HISTORY_KEY,
   importDetailQuery,
   importHistoryQuery,
   importProfilesQuery,
@@ -10,26 +10,22 @@ import {
 } from "../../api/queries/imports";
 import { invalidateLedger } from "../../api/queries/ledger";
 import { SETTINGS_KEY } from "../../api/queries/settings";
-import type { components } from "../../api/schema";
 
-type S = components["schemas"];
-export type Account = S["AccountRead"];
-export type AccountCreate = S["AccountCreate"];
-export type AccountCreated = S["AccountCreated"];
-export type AccountType = S["AccountType"];
-export type ImportProfile = S["ImportProfileRead"];
-export type ImportDetail = S["ImportRead"];
-export type ImportCreated = S["ImportCreated"];
-export type ImportSummary = S["ImportSummary"];
-export type ImportStage = S["ImportStage"];
-export type StagedRow = S["StagedRowRead"];
-export type StagedRowStatus = S["StagedRowStatus"];
-export type MatchedEvent = S["MatchedEventRead"];
-export type Job = S["JobRead"];
-export type ApproveRequest = S["ApproveIn"];
-export type ApprovalResult = S["ApprovalRead"];
-export type Decision = S["DecisionIn"];
-export type DecisionAction = Decision["action"];
+export type {
+  AccountRead as Account,
+  AccountType,
+  DecisionIn as Decision,
+  DecisionInAction as DecisionAction,
+  ImportCreated,
+  ImportProfileRead as ImportProfile,
+  ImportRead as ImportDetail,
+  ImportStage,
+  ImportSummary,
+  JobRead as Job,
+  MatchedEventRead as MatchedEvent,
+  StagedRowRead as StagedRow,
+  StagedRowStatus,
+} from "../../api/generated/api.schemas";
 
 /** Import stages in which the owner can still review and approve. */
 export const REVIEWABLE: ReadonlySet<ImportStage> = new Set(["validated", "review_required"]);
@@ -41,7 +37,7 @@ export function useAccounts() {
 export function useCreateAccount() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: AccountCreate) => api.post<AccountCreated>("/accounts", body),
+    mutationFn: (body: AccountCreate) => createAccount(body),
     // A new account can come with an opening balance, which is posted.
     onSuccess: () => invalidateLedger(queryClient),
   });
@@ -72,17 +68,12 @@ export interface UploadInput {
 export function useUploadImport() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, accountId, profileId }: UploadInput) => {
-      const form = new FormData();
-      form.append("file", file, file.name);
-      form.append("account_id", accountId);
-      form.append("profile_id", profileId);
-      return api.post<ImportCreated>("/imports", form);
-    },
+    mutationFn: ({ file, accountId, profileId }: UploadInput) =>
+      createImport({ file, account_id: accountId, profile_id: profileId }),
     onSuccess: (created) => {
       queryClient.setQueryData(importDetailQuery(created.id).queryKey, created);
       return Promise.all([
-        queryClient.invalidateQueries({ queryKey: IMPORT_HISTORY_KEY }),
+        queryClient.invalidateQueries({ queryKey: importHistoryQuery().queryKey }),
         // The data freshness table counts the uploaded files.
         queryClient.invalidateQueries({ queryKey: SETTINGS_KEY }),
       ]);
@@ -93,8 +84,7 @@ export function useUploadImport() {
 export function useApproveImport(importId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: ApproveRequest) =>
-      api.post<ApprovalResult>(`/imports/${importId}/approve`, body),
+    mutationFn: (body: ApproveIn) => approveImport(importId, body),
     // On failure too: after a revision conflict the page says that the review was reloaded.
     onSettled: () => invalidateLedger(queryClient),
   });
