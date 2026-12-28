@@ -421,8 +421,7 @@
           },
           "excluded": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/ExcludedLineRead"
             },
             "title": "Excluded",
             "type": "array"
@@ -1284,7 +1283,29 @@
           },
           "missing_inputs": {
             "items": {
-              "$ref": "#/components/schemas/MissingInput"
+              "discriminator": {
+                "mapping": {
+                  "classification": "#/components/schemas/MissingClassification",
+                  "fx_rate": "#/components/schemas/FinanceMissingFxRate",
+                  "market_value": "#/components/schemas/MissingMarketValue",
+                  "opening_balance": "#/components/schemas/MissingOpeningBalance"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FinanceMissingFxRate"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingOpeningBalance"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingMarketValue"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingClassification"
+                }
+              ]
             },
             "title": "Missing Inputs",
             "type": "array"
@@ -3149,6 +3170,54 @@
         "title": "ExcerptRead",
         "type": "object"
       },
+      "ExcludedLineRead": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "kind": {
+            "enum": [
+              "security",
+              "cash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "account_id",
+          "instrument_id",
+          "reason"
+        ],
+        "title": "ExcludedLineRead",
+        "type": "object"
+      },
       "FactVersionRead": {
         "properties": {
           "accession": {
@@ -3469,6 +3538,101 @@
           "source_url"
         ],
         "title": "FilingRef",
+        "type": "object"
+      },
+      "FinanceMissingFxRate": {
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "count": {
+            "default": 1,
+            "description": "How many postings/items this affects.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "currency_pair": {
+            "description": "e.g. CRC/USD (from/to)",
+            "title": "Currency Pair",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the rate was needed for",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fx_rate",
+            "title": "Kind",
+            "type": "string"
+          },
+          "rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Date of a stale rate.",
+            "title": "Rate Date"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "currency_pair",
+          "date",
+          "reason"
+        ],
+        "title": "FinanceMissingFxRate",
+        "type": "object"
+      },
+      "FlaggedLine": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "flag": {
+            "title": "Flag",
+            "type": "string"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          }
+        },
+        "required": [
+          "account_id",
+          "instrument_id",
+          "flag"
+        ],
+        "title": "FlaggedLine",
         "type": "object"
       },
       "FlowGroup": {
@@ -4298,9 +4462,7 @@
             "type": "string"
           },
           "data_coverage": {
-            "additionalProperties": true,
-            "title": "Data Coverage",
-            "type": "object"
+            "$ref": "#/components/schemas/ValuationCoverage"
           },
           "input_manifest_hash": {
             "title": "Input Manifest Hash",
@@ -4339,8 +4501,21 @@
           },
           "missing_inputs": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "discriminator": {
+                "mapping": {
+                  "fx_rate": "#/components/schemas/MissingFxRate",
+                  "price": "#/components/schemas/MissingPrice"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MissingPrice"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingFxRate"
+                }
+              ]
             },
             "title": "Missing Inputs",
             "type": "array"
@@ -6830,19 +7005,12 @@
         "title": "MetricRead",
         "type": "object"
       },
-      "MissingInput": {
+      "MissingClassification": {
         "properties": {
           "account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account Id"
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
           },
           "count": {
             "default": 1,
@@ -6850,7 +7018,49 @@
             "title": "Count",
             "type": "integer"
           },
-          "currency_pair": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "kind": {
+            "const": "classification",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "account_id",
+          "kind"
+        ],
+        "title": "MissingClassification",
+        "type": "object"
+      },
+      "MissingFlowAmount": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "fx_reason": {
             "anyOf": [
               {
                 "type": "string"
@@ -6859,8 +7069,79 @@
                 "type": "null"
               }
             ],
+            "description": "Why the rate is missing; only present when a rate is what is missing",
+            "title": "Fx Reason"
+          },
+          "kind": {
+            "const": "external_flow",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "entry_id",
+          "date",
+          "reason"
+        ],
+        "title": "MissingFlowAmount",
+        "type": "object"
+      },
+      "MissingFxRate": {
+        "properties": {
+          "currency_pair": {
             "description": "e.g. CRC/USD (from/to)",
-            "title": "Currency Pair"
+            "title": "Currency Pair",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the rate was needed for",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fx_rate",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "currency_pair",
+          "date",
+          "reason"
+        ],
+        "title": "MissingFxRate",
+        "type": "object"
+      },
+      "MissingMarketValue": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "count": {
+            "default": 1,
+            "description": "How many postings/items this affects.",
+            "title": "Count",
+            "type": "integer"
           },
           "date": {
             "anyOf": [
@@ -6884,11 +7165,11 @@
                 "type": "null"
               }
             ],
-            "description": "The holding, for kind market_value.",
+            "description": "The holding; null when the whole account has no value.",
             "title": "Instrument Id"
           },
           "kind": {
-            "description": "fx_rate / opening_balance / market_value / classification",
+            "const": "market_value",
             "title": "Kind",
             "type": "string"
           },
@@ -6904,18 +7185,6 @@
             ],
             "description": "Date of a stale price.",
             "title": "Price Date"
-          },
-          "rate_date": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rate Date"
           },
           "reason": {
             "title": "Reason",
@@ -6934,10 +7203,109 @@
           }
         },
         "required": [
+          "reason",
+          "account_id",
+          "kind"
+        ],
+        "title": "MissingMarketValue",
+        "type": "object"
+      },
+      "MissingOpeningBalance": {
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "count": {
+            "default": 1,
+            "description": "How many postings/items this affects.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "kind": {
+            "const": "opening_balance",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "account_id",
+          "kind"
+        ],
+        "title": "MissingOpeningBalance",
+        "type": "object"
+      },
+      "MissingPrice": {
+        "properties": {
+          "instrument_id": {
+            "format": "uuid",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "price",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
           "kind",
+          "instrument_id",
           "reason"
         ],
-        "title": "MissingInput",
+        "title": "MissingPrice",
+        "type": "object"
+      },
+      "MissingTradeFxRate": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "trade_fx",
+            "title": "Kind",
+            "type": "string"
+          },
+          "pair": {
+            "title": "Pair",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "pair",
+          "date",
+          "reason"
+        ],
+        "title": "MissingTradeFxRate",
         "type": "object"
       },
       "ModelInfo": {
@@ -7272,7 +7640,29 @@
           },
           "missing_inputs": {
             "items": {
-              "$ref": "#/components/schemas/MissingInput"
+              "discriminator": {
+                "mapping": {
+                  "classification": "#/components/schemas/MissingClassification",
+                  "fx_rate": "#/components/schemas/FinanceMissingFxRate",
+                  "market_value": "#/components/schemas/MissingMarketValue",
+                  "opening_balance": "#/components/schemas/MissingOpeningBalance"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FinanceMissingFxRate"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingOpeningBalance"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingMarketValue"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingClassification"
+                }
+              ]
             },
             "title": "Missing Inputs",
             "type": "array"
@@ -7514,6 +7904,132 @@
         "title": "ParsedQuestion",
         "type": "object"
       },
+      "PerformanceCoverage": {
+        "properties": {
+          "allocation_coverage": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Allocation Coverage",
+            "type": "string"
+          },
+          "allocation_excluded_lines": {
+            "title": "Allocation Excluded Lines",
+            "type": "integer"
+          },
+          "disposals": {
+            "title": "Disposals",
+            "type": "integer"
+          },
+          "disposals_known": {
+            "title": "Disposals Known",
+            "type": "integer"
+          },
+          "end_valuation": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "End Valuation",
+            "type": "string"
+          },
+          "end_value_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Value Reason"
+          },
+          "external_flows": {
+            "title": "External Flows",
+            "type": "integer"
+          },
+          "external_flows_unknown": {
+            "title": "External Flows Unknown",
+            "type": "integer"
+          },
+          "flow_dates": {
+            "title": "Flow Dates",
+            "type": "integer"
+          },
+          "positions": {
+            "title": "Positions",
+            "type": "integer"
+          },
+          "positions_with_known_unrealized": {
+            "title": "Positions With Known Unrealized",
+            "type": "integer"
+          },
+          "start_valuation": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Start Valuation",
+            "type": "string"
+          },
+          "start_value_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Value Reason"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "twr": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Twr",
+            "type": "string"
+          },
+          "twr_missing_dates": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Twr Missing Dates",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "start_valuation",
+          "end_valuation",
+          "start_value_reason",
+          "end_value_reason",
+          "external_flows",
+          "external_flows_unknown",
+          "flow_dates",
+          "twr",
+          "twr_missing_dates",
+          "allocation_coverage",
+          "allocation_excluded_lines",
+          "disposals",
+          "disposals_known",
+          "positions",
+          "positions_with_known_unrealized"
+        ],
+        "title": "PerformanceCoverage",
+        "type": "object"
+      },
       "PerformanceMetricRead": {
         "properties": {
           "method": {
@@ -7563,6 +8079,88 @@
         "title": "PerformanceMetricRead",
         "type": "object"
       },
+      "PerformanceMissingFxRate": {
+        "properties": {
+          "currency_pair": {
+            "description": "e.g. CRC/USD (from/to)",
+            "title": "Currency Pair",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the rate was needed for",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fx_rate",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "valuation": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Valuation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "currency_pair",
+          "date",
+          "reason",
+          "valuation"
+        ],
+        "title": "PerformanceMissingFxRate",
+        "type": "object"
+      },
+      "PerformanceMissingPrice": {
+        "properties": {
+          "as_of": {
+            "description": "Date of that valuation",
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "instrument_id": {
+            "format": "uuid",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "price",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "valuation": {
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Valuation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "instrument_id",
+          "reason",
+          "valuation",
+          "as_of"
+        ],
+        "title": "PerformanceMissingPrice",
+        "type": "object"
+      },
       "PerformanceRead": {
         "properties": {
           "absolute_gain": {
@@ -7581,9 +8179,7 @@
             "type": "string"
           },
           "data_coverage": {
-            "additionalProperties": true,
-            "title": "Data Coverage",
-            "type": "object"
+            "$ref": "#/components/schemas/PerformanceCoverage"
           },
           "denominators": {
             "items": {
@@ -7609,8 +8205,29 @@
           },
           "missing_inputs": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "discriminator": {
+                "mapping": {
+                  "external_flow": "#/components/schemas/MissingFlowAmount",
+                  "fx_rate": "#/components/schemas/PerformanceMissingFxRate",
+                  "price": "#/components/schemas/PerformanceMissingPrice",
+                  "trade_fx": "#/components/schemas/MissingTradeFxRate"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/PerformanceMissingPrice"
+                },
+                {
+                  "$ref": "#/components/schemas/PerformanceMissingFxRate"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingFlowAmount"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingTradeFxRate"
+                }
+              ]
             },
             "title": "Missing Inputs",
             "type": "array"
@@ -10035,6 +10652,252 @@
         "title": "StatementReconciliationRead",
         "type": "object"
       },
+      "StoredMissingFxRate": {
+        "properties": {
+          "currency_pair": {
+            "description": "e.g. CRC/USD (from/to)",
+            "title": "Currency Pair",
+            "type": "string"
+          },
+          "date": {
+            "description": "The day the rate was needed for",
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "kind": {
+            "const": "fx_rate",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absent in runs that did not record it",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "currency_pair",
+          "date"
+        ],
+        "title": "StoredMissingFxRate",
+        "type": "object"
+      },
+      "StoredValuationCoverage": {
+        "description": "The coverage stored with a run. What an old run did not store is absent (unknown, not 0).",
+        "properties": {
+          "discrepancies": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FlaggedLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discrepancies"
+          },
+          "known_cash": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Cash"
+          },
+          "known_holdings": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Holdings"
+          },
+          "known_total": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Total"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValuationLineDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "lines_missing": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Missing"
+          },
+          "lines_stale": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Stale"
+          },
+          "lines_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Total"
+          },
+          "lines_valued": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Valued"
+          },
+          "missing_inputs": {
+            "anyOf": [
+              {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "fx_rate": "#/components/schemas/StoredMissingFxRate",
+                      "price": "#/components/schemas/MissingPrice"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MissingPrice"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StoredMissingFxRate"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Inputs"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "stale_inputs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FlaggedLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Inputs"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "complete",
+                  "partial"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "title": "StoredValuationCoverage",
+        "type": "object"
+      },
       "SubPeriodRead": {
         "properties": {
           "cumulative_return": {
@@ -10827,6 +11690,130 @@
         "title": "UnrealizedRead",
         "type": "object"
       },
+      "ValuationCoverage": {
+        "properties": {
+          "discrepancies": {
+            "items": {
+              "$ref": "#/components/schemas/FlaggedLine"
+            },
+            "title": "Discrepancies",
+            "type": "array"
+          },
+          "known_cash": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Cash",
+            "type": "string"
+          },
+          "known_holdings": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Holdings",
+            "type": "string"
+          },
+          "known_total": {
+            "examples": [
+              "1234.56"
+            ],
+            "pattern": "^-?\\d+(\\.\\d+)?$",
+            "title": "Known Total",
+            "type": "string"
+          },
+          "lines_missing": {
+            "title": "Lines Missing",
+            "type": "integer"
+          },
+          "lines_stale": {
+            "title": "Lines Stale",
+            "type": "integer"
+          },
+          "lines_total": {
+            "title": "Lines Total",
+            "type": "integer"
+          },
+          "lines_valued": {
+            "title": "Lines Valued",
+            "type": "integer"
+          },
+          "missing_inputs": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "fx_rate": "#/components/schemas/MissingFxRate",
+                  "price": "#/components/schemas/MissingPrice"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MissingPrice"
+                },
+                {
+                  "$ref": "#/components/schemas/MissingFxRate"
+                }
+              ]
+            },
+            "title": "Missing Inputs",
+            "type": "array"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "stale_inputs": {
+            "items": {
+              "$ref": "#/components/schemas/FlaggedLine"
+            },
+            "title": "Stale Inputs",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless every line is valued",
+            "title": "Total"
+          }
+        },
+        "required": [
+          "policy_version",
+          "status",
+          "lines_total",
+          "lines_valued",
+          "lines_missing",
+          "lines_stale",
+          "known_total",
+          "known_holdings",
+          "known_cash",
+          "total",
+          "missing_inputs",
+          "stale_inputs",
+          "discrepancies"
+        ],
+        "title": "ValuationCoverage",
+        "type": "object"
+      },
       "ValuationCreate": {
         "properties": {
           "as_of": {
@@ -10981,6 +11968,211 @@
         "title": "ValuationItemRead",
         "type": "object"
       },
+      "ValuationLineDetail": {
+        "description": "The inputs one line of a stored run was valued with.",
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "fx_observation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Fx Observation Ids",
+            "type": "array"
+          },
+          "fx_rate": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate"
+          },
+          "fx_rate_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fx Rate Date"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "kind": {
+            "enum": [
+              "security",
+              "cash"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Date"
+          },
+          "price_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Id"
+          },
+          "price_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Source"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "examples": [
+                  "1234.56"
+                ],
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparisonRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantity_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "snapshot",
+                  "snapshot_rollforward",
+                  "ledger"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Source"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "value_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComparisonRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "account_id",
+          "instrument_id",
+          "quantity",
+          "quantity_source",
+          "price",
+          "price_date",
+          "price_source",
+          "price_id",
+          "snapshot_id",
+          "fx_rate",
+          "fx_rate_date",
+          "fx_observation_ids",
+          "flags",
+          "quantity_check",
+          "value_check"
+        ],
+        "title": "ValuationLineDetail",
+        "type": "object"
+      },
       "ValuationRunRead": {
         "properties": {
           "as_of": {
@@ -11001,9 +12193,7 @@
             "title": "Computed At"
           },
           "coverage": {
-            "additionalProperties": true,
-            "title": "Coverage",
-            "type": "object"
+            "$ref": "#/components/schemas/StoredValuationCoverage"
           },
           "id": {
             "format": "uuid",

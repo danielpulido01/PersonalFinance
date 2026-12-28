@@ -44,11 +44,18 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Final, Literal
 
+from app.core.missing_inputs import MissingFxRate, MissingPrice, ValuationMissingInput
 from app.core.money import DECIMAL_CONTEXT, decimal_to_str
 from app.market_data.fx import FxObservation, MissingReason, ResolvedRate, quantize_amount
 from app.market_data.prices import PriceMissing, PriceObservation, lookup_price
 from app.market_data.reference_fx import ReferenceFx
 from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
+from app.portfolio.coverage import (
+    ComparisonRead,
+    FlaggedLine,
+    ValuationCoverage,
+    ValuationLineDetail,
+)
 
 POLICY_VERSION: Final = "valuation-v1"
 SNAPSHOT_VALUE_TOLERANCE: Final = Decimal("0.01")
@@ -192,15 +199,9 @@ class Comparison:
             return None
         return self.reported - self.computed
 
-    def as_json(self) -> dict[str, Any]:
-        return {
-            "status": self.status,
-            "as_of_date": self.as_of_date.isoformat(),
-            "reported": _s(self.reported),
-            "computed": _s(self.computed),
-            "difference": _s(self.difference),
-            "reason": self.reason,
-        }
+
+def read_comparison(c: Comparison | None) -> ComparisonRead | None:
+    return None if c is None else ComparisonRead.model_validate(c)
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,27 +233,27 @@ class ValuationLine:
             return "missing"
         return "stale" if PRICE_STALE in self.flags or FX_STALE in self.flags else "valued"
 
-    def detail_json(self) -> dict[str, Any]:
+    def detail(self) -> ValuationLineDetail:
         price = self.price
         fx = self.fx
-        return {
-            "kind": self.kind,
-            "account_id": str(self.account_id),
-            "instrument_id": str(self.instrument_id) if self.instrument_id else None,
-            "quantity": _s(self.quantity),
-            "quantity_source": self.quantity_source,
-            "price": _s(price.value) if price else None,
-            "price_date": price.price_date.isoformat() if price else None,
-            "price_source": price.source if price else None,
-            "price_id": str(price.price_id) if price and price.price_id else None,
-            "snapshot_id": str(price.snapshot_id) if price and price.snapshot_id else None,
-            "fx_rate": _s(fx.rate) if fx else None,
-            "fx_rate_date": fx.rate_date.isoformat() if fx and fx.rate_date else None,
-            "fx_observation_ids": [str(i) for i in fx.observation_ids] if fx else [],
-            "flags": list(self.flags),
-            "quantity_check": self.quantity_check.as_json() if self.quantity_check else None,
-            "value_check": self.value_check.as_json() if self.value_check else None,
-        }
+        return ValuationLineDetail(
+            kind=self.kind,
+            account_id=self.account_id,
+            instrument_id=self.instrument_id,
+            quantity=self.quantity,
+            quantity_source=self.quantity_source,
+            price=price.value if price else None,
+            price_date=price.price_date if price else None,
+            price_source=price.source if price else None,
+            price_id=price.price_id if price else None,
+            snapshot_id=price.snapshot_id if price else None,
+            fx_rate=fx.rate if fx else None,
+            fx_rate_date=fx.rate_date if fx else None,
+            fx_observation_ids=list(fx.observation_ids) if fx else [],
+            flags=list(self.flags),
+            quantity_check=read_comparison(self.quantity_check),
+            value_check=read_comparison(self.value_check),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,7 +263,7 @@ class ValuationResult:
     lines: tuple[ValuationLine, ...]
     input_manifest_hash: str
     policy_version: str = POLICY_VERSION
-    missing_inputs: tuple[dict[str, Any], ...] = field(default=())
+    missing_inputs: tuple[ValuationMissingInput, ...] = field(default=())
 
     @property
     def complete(self) -> bool:
@@ -298,43 +299,44 @@ class ValuationResult:
     def total(self) -> Decimal | None:
         return self.known_total if self.complete else None
 
-    def coverage(self) -> dict[str, Any]:
-        """``valuation_run.coverage`` JSON (summary, missing/stale inputs, line details)."""
+    def coverage(self) -> ValuationCoverage:
         lines = self.lines
+        return ValuationCoverage(
+            policy_version=self.policy_version,
+            status=self.status,
+            lines_total=len(lines),
+            lines_valued=sum(1 for x in lines if x.reporting_value is not None),
+            lines_missing=sum(1 for x in lines if x.reporting_value is None),
+            lines_stale=sum(1 for x in lines if x.status == "stale"),
+            known_total=self.known_total,
+            known_holdings=self.known_holdings,
+            known_cash=self.known_cash,
+            total=self.total,
+            missing_inputs=list(self.missing_inputs),
+            stale_inputs=self._flagged(PRICE_STALE, FX_STALE),
+            discrepancies=self._flagged(
+                QUANTITY_DISCREPANCY, SNAPSHOT_VALUE_DISCREPANCY, CASH_DISCREPANCY
+            ),
+        )
+
+    def _flagged(self, *flags: str) -> list[FlaggedLine]:
+        return [
+            FlaggedLine(account_id=x.account_id, instrument_id=x.instrument_id, flag=f)
+            for x in self.lines
+            for f in x.flags
+            if f in flags
+        ]
+
+    def stored_coverage(self) -> dict[str, Any]:
+        """``valuation_run.coverage`` JSON: the coverage and the inputs of every line."""
         return {
-            "policy_version": self.policy_version,
-            "status": self.status,
-            "lines_total": len(lines),
-            "lines_valued": sum(1 for x in lines if x.reporting_value is not None),
-            "lines_missing": sum(1 for x in lines if x.reporting_value is None),
-            "lines_stale": sum(1 for x in lines if x.status == "stale"),
-            "known_total": _s(self.known_total),
-            "known_holdings": _s(self.known_holdings),
-            "known_cash": _s(self.known_cash),
-            "total": _s(self.total),
-            "missing_inputs": list(self.missing_inputs),
-            "stale_inputs": [
-                {"account_id": str(x.account_id), "instrument_id": _id(x.instrument_id), "flag": f}
-                for x in lines
-                for f in x.flags
-                if f in (PRICE_STALE, FX_STALE)
-            ],
-            "discrepancies": [
-                {"account_id": str(x.account_id), "instrument_id": _id(x.instrument_id), "flag": f}
-                for x in lines
-                for f in x.flags
-                if f in (QUANTITY_DISCREPANCY, SNAPSHOT_VALUE_DISCREPANCY, CASH_DISCREPANCY)
-            ],
-            "lines": [x.detail_json() for x in lines],
+            **self.coverage().model_dump(mode="json"),
+            "lines": [x.detail().model_dump(mode="json") for x in self.lines],
         }
 
 
 def _s(value: Decimal | None) -> str | None:
     return decimal_to_str(value) if value is not None else None
-
-
-def _id(value: uuid.UUID | None) -> str | None:
-    return str(value) if value is not None else None
 
 
 def _choose_price(
@@ -527,31 +529,33 @@ def _value_cash(c: CashInput, inputs: ValuationInputs, fx: ReferenceFx) -> Valua
 
 def _missing_inputs(
     lines: Sequence[ValuationLine], inputs: ValuationInputs
-) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
+) -> list[ValuationMissingInput]:
+    out: list[ValuationMissingInput] = []
     seen: set[tuple[str, str]] = set()
     for line in lines:
-        if PRICE_MISSING in line.flags or PRICE_ONLY_FUTURE in line.flags:
+        if line.instrument_id and (PRICE_MISSING in line.flags or PRICE_ONLY_FUTURE in line.flags):
             key = ("price", str(line.instrument_id))
             if key not in seen:
                 seen.add(key)
-                reason = (
-                    "only_future_observations"
-                    if PRICE_ONLY_FUTURE in line.flags
-                    else ("no_observation")
+                future = PRICE_ONLY_FUTURE in line.flags
+                out.append(
+                    MissingPrice(
+                        kind="price",
+                        instrument_id=line.instrument_id,
+                        reason="only_future_observations" if future else "no_observation",
+                    )
                 )
-                out.append({"kind": "price", "instrument_id": key[1], "reason": reason})
         if FX_MISSING in line.flags:
             pair = f"{line.native_currency}/{inputs.reporting_currency}"
-            if ("fx", pair) not in seen:
-                seen.add(("fx", pair))
+            if ("fx_rate", pair) not in seen:
+                seen.add(("fx_rate", pair))
                 out.append(
-                    {
-                        "kind": "fx",
-                        "pair": pair,
-                        "as_of": inputs.as_of.isoformat(),
-                        "reason": str(line.fx_missing_reason),
-                    }
+                    MissingFxRate(
+                        kind="fx_rate",
+                        currency_pair=pair,
+                        date=inputs.as_of,
+                        reason=str(line.fx_missing_reason),
+                    )
                 )
     return out
 

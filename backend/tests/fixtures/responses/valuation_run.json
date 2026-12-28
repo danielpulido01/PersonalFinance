@@ -7,68 +7,68 @@
   "status": "partial",
   "computed_at": "<time>",
   "coverage": {
+    "policy_version": "valuation-v1",
+    "status": "partial",
+    "lines_total": 2,
+    "lines_valued": 1,
+    "lines_missing": 1,
+    "lines_stale": 0,
+    "known_total": "300000.00000000",
+    "known_holdings": "0",
+    "known_cash": "300000.00000000",
+    "total": null,
+    "missing_inputs": [
+      {
+        "kind": "price",
+        "instrument_id": "<id 2>",
+        "reason": "no_observation"
+      }
+    ],
+    "stale_inputs": [],
+    "discrepancies": [],
     "lines": [
       {
         "kind": "security",
+        "account_id": "<id 3>",
+        "instrument_id": "<id 2>",
+        "quantity": "10.000000000000",
+        "quantity_source": "ledger",
+        "price": null,
+        "price_date": null,
+        "price_source": null,
+        "price_id": null,
+        "snapshot_id": null,
+        "fx_rate": null,
+        "fx_rate_date": null,
+        "fx_observation_ids": [],
         "flags": [
           "price_missing",
           "quantity_unverified"
         ],
-        "price": null,
-        "fx_rate": null,
-        "price_id": null,
-        "quantity": "10.000000000000",
-        "account_id": "<id 2>",
-        "price_date": null,
-        "snapshot_id": null,
-        "value_check": null,
-        "fx_rate_date": null,
-        "price_source": null,
-        "instrument_id": "<id 3>",
         "quantity_check": null,
-        "quantity_source": "ledger",
-        "fx_observation_ids": []
+        "value_check": null
       },
       {
         "kind": "cash",
-        "flags": [],
-        "price": null,
-        "fx_rate": "500.000000000000",
-        "price_id": null,
-        "quantity": null,
         "account_id": "<id 4>",
-        "price_date": null,
-        "snapshot_id": null,
-        "value_check": null,
-        "fx_rate_date": "2097-03-31",
-        "price_source": null,
         "instrument_id": null,
-        "quantity_check": null,
+        "quantity": null,
         "quantity_source": null,
+        "price": null,
+        "price_date": null,
+        "price_source": null,
+        "price_id": null,
+        "snapshot_id": null,
+        "fx_rate": "500.000000000000",
+        "fx_rate_date": "2097-03-31",
         "fx_observation_ids": [
           "<id 5>"
-        ]
+        ],
+        "flags": [],
+        "quantity_check": null,
+        "value_check": null
       }
-    ],
-    "total": null,
-    "status": "partial",
-    "known_cash": "300000.00000000",
-    "known_total": "300000.00000000",
-    "lines_stale": 0,
-    "lines_total": 2,
-    "lines_valued": 1,
-    "stale_inputs": [],
-    "discrepancies": [],
-    "lines_missing": 1,
-    "known_holdings": "0",
-    "missing_inputs": [
-      {
-        "kind": "price",
-        "reason": "no_observation",
-        "instrument_id": "<id 3>"
-      }
-    ],
-    "policy_version": "valuation-v1"
+    ]
   },
   "items": [
     {
@@ -84,8 +84,8 @@
     },
     {
       "id": "<id 7>",
-      "account_id": "<id 2>",
-      "instrument_id": "<id 3>",
+      "account_id": "<id 3>",
+      "instrument_id": "<id 2>",
       "native_value": null,
       "native_currency": "USD",
       "rate_id": null,

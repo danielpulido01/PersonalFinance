@@ -18,8 +18,15 @@ import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Literal
+from typing import Literal
 
+from app.core.missing_inputs import (
+    MissingFlowAmount,
+    MissingTradeFxRate,
+    PerformanceMissingFxRate,
+    PerformanceMissingInput,
+    PerformanceMissingPrice,
+)
 from app.core.money import decimal_to_str
 from app.market_data.fx import FxObservation
 from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
@@ -53,6 +60,7 @@ from app.portfolio.analytics.returns import (
     modified_dietz,
     time_weighted_return,
 )
+from app.portfolio.coverage import PerformanceCoverage
 from app.portfolio.valuation import ValuationResult
 
 VALUATION_PARTIAL = "valuation_partial"
@@ -95,7 +103,7 @@ class PerformanceResult:
     realized: RealizedSummary
     unrealized: UnrealizedSummary
     fifo: FifoResult
-    missing_inputs: tuple[dict[str, Any], ...]
+    missing_inputs: tuple[PerformanceMissingInput, ...]
     input_manifest_hash: str
     calculation_version: str = CALCULATION_VERSION
 
@@ -111,29 +119,29 @@ class PerformanceResult:
         complete = all(p == "available" for p in parts) and self.allocation.coverage == "complete"
         return "complete" if complete else "partial"
 
-    def coverage(self) -> dict[str, Any]:
-        return {
-            "status": self.status,
-            "start_valuation": self.start_valuation.status,
-            "end_valuation": self.end_valuation.status,
-            "start_value_reason": self.start_point.reason,
-            "end_value_reason": self.end_point.reason,
-            "external_flows": self.flow_summary.count,
-            "external_flows_unknown": self.flow_summary.unknown,
-            "flow_dates": len(
+    def coverage(self) -> PerformanceCoverage:
+        return PerformanceCoverage(
+            status=self.status,
+            start_valuation=self.start_valuation.status,
+            end_valuation=self.end_valuation.status,
+            start_value_reason=self.start_point.reason,
+            end_value_reason=self.end_point.reason,
+            external_flows=self.flow_summary.count,
+            external_flows_unknown=self.flow_summary.unknown,
+            flow_dates=len(
                 [d for d in {f.flow_date for f in self.flows} if self.start < d <= self.end]
             ),
-            "twr": self.twr.status,
-            "twr_missing_dates": [d.isoformat() for d in self.twr.missing_dates],
-            "allocation_coverage": self.allocation.coverage,
-            "allocation_excluded_lines": len(self.allocation.excluded),
-            "disposals": len(self.realized.disposals),
-            "disposals_known": self.realized.disposals_known,
-            "positions": len(self.unrealized.items),
-            "positions_with_known_unrealized": sum(
+            twr=self.twr.status,
+            twr_missing_dates=list(self.twr.missing_dates),
+            allocation_coverage=self.allocation.coverage,
+            allocation_excluded_lines=len(self.allocation.excluded),
+            disposals=len(self.realized.disposals),
+            disposals_known=self.realized.disposals_known,
+            positions=len(self.unrealized.items),
+            positions_with_known_unrealized=sum(
                 1 for i in self.unrealized.items if i.unrealized is not None
             ),
-        }
+        )
 
 
 def value_point(result: ValuationResult, *, require_fresh: bool) -> ValuePoint:
@@ -146,25 +154,49 @@ def value_point(result: ValuationResult, *, require_fresh: bool) -> ValuePoint:
 
 def _missing(
     inputs: PerformanceInputs, flows: Sequence[ExternalFlow], fifo: FifoResult
-) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    for label, val in (("start", inputs.start_valuation), ("end", inputs.end_valuation)):
-        for m in val.missing_inputs:
-            out.append({**m, "valuation": label, "as_of": val.as_of.isoformat()})
-    for f in flows:
-        if f.amount is None:
-            out.append(
-                {
-                    "kind": "external_flow",
-                    "entry_id": str(f.entry_id),
-                    "date": f.flow_date.isoformat(),
-                    "reason": f.reason,
-                    **({"fx_reason": f.fx_missing_reason} if f.fx_missing_reason else {}),
-                }
-            )
-    for day, pair, reason in fifo.fx_missing:
-        out.append({"kind": "trade_fx", "pair": pair, "date": day.isoformat(), "reason": reason})
+) -> list[PerformanceMissingInput]:
+    out: list[PerformanceMissingInput] = []
+    out += _valuation_gaps("start", inputs.start_valuation)
+    out += _valuation_gaps("end", inputs.end_valuation)
+    out += [
+        MissingFlowAmount(
+            kind="external_flow",
+            entry_id=f.entry_id,
+            date=f.flow_date,
+            reason=f.reason,
+            fx_reason=f.fx_missing_reason,
+        )
+        for f in flows
+        if f.amount is None
+    ]
+    out += [
+        MissingTradeFxRate(kind="trade_fx", pair=pair, date=day, reason=reason)
+        for day, pair, reason in fifo.fx_missing
+    ]
     return out
+
+
+def _valuation_gaps(
+    which: Literal["start", "end"], valuation: ValuationResult
+) -> list[PerformanceMissingInput]:
+    return [
+        PerformanceMissingPrice(
+            kind="price",
+            instrument_id=m.instrument_id,
+            reason=m.reason,
+            valuation=which,
+            as_of=valuation.as_of,
+        )
+        if m.kind == "price"
+        else PerformanceMissingFxRate(
+            kind="fx_rate",
+            currency_pair=m.currency_pair,
+            date=m.date,
+            reason=m.reason,
+            valuation=which,
+        )
+        for m in valuation.missing_inputs
+    ]
 
 
 def manifest_hash(inputs: PerformanceInputs) -> str:

@@ -6,12 +6,14 @@ year) and are deleted afterwards; each test registers its own instrument.
 
 from __future__ import annotations
 
+import json
 import secrets
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,6 +35,7 @@ from app.market_data.providers import DateRange, PriceProvider
 from app.portfolio.models import (
     PositionSnapshot,
     ValuationItem,
+    ValuationRun,
 )
 from app.sources.models import SourceFile
 from tests.support.golden import assert_body
@@ -436,6 +439,46 @@ def test_valuation_run_is_persisted(
     assert len(stored["items"]) == 2
 
 
+#: ``valuation_run.coverage`` of a SYNTHETIC run, written by the code before the fields were typed.
+OLD_COVERAGE = Path(__file__).parents[1] / "fixtures" / "valuation_runs/coverage_valuation_v1.json"
+
+
+@pytest.mark.parametrize("stored", ["old", "old without fx reason", "empty"])
+def test_runs_stored_in_an_old_shape_still_load(
+    api: TestClient, new_workspace: Workspace, session_factory: sessionmaker[Session], stored: str
+) -> None:
+    coverage = {} if stored == "empty" else json.loads(OLD_COVERAGE.read_text(encoding="utf-8"))
+    expected = json.loads(json.dumps(coverage))
+    if coverage:
+        gap = coverage["missing_inputs"][2]
+        assert gap["kind"] == "fx"
+        same_gap = {"kind": "fx_rate", "currency_pair": gap["pair"], "date": gap["as_of"]}
+        if stored == "old":
+            same_gap["reason"] = gap["reason"]
+        else:  # the first version did not say why the rate was missing
+            del gap["reason"]
+        expected["missing_inputs"][2] = same_gap
+    with transaction(session_factory) as s:
+        run = ValuationRun(
+            workspace_id=new_workspace.id,
+            as_of_date=AS_OF,
+            reporting_currency="CRC",
+            policy_version="valuation-v1",
+            input_manifest_hash="0" * 64,
+            status="partial",
+            coverage=coverage,
+        )
+        s.add(run)
+        s.flush()
+        run_id = run.id
+
+    response = api.get(f"{V1}/portfolio/valuations/{run_id}")
+    assert response.status_code == 200, response.text
+    assert response.json()["coverage"] == expected  # what is absent stays absent, not null or 0
+    with transaction(session_factory) as s:
+        assert s.get_one(ValuationRun, run_id).coverage == coverage  # reading does not rewrite it
+
+
 # --------------------------------------------------------------------------- net worth
 
 
@@ -662,9 +705,9 @@ def test_missing_fx_gives_partial_holdings(
     assert all(i["quality_reason"] == "fx_missing" for i in crc["items"])
     sec = next(i for i in crc["items"] if i["kind"] == "security")
     assert sec["native_value"] == "500.00000000"  # known in USD, never 0 in CRC
-    (missing,) = [m for m in crc["missing_inputs"] if m["kind"] == "fx"]
+    (missing,) = [m for m in crc["missing_inputs"] if m["kind"] == "fx_rate"]
     # Another test may have stored a later rate, so either reason is right here.
     assert missing.pop("reason") in {"no_observation", "only_future_observations"}
-    assert missing == {"kind": "fx", "pair": "USD/CRC", "as_of": "1971-03-31"}
+    assert missing == {"kind": "fx_rate", "currency_pair": "USD/CRC", "date": "1971-03-31"}
     usd = _holdings(api, "USD", date(1971, 3, 31))
     assert usd["status"] == "complete" and usd["total"] == "1100.00000000"

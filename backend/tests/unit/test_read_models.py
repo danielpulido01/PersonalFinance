@@ -23,6 +23,7 @@ from app.api.portfolio_performance import (
     AllocationItemRead,
     DietzRead,
     DisposalRead,
+    ExcludedLineRead,
     PerformanceMetricRead,
     RealizedRead,
     SubPeriodRead,
@@ -53,7 +54,7 @@ from app.jobs.models import Job
 from app.ledger.enums import AccountStatus, AccountType
 from app.ledger.models import Account, Posting
 from app.ledger.transfers import LegDetail
-from app.portfolio.analytics.allocation import AllocationItem
+from app.portfolio.analytics.allocation import AllocationItem, ExcludedLine
 from app.portfolio.analytics.fifo import Disposal, UnrealizedItem, UnrealizedSummary
 from app.portfolio.analytics.returns import DietzResult, Metric, SubPeriod, TwrResult
 from app.portfolio.models import ValuationItem
@@ -614,6 +615,18 @@ CASES: list[tuple[type[ReadModel], object, dict[str, Any]]] = [
             "disclosure": "Synthetic disclosure",
             "numerator": "20.00",
             "denominator": "100.00",
+        },
+    ),
+    (
+        ExcludedLineRead,
+        ExcludedLine(
+            kind="security", account_id=_id(1), instrument_id=_id(2), reason="price_missing"
+        ),
+        {
+            "kind": "security",
+            "account_id": _s(1),
+            "instrument_id": _s(2),
+            "reason": "price_missing",
         },
     ),
     (

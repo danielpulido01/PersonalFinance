@@ -235,9 +235,12 @@ def test_every_reader_says_why_a_rate_is_missing(
     _trade(s, book, 0, "buy", 2, -20)
     for offset, kind, rate in rates:
         _rate(s, offset, kind, rate)
-    as_of = {"kind": "fx", "pair": "USD/XTS", "as_of": DAY.isoformat(), "reason": as_of_reason}
-    expected = [as_of] if as_of_reason else []
-    assert list(compute_valuation(s, book.ws, DAY, "XTS").missing_inputs) == expected
+    found = compute_valuation(s, book.ws, DAY, "XTS").missing_inputs
+    assert [m.model_dump() for m in found] == (
+        [{"kind": "fx_rate", "currency_pair": "USD/XTS", "date": DAY, "reason": as_of_reason}]
+        if as_of_reason
+        else []
+    )
     (worth,) = [
         m
         for m in _net_worth(s, book).missing_inputs
@@ -245,13 +248,13 @@ def test_every_reader_says_why_a_rate_is_missing(
     ]
     assert (worth.currency_pair, worth.reason) == ("USD/XTS", worth_reason)
     missing = compute_portfolio_performance(s, book.ws, START, END, "XTS").missing_inputs
-    (flow,) = [m for m in missing if m["kind"] == "external_flow"]
-    assert (flow["reason"], flow["fx_reason"]) == ("fx_missing", event_reason)
-    (trade,) = [m for m in missing if m["kind"] == "trade_fx"]
-    assert trade == {
+    (flow,) = [m for m in missing if m.kind == "external_flow"]
+    assert (flow.reason, flow.fx_reason) == ("fx_missing", event_reason)
+    (trade,) = [m for m in missing if m.kind == "trade_fx"]
+    assert trade.model_dump() == {
         "kind": "trade_fx",
         "pair": "USD/XTS",
-        "date": DAY.isoformat(),
+        "date": DAY,
         "reason": event_reason,
     }
 

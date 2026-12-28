@@ -30,6 +30,11 @@ whenever anything is missing, stale or unreconciled, and a partial report is nev
 complete. `input_manifest_hash` is a SHA-256 over the calculation version, the parameters and
 the ids of every posting, account, rate and price used: same inputs, same hash.
 
+Each entry of `missing_inputs` has a `kind`, which decides its other fields
+(`app/core/missing_inputs.py`). A missing exchange rate is `fx_rate` with `currency_pair` and
+`date` in every report. A count that is not known is left out, never 0. Valuation runs stored
+before this shape are not rewritten; they are translated when read.
+
 ## FX (ADR 007)
 
 `app/market_data/fx.py`, `app/market_data/reference_fx.py` (the converter every report uses),

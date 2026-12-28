@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
@@ -29,23 +29,16 @@ from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import error_responses
+from app.core.missing_inputs import ValuationMissingInput
 from app.core.money import DecimalStr, MoneyStr
 from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
+from app.portfolio.coverage import ComparisonRead, StoredValuationCoverage, ValuationCoverage
 from app.portfolio.models import ValuationRun
-from app.portfolio.valuation import Comparison, ValuationLine, ValuationResult
+from app.portfolio.valuation import ValuationLine, ValuationResult, read_comparison
 from app.portfolio.valuation_service import compute_valuation, persist_valuation, valuation_items
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio"])
-
-
-class ComparisonRead(ReadModel):
-    status: Literal["matched", "discrepancy", "unverified"]
-    as_of_date: date
-    reported: DecimalStr | None
-    computed: DecimalStr | None
-    difference: DecimalStr | None
-    reason: str | None = None
 
 
 class HoldingRead(BaseModel):
@@ -89,8 +82,8 @@ class HoldingsRead(BaseModel):
     known_holdings: MoneyStr
     known_cash: MoneyStr
     total: MoneyStr | None = Field(description="Null unless every line is valued")
-    data_coverage: dict[str, Any]
-    missing_inputs: list[dict[str, Any]]
+    data_coverage: ValuationCoverage
+    missing_inputs: list[ValuationMissingInput]
     items: list[HoldingRead]
     run_id: uuid.UUID | None = None
 
@@ -122,12 +115,8 @@ class ValuationRunRead(BaseModel):
     input_manifest_hash: str
     status: str
     computed_at: datetime | None
-    coverage: dict[str, Any]
+    coverage: StoredValuationCoverage
     items: list[ValuationItemRead]
-
-
-def _cmp(c: Comparison | None) -> ComparisonRead | None:
-    return None if c is None else ComparisonRead.model_validate(c)
 
 
 def _holding(line: ValuationLine) -> HoldingRead:
@@ -157,14 +146,12 @@ def _holding(line: ValuationLine) -> HoldingRead:
         status=line.status,
         quality=list(line.flags),
         quality_reason=line.quality_reason,
-        quantity_check=_cmp(line.quantity_check),
-        value_check=_cmp(line.value_check),
+        quantity_check=read_comparison(line.quantity_check),
+        value_check=read_comparison(line.value_check),
     )
 
 
 def _holdings(result: ValuationResult, run_id: uuid.UUID | None = None) -> HoldingsRead:
-    coverage = result.coverage()
-    coverage.pop("lines", None)
     return HoldingsRead(
         as_of=result.as_of,
         report_currency=result.reporting_currency,
@@ -175,7 +162,7 @@ def _holdings(result: ValuationResult, run_id: uuid.UUID | None = None) -> Holdi
         known_holdings=result.known_holdings,
         known_cash=result.known_cash,
         total=result.total,
-        data_coverage=coverage,
+        data_coverage=result.coverage(),
         missing_inputs=list(result.missing_inputs),
         items=[_holding(x) for x in result.lines],
         run_id=run_id,
@@ -226,6 +213,7 @@ def create_valuation(
     "/valuations/{run_id}",
     operation_id="getValuation",
     responses=error_responses((404, "Unknown valuation run")),
+    response_model_exclude_unset=True,
 )
 def get_valuation(
     run_id: uuid.UUID, db: DbSession, workspace: CurrentWorkspace
@@ -243,6 +231,6 @@ def get_valuation(
             input_manifest_hash=run.input_manifest_hash,
             status=run.status,
             computed_at=run.computed_at,
-            coverage=run.coverage,
+            coverage=StoredValuationCoverage.model_validate(run.coverage),
             items=[ValuationItemRead.model_validate(i) for i in items],
         )

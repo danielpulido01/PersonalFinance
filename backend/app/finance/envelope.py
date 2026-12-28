@@ -18,7 +18,6 @@ Rules:
 
 from __future__ import annotations
 
-import datetime as _dt
 import hashlib
 import json
 import uuid
@@ -30,6 +29,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, Field
 
+from app.core.missing_inputs import FinanceMissingInput
 from app.core.money import DecimalStr
 
 #: Bump when a calculation/classification rule changes (results are not comparable across).
@@ -69,21 +69,6 @@ class TotalStatus(StrEnum):
     NOT_APPLICABLE = "not_applicable"
 
 
-class MissingInput(BaseModel):
-    kind: str = Field(description="fx_rate / opening_balance / market_value / classification")
-    reason: str
-    account_id: uuid.UUID | None = None
-    currency_pair: str | None = Field(default=None, description="e.g. CRC/USD (from/to)")
-    date: _dt.date | None = None
-    rate_date: _dt.date | None = None
-    instrument_id: uuid.UUID | None = Field(
-        default=None, description="The holding, for kind market_value."
-    )
-    symbol: str | None = None
-    price_date: _dt.date | None = Field(default=None, description="Date of a stale price.")
-    count: int = Field(default=1, description="How many postings/items this affects.")
-
-
 class Total(BaseModel):
     value: DecimalStr | None = Field(description="In report currency; null if unknown.")
     status: TotalStatus
@@ -97,7 +82,7 @@ class ReportEnvelope(BaseModel):
     calculation_version: str = CALCULATION_VERSION
     status: ReportStatus
     data_coverage: dict[str, int | str]
-    missing_inputs: list[MissingInput]
+    missing_inputs: list[FinanceMissingInput]
     input_manifest_hash: str
     totals: dict[str, Total]
 

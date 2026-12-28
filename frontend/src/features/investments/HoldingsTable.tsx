@@ -4,8 +4,8 @@ import { CoverageFloor } from "../../shared/ui/Mosaic";
 import type { CoverageTile } from "../../shared/ui/mosaicTiles";
 import { formatDecimal } from "../../shared/format/money";
 import { Amount, MissingValue, PartialBadge, ReasonBadge } from "../../shared/ui/values";
-import type { Holding, HoldingsReport } from "./api";
-import { cashByCurrency, holdingBadges, portfolioReason, str } from "./format";
+import type { Holding, HoldingsMissingInput, HoldingsReport } from "./api";
+import { cashByCurrency, holdingBadges, portfolioReason } from "./format";
 import { Badges, CoverageLabel } from "./parts";
 
 function toTile(h: Holding): CoverageTile {
@@ -21,11 +21,6 @@ function toTile(h: Holding): CoverageTile {
     label: state === "known" ? `${name}: known` : `${name}: ${holdingBadges(h).join(", ")}`,
     state,
   };
-}
-
-function count(coverage: Record<string, unknown>, key: string): number | null {
-  const v = coverage[key];
-  return typeof v === "number" ? v : null;
 }
 
 /** Portfolio value at the as-of date: the total only when complete, otherwise known values + Partial. */
@@ -48,9 +43,7 @@ export function PortfolioValueCard({ state }: { state: AsyncState<HoldingsReport
 function PortfolioValueBody({ report }: { report: HoldingsReport }) {
   const c = report.report_currency;
   const partial = report.status === "partial";
-  const valued = count(report.data_coverage, "lines_valued");
-  const total = count(report.data_coverage, "lines_total");
-  const stale = count(report.data_coverage, "lines_stale");
+  const coverage = report.data_coverage;
   return (
     <>
       <p className="headline-value">
@@ -67,8 +60,8 @@ function PortfolioValueBody({ report }: { report: HoldingsReport }) {
         {partial ? " · known values only; not a complete portfolio value" : ""}
       </p>
       <CoverageLabel status={report.status}>
-        {valued !== null && total !== null ? `${valued} of ${total} lines valued` : ""}
-        {stale ? ` · ${stale} stale` : ""}
+        {`${coverage.lines_valued} of ${coverage.lines_total} lines valued`}
+        {coverage.lines_stale > 0 ? ` · ${coverage.lines_stale} stale` : ""}
       </CoverageLabel>
       <CoverageFloor tiles={report.items.map(toTile)} noun="lines" />
       <dl className="counters counters-row">
@@ -92,15 +85,16 @@ function PortfolioValueBody({ report }: { report: HoldingsReport }) {
   );
 }
 
-function describePortfolioMissing(m: Record<string, unknown>, items: Holding[]): string {
-  const kind = str(m.kind, "input");
-  if (kind === "price") {
-    const symbol =
-      items.find((h) => h.instrument_id === m.instrument_id)?.symbol ?? "unknown instrument";
-    return `Price: ${portfolioReason(str(m.reason))} · ${symbol}`;
+function describePortfolioMissing(m: HoldingsMissingInput, items: Holding[]): string {
+  switch (m.kind) {
+    case "price": {
+      const symbol =
+        items.find((h) => h.instrument_id === m.instrument_id)?.symbol ?? "unknown instrument";
+      return `Price: ${portfolioReason(m.reason)} · ${symbol}`;
+    }
+    case "fx_rate":
+      return `FX rate: missing · ${m.currency_pair} as of ${m.date}`;
   }
-  if (kind === "fx") return `FX rate: missing · ${str(m.pair)} as of ${str(m.as_of)}`;
-  return `${kind}: ${portfolioReason(typeof m.reason === "string" ? m.reason : null)}`;
 }
 
 /** Securities with quantity, dated/sourced price, FX date, market value and quality badges. */
