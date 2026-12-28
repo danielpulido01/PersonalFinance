@@ -1,5 +1,11 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, apiFetch } from "../../api/client";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { api, ApiError, apiFetch } from "../../api/client";
 import { accountsQuery } from "../../api/queries/accounts";
 import { invalidateLedger } from "../../api/queries/ledger";
 import {
@@ -35,6 +41,11 @@ export function useLineage(eventId: string) {
   return useQuery(lineageQuery(eventId));
 }
 
+/** A refusal (409) means that the list on screen is out of date, so load it again. */
+async function reloadIfRefused(queryClient: QueryClient, error: unknown): Promise<void> {
+  if (error instanceof ApiError && error.status === 409) await invalidateLedger(queryClient);
+}
+
 export function useCategorize() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -44,6 +55,7 @@ export function useCategorize() {
         body: { category_id: args.categoryId, expected_entry_id: args.expectedEntryId },
       }),
     onSuccess: () => invalidateLedger(queryClient),
+    onError: (error) => reloadIfRefused(queryClient, error),
   });
 }
 
@@ -57,5 +69,6 @@ export function useApplySuggestions() {
         account_id: filters.account_id || null,
       }),
     onSuccess: () => invalidateLedger(queryClient),
+    onError: (error) => reloadIfRefused(queryClient, error),
   });
 }

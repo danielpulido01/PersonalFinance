@@ -21,6 +21,8 @@ All notable changes to this project are documented here. The format follows
 - The transaction lineage drawer is a modal dialog: it takes focus, closes with Escape and returns
   focus to the button that opened it.
 - Unknown addresses show a real "Not found" page.
+- Transactions that cannot be categorized (confirmed transfers, broker activity, split entries, moves to
+  another account) show why instead of a category picker, and no longer say "Needs review".
 - `compose.yaml` passes the documented settings from `.env` to the API and the worker. Before, most
   of them had no effect in Docker. `.env.example` lists the ones that need an override file.
 

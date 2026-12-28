@@ -14,7 +14,6 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import audit
@@ -28,18 +27,17 @@ from app.intelligence.categorization.ledger_mapping import (
     record_feedback,
 )
 from app.intelligence.categorization.review import (
-    CATEGORIZABLE_EVENT_TYPES,
-    MOVABLE_TYPES,
+    Refusal,
     ReviewFilters,
-    _in_confirmed_transfer,
     latest_feedback,
+    refusal_of,
     review_items,
 )
 from app.intelligence.categorization.suggestions import Suggester, _decimal
 from app.ledger import queries
 from app.ledger.domain import DraftEntry, DraftPosting
-from app.ledger.enums import AccountSubtype, EntryStatus
-from app.ledger.models import Account, EntrySource, JournalEntry, Posting
+from app.ledger.enums import EntryStatus
+from app.ledger.models import Account, EntrySource, JournalEntry
 from app.ledger.service import correct_entry
 
 MAX_BULK_APPLY = 500
@@ -49,8 +47,8 @@ RECATEGORIZE_REASON = "recategorized"
 class NotCategorizableError(AppError):
     """The event's current entry must not be categorized (bulk application skips it)."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(code, message, status_code=409)
+    def __init__(self, refusal: Refusal) -> None:
+        super().__init__(refusal.code, refusal.message, status_code=409)
 
 
 @dataclass(frozen=True)
@@ -77,48 +75,8 @@ def _load_event(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) 
 def _active_link(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> EntrySource:
     link = queries.active_booking(session, workspace_id, event_id, lock=True)
     if link is None:
-        raise AppError(
-            "event_not_booked", "The transaction has no active journal entry.", status_code=409
-        )
+        raise AppError(Refusal.NOT_BOOKED.code, Refusal.NOT_BOOKED.message, status_code=409)
     return link
-
-
-def _check_categorizable(session: Session, workspace_id: uuid.UUID, event: SourceEvent) -> None:
-    if event.event_type not in CATEGORIZABLE_EVENT_TYPES:
-        raise NotCategorizableError(
-            "event_not_categorizable",
-            "Broker activity is booked by its kind and cannot be categorized.",
-        )
-    if session.scalar(select(_in_confirmed_transfer(workspace_id, event.id))):
-        raise NotCategorizableError(
-            "event_in_confirmed_transfer",
-            "The transaction is part of a confirmed transfer and cannot be categorized.",
-        )
-
-
-def _categorizable_legs(
-    session: Session, event: SourceEvent, entry: JournalEntry
-) -> tuple[Posting, Posting]:
-    """``(statement leg, counter leg)`` of a two-leg entry whose counter leg may be moved."""
-    own = [p for p in entry.postings if p.account_id == event.account_id]
-    others = [p for p in entry.postings if p.account_id != event.account_id]
-    if len(own) != 1 or len(others) != 1:
-        # TODO(WI-08/WI-11): splits and multi-leg entries need a split editor.
-        raise NotCategorizableError(
-            "unsupported_entry_shape",
-            "Only two-leg cash transactions can be categorized here.",
-        )
-    counter = others[0]
-    account = session.get(Account, counter.account_id)
-    assert account is not None  # noqa: S101 - FK
-    if counter.instrument_id is not None or not (
-        account.type in MOVABLE_TYPES or account.subtype == AccountSubtype.SUSPENSE
-    ):
-        raise NotCategorizableError(
-            "event_not_categorizable",
-            "The transaction is booked against another balance-sheet account, not a category.",
-        )
-    return own[0], counter
 
 
 def categorize_event(
@@ -156,8 +114,12 @@ def categorize_event(
     if entry.status != EntryStatus.POSTED:
         raise AppError("event_not_booked", "The transaction has no posted entry.", status_code=409)
     # After the row lock: a transfer confirmed meanwhile is seen here or already moved the link.
-    _check_categorizable(session, workspace_id, event)
-    stmt_leg, counter = _categorizable_legs(session, event, entry)
+    refusal = refusal_of(session, workspace_id, link)
+    if refusal is not None:
+        # TODO(WI-08/WI-11): splits and multi-leg entries need a split editor.
+        raise NotCategorizableError(refusal)
+    (stmt_leg,) = [p for p in entry.postings if p.account_id == event.account_id]
+    (counter,) = [p for p in entry.postings if p.account_id != event.account_id]
     if only_if_uncategorized:
         fb = latest_feedback(session, workspace_id, [event.id]).get(event.id)
         if counter.category_id is not None or (fb and fb.method == FeedbackMethod.MANUAL):

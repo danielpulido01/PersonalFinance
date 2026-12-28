@@ -47,6 +47,8 @@ function item(overrides: Partial<ReviewItem>): ReviewItem {
     category_path: null,
     flow_group: null,
     review_status: "suggested",
+    can_categorize: true,
+    cannot_categorize_reason: null,
     feedback_method: null,
     suggestion: {
       category_id: GROCERIES,
@@ -235,6 +237,62 @@ describe("TransactionsPage", () => {
       expect(posted).toHaveLength(2);
     });
     expect(posted[1]).toEqual({ category_id: DINING, expected_entry_id: "entry-1" });
+  });
+
+  it.each<[string, Partial<ReviewItem>]>([
+    ["part of a confirmed transfer", { transfer_status: "confirmed" }],
+    ["split over several legs, with a suggestion", { suggestion: item({}).suggestion }],
+    ["that keeps an earlier category", { category_path: "Living / Dining", category_id: DINING }],
+  ])("offers no category for a transaction %s", async (_, overrides) => {
+    const locked = item({
+      suggestion: null,
+      review_status: overrides.category_id ? "categorized" : "not_categorizable",
+      can_categorize: false,
+      cannot_categorize_reason: "Synthetic reason why it is locked.",
+      ...overrides,
+    });
+    stubApi(baseHandlers(() => page([locked])));
+    renderPage();
+    expect(await screen.findByText("Synthetic reason why it is locked.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Override category/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    for (const label of ["Needs review", "Suggested", "Uncategorized", "No rule matched"]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    expect(
+      screen.getByText(overrides.category_id ? "Living / Dining" : "No category", {
+        selector: "td, .muted",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lineage" })).toBeInTheDocument();
+  });
+
+  it("reloads the list when a change is refused, so that trying again can work", async () => {
+    const sent: unknown[] = [];
+    let entry = "entry-1";
+    stubApi({
+      ...baseHandlers(() => page([item({ entry_id: entry })])),
+      "POST /api/v1/transactions/review/ev-1/category": (init) => {
+        sent.push(
+          (JSON.parse(init.body as string) as { expected_entry_id: string }).expected_entry_id,
+        );
+        entry = "entry-2"; // changed elsewhere since the list was loaded
+        return json(
+          { code: "revision_conflict", message: "Synthetic.", field: null, request_id: null },
+          409,
+        );
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This transaction changed. The list was reloaded; check it and try again.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => {
+      expect(sent).toEqual(["entry-1", "entry-2"]);
+    });
   });
 
   it("shows the source lineage drawer", async () => {

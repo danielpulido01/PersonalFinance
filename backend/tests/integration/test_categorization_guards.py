@@ -25,7 +25,7 @@ from app.ledger.accounts import create_account, suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting
-from app.ledger.service import correct_entry
+from app.ledger.service import correct_entry, reverse_entry
 from app.portfolio.models import CostLot
 from tests.support import ibkr_fixtures as ibkr
 from tests.support import reconciliation_fixtures as fx
@@ -369,6 +369,58 @@ def test_counter_leg_on_an_owner_account_is_not_moved(h: Harness) -> None:
     code, body = h.categorize(item, "Living / Groceries")
     assert code == 409 and body["code"] == "event_not_categorizable"
     assert h.balance(AccountSubtype.SAVINGS)[0] == Decimal("120.50")
+
+
+def test_the_list_says_what_the_api_refuses_and_why(h: Harness) -> None:
+    """One transaction of every kind: the list and the refusal must always agree."""
+    h.load_card_payment()
+    h.load_broker(
+        [_buy()], [ibkr.cash("7000003", "Dividends", "4", "20260415", "SYNA DIVIDEND", "SYNA")]
+    )
+    rows = [
+        i
+        for i in h.items(uncategorized="true").values()
+        if i["description"] != GROCERY and i["account_subtype"] == "checking"
+    ]
+    to_savings, reversed_row = rows[0], rows[1]
+    with transaction(h.factory) as s:
+        suspense = suspense_account(s, h.ws, "USD").id
+        savings = create_account(
+            s,
+            h.ws,
+            label="Synthetic savings",
+            type=AccountType.ASSET,
+            subtype=AccountSubtype.SAVINGS,
+            currency="USD",
+            actor="test",
+        ).id
+        reverse_entry(
+            s,
+            h.ws,
+            uuid.UUID(reversed_row["entry_id"]),
+        )
+    _correct(h, h.items()[GROCERY], (suspense, "100.00"), (suspense, "20.50"))
+    _correct(h, to_savings, (savings, str(-Decimal(to_savings["amount"]))))
+
+    seen: dict[str, int] = {}
+    for item in h.items(limit=200).values():
+        needs_review = item["review_status"] in ("uncategorized", "suggested")
+        code, body = h.categorize(item, "Living / Shopping")
+        assert item["can_categorize"] is (code == 200), item
+        if code == 200:
+            assert item["cannot_categorize_reason"] is None and needs_review
+        else:
+            assert code == 409 and item["cannot_categorize_reason"] == body["message"]
+            assert not needs_review
+        seen[body.get("code", "categorized")] = seen.get(body.get("code", "categorized"), 0) + 1
+
+    assert seen.pop("categorized") > 0
+    assert seen == {
+        "event_in_confirmed_transfer": 2,
+        "event_not_booked": 1,
+        "event_not_categorizable": 3,  # the trade, the dividend and the move to savings
+        "unsupported_entry_shape": 1,
+    }
 
 
 # --------------------------------------------------------------------------- finding old damage
