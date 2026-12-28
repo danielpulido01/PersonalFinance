@@ -1,23 +1,40 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { accountsQuery, type Account } from "../../api/queries/accounts";
-import { cashFlowQuery, netWorthQuery, reconciliationQuery } from "../../api/queries/finance";
-import type { components } from "../../api/schema";
+import { getListAccountsQueryOptions } from "../../api/generated/accounts";
+import type {
+  AccountRead,
+  AccountReconciliationRead,
+  NetWorthReport,
+} from "../../api/generated/api.schemas";
+import {
+  getGetCashFlowReportQueryOptions,
+  getGetNetWorthReportQueryOptions,
+} from "../../api/generated/finance";
+import { getGetAccountReconciliationQueryOptions } from "../../api/generated/reconciliation";
 
-type S = components["schemas"];
-export type CashFlowReport = S["CashFlowReport"];
-export type NetWorthReport = S["NetWorthReport"];
-export type NetWorthItem = S["NetWorthItem"];
+export type {
+  AccountRead as Account,
+  AccountReconciliationRead as AccountReconciliation,
+  CashFlowReport,
+  NetWorthItem,
+  NetWorthReport,
+  Quality,
+  Total,
+} from "../../api/generated/api.schemas";
 export type MissingInput = NetWorthReport["missing_inputs"][number];
-export type Total = S["Total"];
-export type Quality = S["Quality"];
-export type AccountReconciliation = S["AccountReconciliationRead"];
 
+/** Without a currency the API reports in the home currency. */
 export function useCashFlow(start: string, end: string, currency: string | null, ready = true) {
-  return useQuery({ ...cashFlowQuery(start, end, currency), enabled: ready && start <= end });
+  return useQuery(
+    getGetCashFlowReportQueryOptions(
+      { start, end, currency },
+      { query: { enabled: ready && start <= end } },
+    ),
+  );
 }
 
+/** Net worth today, in the home currency unless given. */
 export function useNetWorth(currency: string | null, ready = true) {
-  return useQuery({ ...netWorthQuery(currency), enabled: ready });
+  return useQuery(getGetNetWorthReportQueryOptions({ currency }, { query: { enabled: ready } }));
 }
 
 /** Single-currency cash and card accounts are the ones the reconciliation API can check. */
@@ -28,13 +45,13 @@ const RECONCILABLE_SUBTYPES: ReadonlySet<string> = new Set([
   "credit_card",
 ]);
 
-export function isReconcilable(account: Account): boolean {
+export function isReconcilable(account: AccountRead): boolean {
   return account.currency !== null && RECONCILABLE_SUBTYPES.has(account.subtype);
 }
 
 export interface ReconciliationResult {
-  account: Account;
-  data: AccountReconciliation | undefined;
+  account: AccountRead;
+  data: AccountReconciliationRead | undefined;
   isError: boolean;
   isPending: boolean;
 }
@@ -45,10 +62,10 @@ export function useReconciliations(): {
   failed: boolean;
   results: ReconciliationResult[];
 } {
-  const accounts = useQuery(accountsQuery("active"));
+  const accounts = useQuery(getListAccountsQueryOptions({ status: "active" }));
   const reconcilable = (accounts.data ?? []).filter(isReconcilable);
   const queries = useQueries({
-    queries: reconcilable.map((account) => reconciliationQuery(account.id)),
+    queries: reconcilable.map((account) => getGetAccountReconciliationQueryOptions(account.id)),
   });
   return {
     pending: accounts.isPending,

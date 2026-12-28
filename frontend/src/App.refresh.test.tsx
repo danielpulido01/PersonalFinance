@@ -42,7 +42,6 @@ const PRIVATE_RESOURCES = [
   "import-profiles",
   "imports",
   "portfolio",
-  "reconciliation",
   "research",
   "settings",
   "transactions-review",

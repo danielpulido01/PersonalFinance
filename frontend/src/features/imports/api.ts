@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
-import { accountsQuery } from "../../api/queries/accounts";
+import { getListAccountsQueryOptions } from "../../api/generated/accounts";
 import {
   IMPORT_HISTORY_KEY,
   importDetailQuery,
@@ -35,7 +35,7 @@ export type DecisionAction = Decision["action"];
 export const REVIEWABLE: ReadonlySet<ImportStage> = new Set(["validated", "review_required"]);
 
 export function useAccounts() {
-  return useQuery(accountsQuery("active"));
+  return useQuery(getListAccountsQueryOptions({ status: "active" }));
 }
 
 export function useCreateAccount() {

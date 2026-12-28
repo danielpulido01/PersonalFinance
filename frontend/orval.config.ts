@@ -9,7 +9,19 @@ export default defineConfig({
   api: {
     input: {
       target: "./src/api/openapi.json",
-      filters: { tags: ["auth", "health", "jobs", "research", "settings", "workspace"] },
+      filters: {
+        tags: [
+          "accounts",
+          "auth",
+          "finance",
+          "health",
+          "jobs",
+          "reconciliation",
+          "research",
+          "settings",
+          "workspace",
+        ],
+      },
       override: {
         // Without the prefix a query key starts with the resource, such as ["finance", "net-worth"].
         // Clearing private data and every refresh after a change depend on that first part.

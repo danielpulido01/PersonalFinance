@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { api, ApiError, apiFetch } from "../../api/client";
-import { accountsQuery } from "../../api/queries/accounts";
+import { getListAccountsQueryOptions } from "../../api/generated/accounts";
 import { invalidateLedger } from "../../api/queries/ledger";
 import {
   categoriesQuery,
@@ -34,7 +34,7 @@ export function useCategories() {
 }
 
 export function useAccounts() {
-  return useQuery(accountsQuery());
+  return useQuery(getListAccountsQueryOptions());
 }
 
 export function useLineage(eventId: string) {

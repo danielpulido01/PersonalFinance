@@ -4,6 +4,153 @@
  * Wealth Intelligence API
  * OpenAPI spec version: 0.1.0
  */
+export type AccountStatus = "active" | "closed";
+export type AccountType = "asset" | "liability" | "income" | "expense" | "equity";
+export interface AccountRead {
+  created_at: string;
+  currency: string | null;
+  id: string;
+  institution_alias: string | null;
+  label: string;
+  status: AccountStatus;
+  subtype: string;
+  type: AccountType;
+}
+
+/**
+ * Error body returned by every failing API call.
+ */
+export interface ErrorResponse {
+  code: string;
+  field?: string | null;
+  message: string;
+  request_id?: string | null;
+}
+
+export interface OpeningBalanceIn {
+  /**
+   * Natural sign: positive = money held (asset) or owed (liability).
+   * @pattern ^-?\d+(\.\d+)?$
+   */
+  amount: string;
+  effective_date: string;
+  /** Recorded rate, required when currency != book currency. */
+  fx_rate_id?: string | null;
+}
+
+export interface AccountCreate {
+  currency?: string | null;
+  institution_alias?: string | null;
+  /**
+   * Alias only; never an account or card number.
+   * @minLength 1
+   * @maxLength 120
+   */
+  label: string;
+  opening_balance?: OpeningBalanceIn | null;
+  /**
+   * @minLength 1
+   * @maxLength 32
+   */
+  subtype: string;
+  type: AccountType;
+}
+
+export interface AccountCreated {
+  created_at: string;
+  currency: string | null;
+  id: string;
+  institution_alias: string | null;
+  label: string;
+  opening_entry_id?: string | null;
+  status: AccountStatus;
+  subtype: string;
+  type: AccountType;
+}
+
+/**
+ * ``unverified`` when balances are missing - never reported as reconciled.
+ */
+export type ReconciliationStatus = "pending" | "unverified" | "reconciled" | "discrepancy";
+export interface CheckpointRead {
+  as_of_date: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  difference: string;
+  /** `opening` (balance before the day) or `closing` (end of day). */
+  kind: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  ledger_balance: string;
+  snapshot_id: string;
+  source_file_id: string | null;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  statement_balance: string;
+  status: ReconciliationStatus;
+}
+
+/**
+ * Import batch lifecycle.
+ *
+ * ``uploaded -> validated -> review_required -> approved -> posted -> reconciled | discrepancy``.
+ * A file with errors, duplicates or report issues goes straight from ``uploaded`` to
+ * ``review_required``; ``validated -> approved`` skips review when nothing needs it. ``failed``
+ * is the terminal state for files that cannot be parsed/validated at all. A re-run is a new
+ * batch revision.
+ */
+export type ImportStage =
+  | "uploaded"
+  | "validated"
+  | "review_required"
+  | "approved"
+  | "posted"
+  | "reconciled"
+  | "discrepancy"
+  | "failed";
+export interface UnmatchedRowRead {
+  /** Ledger sign; null when the row has no amount. */
+  amount: string | null;
+  booked_date: string | null;
+  row_number: number;
+  /** Staged row status (rejected, invalid, valid, ...). */
+  status: string;
+}
+
+export interface StatementReconciliationRead {
+  /** `booked` once approved (ledger rows); `statement_preview` before approval. */
+  basis: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  booked_movement: string;
+  closing_balance: string | null;
+  /** closing - expected_closing */
+  difference: string | null;
+  /** opening + booked movements */
+  expected_closing: string | null;
+  import_id: string;
+  import_status: ImportStage;
+  /** Ledger balance at period_end (when the ledger is anchored). */
+  ledger_closing: string | null;
+  ledger_difference: string | null;
+  missing_inputs: string[];
+  opening_balance: string | null;
+  period_end: string | null;
+  period_start: string | null;
+  /** Sum of every statement row (null if a row has no readable amount). */
+  statement_movement: string | null;
+  status: ReconciliationStatus;
+  unmatched_rows: UnmatchedRowRead[];
+}
+
+export interface AccountReconciliationRead {
+  account_id: string;
+  checkpoints: CheckpointRead[];
+  currency: string;
+  last_reconciled_date: string | null;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  ledger_balance: string;
+  missing_inputs: string[];
+  statements: StatementReconciliationRead[];
+  status: ReconciliationStatus;
+}
+
 export interface LoginRequest {
   /**
    * @minLength 1
@@ -32,16 +179,6 @@ export interface SessionResponse {
   workspace: WorkspaceResponse;
 }
 
-/**
- * Error body returned by every failing API call.
- */
-export interface ErrorResponse {
-  code: string;
-  field?: string | null;
-  message: string;
-  request_id?: string | null;
-}
-
 export type SetupRequestHomeCurrency = "USD" | "CRC";
 export interface SetupRequest {
   home_currency?: SetupRequestHomeCurrency;
@@ -68,6 +205,197 @@ export interface SetupRequest {
 export interface AuthStatusResponse {
   authenticated: boolean;
   setup_required: boolean;
+}
+
+export type CashFlowReportDataCoverage = { [key: string]: number | string };
+
+export type CashFlowReportReport = "cash_flow" | "net_worth";
+export type TotalStatus = "complete" | "partial" | "not_applicable";
+export interface Total {
+  reason?: string | null;
+  status: TotalStatus;
+  /** In report currency; null if unknown. */
+  value: string | null;
+}
+
+export type CashFlowReportTotals = { [key: string]: Total };
+
+export type Metric =
+  | "operating_income"
+  | "investment_income"
+  | "realized_gain_loss"
+  | "consumption"
+  | "refunds"
+  | "fees"
+  | "taxes"
+  | "rounding"
+  | "transfers_out"
+  | "transfers_in"
+  | "card_repayments"
+  | "card_cash_advances"
+  | "investment_purchases"
+  | "investment_disposals"
+  | "unclassified_outflows"
+  | "unclassified_inflows";
+export type Quality =
+  | "ok"
+  | "stale_fx"
+  | "missing_fx"
+  | "missing_opening_balance"
+  | "market_value_unavailable"
+  | "stale_price"
+  | "unreconciled"
+  | "in_transit";
+export interface CashFlowItem {
+  account_id: string;
+  account_label: string;
+  category_id: string | null;
+  currency: string;
+  entry_ids: string[];
+  first_date: string;
+  last_date: string;
+  metric: Metric;
+  /** YYYY-MM of the effective dates */
+  month: string;
+  /**
+   * Metric-positive amount in ``currency``.
+   * @pattern ^-?\d+(\.\d+)?$
+   */
+  native_amount: string;
+  posting_ids: string[];
+  quality: Quality;
+  rate_dates: string[];
+  rate_ids: string[];
+  reason?: string | null;
+  /** In report currency; null if unknown. */
+  reporting_amount: string | null;
+  source_event_ids: string[];
+}
+
+export interface FinanceMissingFxRate {
+  account_id?: string | null;
+  /** How many postings/items this affects. */
+  count?: number;
+  /** e.g. CRC/USD (from/to) */
+  currency_pair: string;
+  /** The day the rate was needed for */
+  date: string;
+  kind: "fx_rate";
+  /** Date of a stale rate. */
+  rate_date?: string | null;
+  reason: string;
+}
+
+export interface MissingOpeningBalance {
+  account_id: string;
+  /** How many postings/items this affects. */
+  count?: number;
+  date?: string | null;
+  kind: "opening_balance";
+  reason: string;
+}
+
+export interface MissingMarketValue {
+  account_id: string;
+  /** How many postings/items this affects. */
+  count?: number;
+  date?: string | null;
+  /** The holding; null when the whole account has no value. */
+  instrument_id?: string | null;
+  kind: "market_value";
+  /** Date of a stale price. */
+  price_date?: string | null;
+  reason: string;
+  symbol?: string | null;
+}
+
+export interface MissingClassification {
+  account_id: string;
+  /** How many postings/items this affects. */
+  count?: number;
+  date?: string | null;
+  kind: "classification";
+  reason: string;
+}
+
+export type MonthTotalsTotals = { [key: string]: Total };
+
+export interface MonthTotals {
+  month: string;
+  totals: MonthTotalsTotals;
+}
+
+export type ReportStatus = "complete" | "partial";
+export interface CashFlowReport {
+  account_id: string | null;
+  as_of: string;
+  calculation_version?: string;
+  data_coverage: CashFlowReportDataCoverage;
+  end: string;
+  input_manifest_hash: string;
+  items: CashFlowItem[];
+  missing_inputs: (
+    FinanceMissingFxRate | MissingOpeningBalance | MissingMarketValue | MissingClassification
+  )[];
+  monthly: MonthTotals[];
+  report: CashFlowReportReport;
+  report_currency: string;
+  start: string;
+  status: ReportStatus;
+  totals: CashFlowReportTotals;
+}
+
+export type NetWorthReportDataCoverage = { [key: string]: number | string };
+
+export type NetWorthReportReport = "cash_flow" | "net_worth";
+export type NetWorthReportTotals = { [key: string]: Total };
+
+export interface NetWorthItem {
+  account_id: string;
+  account_label: string;
+  account_subtype: string;
+  account_type: string;
+  /** Ledger carrying value of securities (never added). */
+  carrying_value?: string | null;
+  currency: string;
+  included_in_total: boolean;
+  last_posting_date: string | null;
+  /**
+   * Sum of ledger postings through as_of.
+   * @pattern ^-?\d+(\.\d+)?$
+   */
+  movement_sum: string;
+  /** Ledger-signed balance (or market value) in ``currency``; null if unknown. With some holdings unpriced it is the value of the priced ones. */
+  native_balance: string | null;
+  opening_anchor_date?: string | null;
+  opening_anchor_entry_id?: string | null;
+  posting_count: number;
+  /** Date of the oldest price in the market value. */
+  price_date?: string | null;
+  price_ids?: string[];
+  quality: Quality;
+  rate_date?: string | null;
+  rate_ids: string[];
+  reason?: string | null;
+  /** In report currency; null if unknown. */
+  reporting_value: string | null;
+  /** cash / investments / other_assets / liabilities / in_transit / unreconciled */
+  section: string;
+}
+
+export interface NetWorthReport {
+  as_of: string;
+  calculation_version?: string;
+  data_coverage: NetWorthReportDataCoverage;
+  input_manifest_hash: string;
+  items: NetWorthItem[];
+  missing_inputs: (
+    FinanceMissingFxRate | MissingOpeningBalance | MissingMarketValue | MissingClassification
+  )[];
+  report: NetWorthReportReport;
+  report_currency: string;
+  status: ReportStatus;
+  totals: NetWorthReportTotals;
 }
 
 export interface HealthResponse {
@@ -615,6 +943,24 @@ export interface WorkspaceUpdate {
    */
   timezone: string;
 }
+
+export type ListAccountsParams = {
+  status?: AccountStatus | null;
+};
+
+export type GetCashFlowReportParams = {
+  start: string;
+  end: string;
+  /** Report currency (USD or CRC); default home. */
+  currency?: string | null;
+  account?: string | null;
+};
+
+export type GetNetWorthReportParams = {
+  as_of?: string | null;
+  /** Report currency (USD or CRC); default home. */
+  currency?: string | null;
+};
 
 export type GetResearchIssuerFactsParams = {
   /** One metric; all when omitted */
