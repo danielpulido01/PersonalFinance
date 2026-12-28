@@ -136,7 +136,8 @@ export function FilingSearch({ issuers }: { issuers: WatchlistItem[] }) {
           <select
             value={draft.form}
             onChange={(e) => {
-              setDraft({ ...draft, form: e.target.value });
+              // One of the options below.
+              setDraft({ ...draft, form: e.target.value as NonNullable<SearchParams["form"]> });
             }}
           >
             <option value="">Any</option>
