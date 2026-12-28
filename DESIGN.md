@@ -64,7 +64,7 @@ One family. Page titles and headline figures use a wider cut (112%); everything 
 
 ## Dates
 
-Calendar dates, such as a booking date, are shown as they are. Moments, such as an upload, use `Instant`: the workspace's time zone, with the time and the zone in the tooltip.
+Calendar dates, such as a booking date, are shown as they are. Moments, such as an upload, use `Instant`: the workspace's time zone, with the time and the zone in the tooltip. The owner chooses that zone in setup or in Settings; `useToday` gives the current day in it, for example to end a period.
 
 ## Motion
 

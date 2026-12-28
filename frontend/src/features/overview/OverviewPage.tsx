@@ -1,8 +1,8 @@
-import { useMemo } from "react";
 import { useHealth } from "../../api/health";
 import { useDateRangeParams, type RangePreset } from "../../shared/dateRange";
 import { queryState } from "../../shared/asyncState";
 import { useReportCurrency } from "../../shared/reportCurrency";
+import { useToday } from "../../shared/today";
 import { buildAlerts } from "./alerts";
 import { useCashFlow, useNetWorth, useReconciliations } from "./api";
 import { BalancesTable } from "./BalancesTable";
@@ -33,7 +33,7 @@ function presetsFor(today: Date): RangePreset[] {
  */
 export function OverviewPage() {
   const { currency, ready } = useReportCurrency();
-  const today = useMemo(() => new Date(), []);
+  const today = useToday();
   const { range, valid, setRange } = useDateRangeParams({
     fallback: defaultRange(today),
     // Both ends are included, so one day is a range.

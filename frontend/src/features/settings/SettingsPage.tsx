@@ -5,13 +5,17 @@ import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
 import { Instant } from "../../shared/ui/Instant";
 import { QueryContent } from "../../shared/ui/QuerySection";
+import { browserTimeZone, TIME_ZONE_ERROR } from "../../shared/timeZones";
+import { TimeZoneSelect } from "../../shared/ui/TimeZoneSelect";
 import {
   useImportProfiles,
   useJob,
   usePurge,
   useRunRetention,
+  useSetTimeZone,
   useSettingsOverview,
   useStartBackup,
+  useWorkspace,
   type ConnectorFreshness,
   type JobRead,
   type SettingsOverview,
@@ -28,6 +32,71 @@ function JobStatus({ job }: { job: JobRead }) {
       Job {current.state}
       {current.error_code ? ` (${current.error_code})` : ""}
     </p>
+  );
+}
+
+function TimeZoneForm({ stored }: { stored: string }) {
+  const save = useSetTimeZone();
+  // Null until the owner chooses something else than the stored zone.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const value = chosen ?? stored;
+  const browser = browserTimeZone();
+
+  function onSubmit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save.mutate(value, {
+      onSuccess: () => {
+        setChosen(null);
+      },
+    });
+  }
+
+  return (
+    <form className="stack-form" onSubmit={onSubmit}>
+      <TimeZoneSelect
+        value={value}
+        disabled={save.isPending}
+        onChange={(next) => {
+          save.reset();
+          setChosen(next);
+        }}
+      />
+      {browser !== value && (
+        <p className="muted">This browser uses {browser.replaceAll("_", " ")}.</p>
+      )}
+      <button type="submit" disabled={value === stored || save.isPending}>
+        {save.isPending ? "Saving…" : "Save time zone"}
+      </button>
+      {save.isSuccess && (
+        <p role="status" className="success">
+          Time zone saved.
+        </p>
+      )}
+      {save.isError && (
+        <p role="alert" className="error">
+          {errorText(save.error, { showCode: true, byField: TIME_ZONE_ERROR })}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function TimeZone() {
+  const workspace = useWorkspace();
+  return (
+    <section aria-labelledby="timezone-title" className="research-panel">
+      <h2 id="timezone-title">Time zone</h2>
+      <p className="muted">
+        Decides which day is today in reports, and the clock for times such as an upload.
+      </p>
+      <QueryContent
+        state={queryState(workspace)}
+        loading={<p>Loading…</p>}
+        errorOptions={{ showCode: true }}
+      >
+        {(data) => <TimeZoneForm stored={data.timezone} />}
+      </QueryContent>
+    </section>
   );
 }
 
@@ -340,6 +409,7 @@ export function SettingsPage() {
           {errorText(overview.error, { showCode: true })}
         </p>
       )}
+      <TimeZone />
       <ImportProfiles />
       {overview.data && (
         <>

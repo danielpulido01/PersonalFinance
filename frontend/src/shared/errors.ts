@@ -7,15 +7,27 @@ export interface ErrorTextOptions {
   showCode?: boolean;
   /** The page's own text for some API error codes. */
   byCode?: Readonly<Record<string, string>>;
+  /** The page's own text for a request that failed because of one field. */
+  byField?: Readonly<Record<string, string>>;
 }
 
 /** What to tell the user about a failed request. */
 export function errorText(
   error: unknown,
-  { fallback = "Something went wrong.", showCode = false, byCode = {} }: ErrorTextOptions = {},
+  {
+    fallback = "Something went wrong.",
+    showCode = false,
+    byCode = {},
+    byField = {},
+  }: ErrorTextOptions = {},
 ): string {
   if (error instanceof ApiError) {
-    return byCode[error.code] ?? (showCode ? `${error.message} (${error.code})` : error.message);
+    const fieldText = error.field === null ? undefined : byField[error.field];
+    return (
+      fieldText ??
+      byCode[error.code] ??
+      (showCode ? `${error.message} (${error.code})` : error.message)
+    );
   }
   return fallback;
 }

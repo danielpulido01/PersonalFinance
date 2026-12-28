@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatInstant } from "./dates";
+import { calendarDay, formatInstant, isoDate } from "./dates";
 
 describe("formatInstant", () => {
   it("uses the clock of the zone, also across midnight and daylight saving time", () => {
@@ -25,5 +25,20 @@ describe("formatInstant", () => {
 
   it("returns text that is not a timestamp unchanged", () => {
     expect(formatInstant("soon", "UTC")).toBe("soon");
+  });
+});
+
+describe("calendarDay", () => {
+  const moment = new Date("2026-04-01T10:30:00Z");
+
+  it("is the day on the calendar of the zone", () => {
+    expect(isoDate(calendarDay(moment, "Pacific/Kiritimati"))).toBe("2026-04-02");
+    expect(isoDate(calendarDay(moment, "UTC"))).toBe("2026-04-01");
+    expect(isoDate(calendarDay(moment, "Pacific/Pago_Pago"))).toBe("2026-03-31");
+  });
+
+  it("is the browser's day when the zone is not known", () => {
+    expect(isoDate(calendarDay(moment, null))).toBe(isoDate(moment));
+    expect(isoDate(calendarDay(moment, "Synthetic/Nowhere"))).toBe(isoDate(moment));
   });
 });
