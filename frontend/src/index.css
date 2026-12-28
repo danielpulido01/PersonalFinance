@@ -663,7 +663,6 @@ summary:hover {
 .badge-categorized,
 .badge-manual,
 .recon-reconciled,
-.badge-recon-reconciled,
 .badge-stage-reconciled,
 .badge-stage-posted,
 .badge-stage-approved,
@@ -682,7 +681,6 @@ summary:hover {
   color: var(--warn-ink);
 }
 .recon-discrepancy,
-.badge-recon-discrepancy,
 .badge-stage-discrepancy,
 .badge-stage-failed,
 .badge-row-invalid {

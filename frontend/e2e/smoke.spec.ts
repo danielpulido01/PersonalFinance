@@ -81,7 +81,7 @@ test("synthetic demo smoke", async ({ page }) => {
     await page.goto("/?currency=USD");
     const balances = page.getByRole("region", { name: "Balances by account" });
     const checking = balances.getByRole("row", { name: /Demo dollar checking/ });
-    await expect(checking).toContainText("reconciled");
+    await expect(checking).toContainText("Reconciled");
     await expect(balances.getByRole("columnheader", { name: "In USD" }).first()).toBeVisible();
 
     const switcher = page.getByRole("group", { name: "Report currency" });

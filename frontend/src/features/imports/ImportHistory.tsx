@@ -1,11 +1,9 @@
 import { queryState } from "../../shared/asyncState";
+import { Instant } from "../../shared/ui/Instant";
 import { QueryContent } from "../../shared/ui/QuerySection";
+import { ReconciliationBadge } from "../../shared/ui/values";
 import { useAccounts, useImportHistory } from "./api";
-import { JobStatus, ReconciliationBadge, StageBadge } from "./badges";
-
-function day(iso: string): string {
-  return iso.slice(0, 10);
-}
+import { JobStatus, StageBadge } from "./badges";
 
 export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
   const history = useImportHistory();
@@ -44,7 +42,9 @@ export function ImportHistory({ onOpen }: { onOpen: (id: string) => void }) {
                 <tbody>
                   {imports.map((imp) => (
                     <tr key={imp.id}>
-                      <td>{day(imp.created_at)}</td>
+                      <td>
+                        <Instant value={imp.created_at} dateOnly />
+                      </td>
                       <td>
                         {imp.account_id ? (labels.get(imp.account_id) ?? "Unknown account") : "—"}
                       </td>

@@ -1,7 +1,7 @@
 import type { AsyncState } from "../../shared/asyncState";
 import { QuerySection } from "../../shared/ui/QuerySection";
 import type { NetWorthItem, NetWorthReport, ReconciliationResult } from "./api";
-import { Amount } from "../../shared/ui/values";
+import { Amount, ReconciliationBadge } from "../../shared/ui/values";
 import { QualityBadge } from "./parts";
 
 const GROUPS = [
@@ -30,7 +30,7 @@ function ReconStatus({ result }: { result: ReconciliationResult | undefined }) {
   const { status, last_reconciled_date } = result.data;
   return (
     <span>
-      <span className={`badge recon-${status}`}>{status}</span>
+      <ReconciliationBadge status={status} />
       {last_reconciled_date ? ` ${last_reconciled_date}` : ""}
     </span>
   );

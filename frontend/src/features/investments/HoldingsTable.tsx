@@ -3,7 +3,7 @@ import { QuerySection } from "../../shared/ui/QuerySection";
 import { CoverageFloor } from "../../shared/ui/Mosaic";
 import type { CoverageTile } from "../../shared/ui/mosaicTiles";
 import { formatDecimal } from "../../shared/format/money";
-import { Amount, MissingValue } from "../../shared/ui/values";
+import { Amount, MissingValue, PartialBadge, ReasonBadge } from "../../shared/ui/values";
 import type { Holding, HoldingsReport } from "./api";
 import { cashByCurrency, holdingBadges, portfolioReason, str } from "./format";
 import { Badges, CoverageLabel } from "./parts";
@@ -58,8 +58,7 @@ function PortfolioValueBody({ report }: { report: HoldingsReport }) {
           <Amount value={report.total} currency={c} />
         ) : (
           <>
-            <Amount value={report.known_total} currency={c} />{" "}
-            <span className="badge badge-partial">Partial</span>
+            <Amount value={report.known_total} currency={c} /> <PartialBadge />
           </>
         )}
       </p>
@@ -157,14 +156,14 @@ function HoldingsBody({ report }: { report: HoldingsReport }) {
                 {h.quantity !== null ? (
                   formatDecimal(h.quantity)
                 ) : (
-                  <MissingValue reason="quantity_unverified" />
+                  <MissingValue reason="quantity_unverified" domain="portfolio" />
                 )}
               </td>
               <td className="num">
                 {h.price !== null ? (
                   `${formatDecimal(h.price, 2)} ${h.price_currency ?? h.native_currency}`
                 ) : (
-                  <MissingValue reason={portfolioReason(h.quality_reason ?? "price_missing")} />
+                  <MissingValue reason={h.quality_reason ?? "price_missing"} domain="portfolio" />
                 )}
               </td>
               <td>
@@ -187,7 +186,8 @@ function HoldingsBody({ report }: { report: HoldingsReport }) {
                 <Amount
                   value={h.market_value}
                   currency={c}
-                  reason={portfolioReason(h.quality_reason)}
+                  reason={h.quality_reason}
+                  domain="portfolio"
                 />
               </td>
               <td>
@@ -251,11 +251,11 @@ function CashBody({ report }: { report: HoldingsReport }) {
                 <Amount value={r.native} currency={r.currency} />
               </td>
               <td className="num">
-                <Amount value={r.value} currency={c} reason={portfolioReason("fx_missing")} />
+                <Amount value={r.value} currency={c} reason="fx_missing" domain="portfolio" />
                 {r.stale && (
                   <>
                     {" "}
-                    <span className="badge badge-missing reason-badge">Stale FX rate</span>
+                    <ReasonBadge reason="fx_stale" domain="portfolio" />
                   </>
                 )}
               </td>

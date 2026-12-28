@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import { formatMoney, isNegative } from "../../shared/format/money";
+import { formatMoney } from "../../shared/format/money";
 import {
   REVIEWABLE,
   useApproveImport,
@@ -12,8 +12,9 @@ import {
 } from "./api";
 import { queryState } from "../../shared/asyncState";
 import { QueryContent } from "../../shared/ui/QuerySection";
+import { Amount, ReconciliationBadge } from "../../shared/ui/values";
 import { errorCode, errorText } from "../../shared/errors";
-import { JobStatus, ReconciliationBadge, StageBadge } from "./badges";
+import { JobStatus, StageBadge } from "./badges";
 import {
   ACTION_LABEL,
   ALLOWED_ACTIONS,
@@ -33,12 +34,9 @@ const DONE: ReadonlySet<ImportDetail["status"]> = new Set([
   "discrepancy",
 ]);
 
-function Amount({ value, currency }: { value: string | null; currency: string | null }) {
-  return (
-    <span className={`amount${value !== null && isNegative(value) ? " amount-negative" : ""}`}>
-      {formatMoney(value, currency)}
-    </span>
-  );
+/** As in the file, to the last decimal. The errors column explains a missing amount. */
+function StagedAmount({ value, currency }: { value: string | null; currency: string | null }) {
+  return <Amount value={value} currency={currency} exact showReason={false} />;
 }
 
 function Counters({ detail }: { detail: ImportDetail }) {
@@ -91,9 +89,11 @@ function DuplicateComparison({ row, matched }: { row: StagedRow; matched: Matche
           <tr>
             <th scope="row">Amount</th>
             <td>
-              <Amount value={row.amount} currency={row.currency} />
+              <StagedAmount value={row.amount} currency={row.currency} />
             </td>
-            <td>{matched ? <Amount value={matched.amount} currency={matched.currency} /> : "—"}</td>
+            <td>
+              {matched ? <StagedAmount value={matched.amount} currency={matched.currency} /> : "—"}
+            </td>
           </tr>
           <tr>
             <th scope="row">Description</th>
@@ -160,7 +160,7 @@ function RowsTable({ rows, choices, editable, onChoose }: RowsTableProps) {
                   <td>{row.booked_date ?? "—"}</td>
                   <td>{row.description ?? "—"}</td>
                   <td className="num">
-                    <Amount value={row.amount} currency={row.currency} />
+                    <StagedAmount value={row.amount} currency={row.currency} />
                   </td>
                   <td>
                     {row.errors.length === 0 ? (

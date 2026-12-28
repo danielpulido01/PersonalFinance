@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import { json, stubApi } from "../../test/fetchStub";
+import { WORKSPACE } from "../../test/fixtures";
 import { createTestQueryClient } from "../../test/queryClient";
 import type {
   ChunkDetail,
@@ -195,6 +196,7 @@ const CHUNK: ChunkDetail = {
 
 function renderPage(overrides: Record<string, () => Response> = {}) {
   const fetchMock = stubApi({
+    "GET /api/v1/workspace": () => json(WORKSPACE),
     "GET /api/v1/research/watchlist": () => json(WATCHLIST),
     "GET /api/v1/research/issuers/0000990001/facts": () => json(FACTS),
     "GET /api/v1/research/macro/CPIAUCSL": () => json(macro("CPIAUCSL", ["300.1", null, "301.5"])),
@@ -223,6 +225,8 @@ describe("Research page", () => {
     expect(
       await screen.findByText("Synthetic Widgets Corp", { selector: "td" }),
     ).toBeInTheDocument();
+    // Synced on 2026-01-02 at 00:00 UTC, which is still the evening before in Costa Rica.
+    expect(await screen.findByText("2026-01-01")).toBeInTheDocument();
   });
 
   it("adds issuers by ticker or CIK", async () => {

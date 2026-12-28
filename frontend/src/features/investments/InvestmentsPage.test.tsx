@@ -247,6 +247,18 @@ describe("InvestmentsPage", () => {
     expect(within(synb).getAllByText("Opening lot not in imported history")).toHaveLength(2);
   });
 
+  it("explains an unknown quantity in words", async () => {
+    stubApi(
+      handlers({
+        "GET /api/v1/portfolio/holdings": () =>
+          json(holdings({ items: [holding({ quantity: null })] })),
+      }),
+    );
+    renderPage();
+    const table = await screen.findByRole("table", { name: "Holdings" });
+    expect(within(table).getByText("Quantity not verified")).toBeInTheDocument();
+  });
+
   it("refetches holdings and performance in the report currency chosen in the switch", async () => {
     const fetchMock = stubApi(handlers());
     renderPage();
