@@ -10,7 +10,7 @@ from enum import StrEnum
 
 from sqlalchemy.orm import Session
 
-from app.intelligence.categorization.common import _now
+from app.core.clock import utcnow
 from app.intelligence.categorization.engine import SuggestionMethod
 from app.intelligence.models import CategoryFeedback
 from app.ledger.accounts import suspense_account, system_account
@@ -86,7 +86,7 @@ def record_feedback(
         method=method,
         model_version=model_version if suggested is not None else None,
         confidence=None,  # deterministic rules have no calibrated confidence
-        reviewed_at=_now(),
+        reviewed_at=utcnow(),
     )
     session.add(feedback)
     session.flush()

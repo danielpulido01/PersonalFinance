@@ -6,13 +6,14 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import delete, exists, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import AuthSession, OwnerAccount
 from app.auth.passwords import hash_password, needs_rehash, verify_password
+from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.models import AuditEvent
@@ -24,10 +25,6 @@ TOUCH_INTERVAL = timedelta(seconds=60)
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 @dataclass(frozen=True)

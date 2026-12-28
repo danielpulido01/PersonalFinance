@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.scoped import get_scoped
 from app.intelligence.categorization.categories import (
@@ -17,7 +18,6 @@ from app.intelligence.categorization.categories import (
     _clean_name,
     ensure_categories,
 )
-from app.intelligence.categorization.common import _now
 from app.intelligence.categorization.engine import validate_keywords
 from app.intelligence.models import CategoryRule
 from app.ledger.common import audit
@@ -136,7 +136,7 @@ def update_rule(
     for key, value in values.items():
         setattr(rule, key, value)
     rule.version += 1
-    rule.updated_at = _now()
+    rule.updated_at = utcnow()
     session.flush()
     audit(session, workspace_id, "category_rule.updated", "category_rule", rule.id, actor="owner")
     return rule
@@ -150,7 +150,7 @@ def deactivate_rule(
     if rule.active:
         rule.active = False
         rule.version += 1
-        rule.updated_at = _now()
+        rule.updated_at = utcnow()
         session.flush()
         audit(
             session,
