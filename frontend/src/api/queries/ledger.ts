@@ -1,12 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { PORTFOLIO_KEY } from "./portfolio";
 import { SETTINGS_KEY } from "./settings";
-import { TRANSACTIONS_KEY } from "./transactions";
 
 // A key matches every query under it: ["accounts"] is also the reconciliation of each account.
 const ACCOUNTS_KEY = ["accounts"];
 export const FINANCE_KEY = ["finance"];
 const IMPORTS_KEY = ["imports"];
+const TRANSACTIONS_KEY = ["transactions"];
 
 /** Every query whose answer depends on what is posted to the ledger. */
 const LEDGER_KEYS = [

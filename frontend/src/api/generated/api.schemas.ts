@@ -207,6 +207,122 @@ export interface AuthStatusResponse {
   setup_required: boolean;
 }
 
+export interface CategoryRead {
+  active: boolean;
+  flow_group: string;
+  id: string;
+  name: string;
+  parent_id: string | null;
+  /** Full path, e.g. "Living / Groceries". */
+  path: string;
+}
+
+/**
+ * Category flow group (no DB CHECK); drives report grouping and the category ledger leg.
+ */
+export type FlowGroup =
+  | "income"
+  | "investment_income"
+  | "consumption"
+  | "fee"
+  | "tax"
+  | "transfer"
+  | "investment"
+  | "other";
+export interface CategoryCreate {
+  /** Required for a root; children inherit the parent's group. */
+  flow_group?: FlowGroup | null;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  parent_id?: string | null;
+}
+
+export interface CategoryUpdate {
+  active?: boolean | null;
+  name?: string | null;
+}
+
+export interface RuleRead {
+  account_subtype: string | null;
+  active: boolean;
+  category_id: string;
+  created_at: string;
+  direction: string | null;
+  id: string;
+  keywords: string[];
+  match_mode: string;
+  name: string;
+  priority: number;
+  updated_at: string;
+  version: number;
+}
+
+export type RuleBodyDirection = "inflow" | "outflow" | null;
+export type RuleBodyMatchMode = "any" | "all";
+export interface RuleBody {
+  account_subtype?: string | null;
+  active?: boolean;
+  category_id: string;
+  direction?: RuleBodyDirection;
+  /**
+   * Words/phrases matched against the normalized description (no digits).
+   * @minItems 1
+   * @maxItems 20
+   * @items.minLength 1
+   * @items.maxLength 80
+   */
+  keywords: string[];
+  match_mode?: RuleBodyMatchMode;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * Lower runs first.
+   * @minimum 0
+   * @maximum 100000
+   */
+  priority?: number;
+}
+
+export type RuleUpdateDirection = "inflow" | "outflow" | null;
+export type RuleUpdateMatchMode = "any" | "all";
+export interface RuleUpdate {
+  account_subtype?: string | null;
+  active?: boolean;
+  category_id: string;
+  direction?: RuleUpdateDirection;
+  /**
+   * Words/phrases matched against the normalized description (no digits).
+   * @minItems 1
+   * @maxItems 20
+   * @items.minLength 1
+   * @items.maxLength 80
+   */
+  keywords: string[];
+  match_mode?: RuleUpdateMatchMode;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /**
+   * Lower runs first.
+   * @minimum 0
+   * @maximum 100000
+   */
+  priority?: number;
+  /**
+   * The version being edited (optimistic concurrency).
+   * @minimum 1
+   */
+  version: number;
+}
+
 export type CashFlowReportDataCoverage = { [key: string]: number | string };
 
 export type CashFlowReportReport = "cash_flow" | "net_worth";
@@ -1348,6 +1464,215 @@ export interface PurgeResponse {
   rows_deleted: number;
 }
 
+export interface PostingRead {
+  account_id: string;
+  book_currency: string;
+  category_id: string | null;
+  currency: string;
+  fx_rate_id: string | null;
+  id: string;
+  instrument_id: string | null;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  rate_used: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  signed_amount_book: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  signed_amount_native: string;
+  signed_quantity: string | null;
+}
+
+/**
+ * Journal entry lifecycle: ``draft -> posted -> reversed``.
+ *
+ * Only drafts are mutable. ``posted -> reversed`` is the single allowed change to a posted
+ * entry (status only); corrections are a reversal entry plus a replacement entry.
+ */
+export type EntryStatus = "draft" | "posted" | "reversed";
+export interface EntryRead {
+  description: string | null;
+  effective_date: string;
+  id: string;
+  policy_version: string;
+  posted_at: string | null;
+  postings: PostingRead[];
+  reversal_of: string | null;
+  reversed_by?: string | null;
+  status: EntryStatus;
+  type: string;
+}
+
+export interface EntryPage {
+  items: EntryRead[];
+  /** Opaque; pass as `cursor` for the next page. */
+  next_cursor: string | null;
+}
+
+export interface ReviewLineage {
+  import_batch_id: string | null;
+  row_number: number | null;
+  source_namespace: string;
+  staged_row_id: string | null;
+}
+
+export type ReviewStatus =
+  "manual" | "categorized" | "suggested" | "uncategorized" | "not_categorizable" | "unbooked";
+export interface ReviewItemRead {
+  account_id: string;
+  account_label: string;
+  account_subtype: string;
+  /** Signed: positive = money into the account. */
+  amount: string | null;
+  booked_date: string;
+  /** False when `categorizeTransaction` would refuse it. */
+  can_categorize: boolean;
+  /** Why it cannot be categorized; null when it can. */
+  cannot_categorize_reason: string | null;
+  category_id: string | null;
+  category_path: string | null;
+  currency: string | null;
+  description: string | null;
+  /** Active journal entry; send it back as `expected_entry_id` when categorizing. */
+  entry_id: string | null;
+  event_id: string;
+  /** Latest confirmation: manual, rule_accepted or keyword_accepted. */
+  feedback_method: string | null;
+  flow_group: string | null;
+  lineage: ReviewLineage;
+  review_status: ReviewStatus;
+  suggestion: CategorySuggestionRead | null;
+  /** Transfer matching status (proposed/confirmed), independent of category. */
+  transfer_status: string | null;
+}
+
+export interface ReviewPage {
+  items: ReviewItemRead[];
+  /** Opaque; pass as `cursor` for the next page. */
+  next_cursor: string | null;
+}
+
+export interface ApplySuggestionsIn {
+  account_id?: string | null;
+  end_date?: string | null;
+  /** Limit to these events (default: all). */
+  event_ids?: string[] | null;
+  start_date?: string | null;
+}
+
+export interface CategorizeRead {
+  category_id: string;
+  /** False when the entry already had this category. */
+  changed: boolean;
+  /** The active entry after categorizing. */
+  entry_id: string;
+  event_id: string;
+  /** manual (override) or rule_accepted/keyword_accepted. */
+  method: string;
+  previous_entry_id: string;
+}
+
+export interface ApplySuggestionsRead {
+  applied: CategorizeRead[];
+  /** Events without a suggestion, with a manual label, or whose entry has more than two legs and cannot be categorized here. */
+  skipped: number;
+}
+
+export interface CategorizeIn {
+  category_id: string;
+  /** The `entry_id` the reviewer saw (409 if it changed). */
+  expected_entry_id?: string | null;
+}
+
+export interface LineageEntryRead {
+  /** True for the entry currently booking this event. */
+  active: boolean;
+  effective_date: string;
+  entry_id: string;
+  posted_at: string | null;
+  reversal_of: string | null;
+  status: string;
+  type: string;
+}
+
+export interface FeedbackRead {
+  id: string;
+  method: string;
+  model_version: string | null;
+  proposed_category: string | null;
+  reviewed_at: string | null;
+  user_category: string | null;
+}
+
+export interface LineageRead {
+  account_id: string;
+  account_label: string;
+  booked_date: string;
+  entries: LineageEntryRead[];
+  event_id: string;
+  external_id: string | null;
+  feedback: FeedbackRead[];
+  import_batch_id: string | null;
+  import_created_at: string | null;
+  import_status: string | null;
+  occurrence: number;
+  row_number: number | null;
+  source_imported_at: string | null;
+  source_namespace: string;
+  source_type: string | null;
+  staged_row_id: string | null;
+  staged_row_status: string | null;
+}
+
+export interface PostingIn {
+  account_id: string;
+  /**
+   * Signed native amount: debit positive, credit negative.
+   * @pattern ^-?\d+(\.\d+)?$
+   */
+  amount: string;
+  category_id?: string | null;
+  /**
+   * @minLength 3
+   * @maxLength 3
+   * @pattern ^[A-Z]{3}$
+   */
+  currency: string;
+  fx_rate_id?: string | null;
+  instrument_id?: string | null;
+  quantity?: string | null;
+}
+
+export interface ReplacementIn {
+  description?: string | null;
+  effective_date: string;
+  /**
+   * @minItems 2
+   * @maxItems 200
+   */
+  postings: PostingIn[];
+  /** @pattern ^[a-z_]{1,32}$ */
+  type?: string;
+}
+
+export interface CorrectionCreate {
+  /**
+   * Short slug, e.g. `wrong_amount` (no free text).
+   * @pattern ^[a-z0-9_]{1,64}$
+   */
+  reason_code: string;
+  /** Omit to void the entry (reversal only). */
+  replacement?: ReplacementIn | null;
+  /** Defaults to the original entry's effective date. */
+  reversal_date?: string | null;
+}
+
+export interface CorrectionRead {
+  original_id: string;
+  replacement: EntryRead | null;
+  /** True when this key was already applied. */
+  replayed: boolean;
+  reversal: EntryRead;
+}
+
 export interface WorkspaceUpdate {
   /**
    * IANA time zone that decides "today".
@@ -1358,6 +1683,18 @@ export interface WorkspaceUpdate {
 
 export type ListAccountsParams = {
   status?: AccountStatus | null;
+};
+
+export type ListCategoriesParams = {
+  include_inactive?: boolean;
+};
+
+export type DeactivateCategoryRuleParams = {
+  /**
+   * The version being deactivated.
+   * @minimum 1
+   */
+  version: number;
 };
 
 export type GetCashFlowReportParams = {
@@ -1442,3 +1779,31 @@ export type SearchResearchFilingsParams = {
 };
 
 export type SearchResearchFilingsForm = "10-K" | "10-K/A" | "10-Q" | "10-Q/A" | null;
+export type ListTransactionsParams = {
+  start_date?: string | null;
+  end_date?: string | null;
+  account_id?: string | null;
+  currency?: string | null;
+  cursor?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+};
+
+export type ListTransactionReviewParams = {
+  start_date?: string | null;
+  end_date?: string | null;
+  account_id?: string | null;
+  /** Includes the category's subcategories. */
+  category_id?: string | null;
+  /** Only booked events that still need a category. Events that cannot be categorized are left out. */
+  uncategorized?: boolean;
+  cursor?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+};

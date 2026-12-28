@@ -13,6 +13,7 @@ export default defineConfig({
         tags: [
           "accounts",
           "auth",
+          "categories",
           "finance",
           "health",
           "import-profiles",
@@ -21,6 +22,7 @@ export default defineConfig({
           "reconciliation",
           "research",
           "settings",
+          "transactions",
           "workspace",
         ],
       },

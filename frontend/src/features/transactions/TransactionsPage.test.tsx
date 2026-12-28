@@ -154,6 +154,25 @@ describe("TransactionsPage", () => {
     });
   });
 
+  it("adds the next page to the list until there is none", async () => {
+    renderPage(
+      () => [],
+      http.get("/api/v1/transactions/review", ({ request }) => {
+        const second = new URL(request.url).searchParams.get("cursor") === "PAGE2";
+        return HttpResponse.json(
+          second
+            ? { items: [item({ event_id: "ev-2", description: "SECOND" })], next_cursor: null }
+            : { items: [item({ description: "FIRST" })], next_cursor: "PAGE2" },
+        );
+      }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("SECOND")).toBeInTheDocument();
+    expect(screen.getByText("FIRST")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+    expect(queriesTo("GET /api/v1/transactions/review").map(String)).toEqual(["", "cursor=PAGE2"]);
+  });
+
   it("accepts a suggestion and overrides with the expected entry id", async () => {
     const posted: unknown[] = [];
     renderPage(

@@ -5,24 +5,23 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { api, ApiError, apiFetch } from "../../api/client";
+import { ApiError } from "../../api/client";
 import { getListAccountsQueryOptions } from "../../api/generated/accounts";
-import { invalidateLedger } from "../../api/queries/ledger";
+import { getListCategoriesQueryOptions } from "../../api/generated/categories";
 import {
-  categoriesQuery,
-  lineageQuery,
-  reviewQuery,
-  type ReviewFilters,
-} from "../../api/queries/transactions";
-import type { components } from "../../api/schema";
+  applyCategorySuggestions,
+  categorizeTransaction,
+  getGetTransactionLineageQueryOptions,
+} from "../../api/generated/transactions";
+import { invalidateLedger } from "../../api/queries/ledger";
+import { reviewQuery, type ReviewFilters } from "../../api/queries/transactions";
 
-export type ReviewItem = components["schemas"]["ReviewItemRead"];
-export type ReviewPage = components["schemas"]["ReviewPage"];
-export type CategoryRead = components["schemas"]["CategoryRead"];
-export type CategorizeRead = components["schemas"]["CategorizeRead"];
-export type LineageRead = components["schemas"]["LineageRead"];
-export type ApplySuggestionsRead = components["schemas"]["ApplySuggestionsRead"];
-
+export type {
+  CategoryRead,
+  LineageRead,
+  ReviewItemRead as ReviewItem,
+  ReviewPage,
+} from "../../api/generated/api.schemas";
 export type { ReviewFilters };
 
 export function useReview(filters: ReviewFilters) {
@@ -30,7 +29,7 @@ export function useReview(filters: ReviewFilters) {
 }
 
 export function useCategories() {
-  return useQuery(categoriesQuery());
+  return useQuery(getListCategoriesQueryOptions());
 }
 
 export function useAccounts() {
@@ -38,7 +37,7 @@ export function useAccounts() {
 }
 
 export function useLineage(eventId: string) {
-  return useQuery(lineageQuery(eventId));
+  return useQuery(getGetTransactionLineageQueryOptions(eventId));
 }
 
 /** A refusal (409) means that the list on screen is out of date, so load it again. */
@@ -50,9 +49,9 @@ export function useCategorize() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: { eventId: string; categoryId: string; expectedEntryId: string | null }) =>
-      apiFetch<CategorizeRead>(`/transactions/review/${args.eventId}/category`, {
-        method: "POST",
-        body: { category_id: args.categoryId, expected_entry_id: args.expectedEntryId },
+      categorizeTransaction(args.eventId, {
+        category_id: args.categoryId,
+        expected_entry_id: args.expectedEntryId,
       }),
     onSuccess: () => invalidateLedger(queryClient),
     onError: (error) => reloadIfRefused(queryClient, error),
@@ -63,7 +62,7 @@ export function useApplySuggestions() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (filters: ReviewFilters) =>
-      api.post<ApplySuggestionsRead>("/transactions/review/apply-suggestions", {
+      applyCategorySuggestions({
         start_date: filters.start_date || null,
         end_date: filters.end_date || null,
         account_id: filters.account_id || null,
