@@ -15,13 +15,13 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.models import Instrument
 from app.market_data.fx import USD_CRC, CurrencyPair
 from app.market_data.fx_csv import FxImportRow
 from app.market_data.fx_store import import_fx_rows
 from app.market_data.models import FxRate, PriceKind, SecurityPrice
 from app.market_data.price_store import import_price_rows
 from app.market_data.prices_csv import InstrumentKey, PriceImportRow
-from app.portfolio.models import Instrument
 
 pytestmark = pytest.mark.integration
 

@@ -72,6 +72,9 @@ jobs:
       - name: Mypy (strict)
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run mypy app
+      - name: Module boundaries (import-linter)
+        if: ${{ needs.changes.outputs.docs_only != 'true' }}
+        run: uv run lint-imports --no-cache
       - name: Unit tests
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run pytest -m "not integration"

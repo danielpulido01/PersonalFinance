@@ -32,7 +32,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.backup.retention import RAW_EXPIRED_REF
 from app.core.db import advisory_xact_lock
 from app.core.errors import AppError
 from app.core.scoped import find_scoped, get_scoped
@@ -53,6 +52,7 @@ from app.ingestion.fingerprint import row_fingerprint
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
+from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.ingestion.reconciliation import (
     STATEMENT_BALANCES_KEY,
     has_statement_balances,

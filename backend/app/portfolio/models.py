@@ -1,8 +1,8 @@
-"""Portfolio tables: instruments, broker events, positions, lots and valuation runs.
+"""Portfolio tables: broker events, positions, lots and valuation runs, all workspace-scoped.
 
-``instrument`` / ``instrument_identifier`` are shared reference data (no workspace); everything
-else is workspace-scoped. Unknown cost basis or value stays NULL with a quality reason - it is
-never fabricated or replaced by zero.
+Unknown cost basis or value stays NULL with a quality reason - it is never fabricated or
+replaced by zero. ``instrument`` / ``instrument_identifier`` are shared reference data in
+:mod:`app.core.models`, because the ledger and market data need them too.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
-    Boolean,
     CheckConstraint,
     Date,
     ForeignKey,
@@ -42,52 +41,6 @@ from app.core.base import (
 
 _CURRENCY_FK = f"{MARKET}.currency.code"
 _INSTRUMENT_FK = f"{PRIVATE}.instrument.id"
-
-
-class Instrument(UUIDPrimaryKeyMixin, Base):
-    __tablename__ = "instrument"
-    __table_args__ = (
-        UniqueConstraint("symbol", "exchange"),
-        CheckConstraint("isin IS NULL OR isin ~ '^[A-Z]{2}[A-Z0-9]{9}[0-9]$'", name="isin_format"),
-        {"schema": PRIVATE},
-    )
-
-    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
-    exchange: Mapped[str] = mapped_column(String(32), nullable=False)
-    name: Mapped[str] = mapped_column(Text, nullable=False)
-    type: Mapped[str] = mapped_column(String(16), nullable=False)
-    quote_currency: Mapped[str] = mapped_column(
-        CURRENCY, ForeignKey(_CURRENCY_FK, ondelete="RESTRICT"), nullable=False
-    )
-    isin: Mapped[str | None] = mapped_column(String(12))
-    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
-
-
-class InstrumentIdentifier(UUIDPrimaryKeyMixin, Base):
-    """External identifiers (IBKR_CONID, ISIN, ticker_exchange); one current owner per value."""
-
-    __tablename__ = "instrument_identifier"
-    __table_args__ = (
-        CheckConstraint("valid_to IS NULL OR valid_to >= valid_from", name="validity_order"),
-        Index(
-            "uq_instrument_identifier_current",
-            "namespace",
-            "identifier",
-            unique=True,
-            postgresql_where=text("valid_to IS NULL"),
-        ),
-        {"schema": PRIVATE},
-    )
-
-    instrument_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey(_INSTRUMENT_FK, ondelete="RESTRICT"), nullable=False, index=True
-    )
-    namespace: Mapped[str] = mapped_column(String(32), nullable=False)
-    identifier: Mapped[str] = mapped_column(String(64), nullable=False)
-    valid_from: Mapped[date] = mapped_column(
-        Date, nullable=False, server_default=text("'1900-01-01'::date")
-    )
-    valid_to: Mapped[date | None] = mapped_column(Date)
 
 
 class BrokerEvent(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):

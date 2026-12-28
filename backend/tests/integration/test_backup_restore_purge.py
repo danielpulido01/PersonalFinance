@@ -29,7 +29,7 @@ from app.backup.errors import (
     BackupNotFoundError,
     RestoreTargetNotEmptyError,
 )
-from app.backup.retention import RAW_EXPIRED_REF, expire_raw_sources
+from app.backup.retention import expire_raw_sources
 from app.backup.service import run_configured_backup, run_configured_restore
 from app.core.config import Settings
 from app.core.db import make_session_factory, transaction
@@ -38,6 +38,7 @@ from app.core.storage import BlobStore, decode_key, generate_key, write_key_file
 from app.ingestion.enums import ImportStage
 from app.ingestion.examples import USD_CARD
 from app.ingestion.models import ImportBatch, SourceFile
+from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.ledger.accounts import create_account

@@ -33,8 +33,9 @@ benefit at this scale.
 * Import approval, posting and reconciliation share one database transaction: a failure rolls
   everything back (`tests/integration/test_import_staging.py`, `test_ledger_posting.py`).
 * Concurrent workers cannot run the same job twice (`tests/integration/test_jobs_queue.py`).
-* Module boundaries are enforced by convention and a few tests, not by process isolation. The
-  important one, "research never touches private data", has a dedicated import-boundary test
+* Module boundaries are enforced by import-linter, not by process isolation. The contracts in
+  `backend/pyproject.toml` set the layer order and list the known violations; CI fails on a new
+  one. The most important boundary, "research never touches private data", also has a dedicated test
   (`tests/unit/test_research_boundary.py`, see ADR 006).
 * Scaling beyond one machine is out of scope; a hosted, multi-user version would need a new
   review (see the threat model).

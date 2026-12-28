@@ -24,6 +24,7 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from app.core.models import Instrument
 from app.ingestion.models import SourceFile
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype
@@ -33,7 +34,7 @@ from app.market_data.models import SecurityPrice
 from app.market_data.price_store import load_price_candidates, to_price_observation
 from app.market_data.prices import PriceObservation
 from app.market_data.staleness import DEFAULT_STALENESS, StalenessPolicy
-from app.portfolio.models import Instrument, PositionSnapshot, ValuationItem, ValuationRun
+from app.portfolio.models import PositionSnapshot, ValuationItem, ValuationRun
 from app.portfolio.valuation import (
     CashInput,
     CashSnapshotRef,

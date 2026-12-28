@@ -70,18 +70,3 @@ class JobRegistry:
     @property
     def job_types(self) -> frozenset[str]:
         return frozenset(self._handlers)
-
-
-def default_registry() -> JobRegistry:
-    """Every handler the worker runs. Feature modules register here (one line each)."""
-    from app.backup.retention import RETENTION_JOB_TYPE, retention_job
-    from app.backup.service import BACKUP_JOB_TYPE, backup_job
-    from app.ingestion.ibkr_sync import SYNC_JOB_TYPE, ibkr_sync_job
-    from app.ingestion.staging import PARSE_JOB_TYPE, parse_import_job
-
-    registry = JobRegistry()
-    registry.add(PARSE_JOB_TYPE, parse_import_job)
-    registry.add(BACKUP_JOB_TYPE, backup_job)
-    registry.add(RETENTION_JOB_TYPE, retention_job)
-    registry.add(SYNC_JOB_TYPE, ibkr_sync_job)
-    return registry

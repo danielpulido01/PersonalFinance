@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from app.auth.models import AuthSession, OwnerAccount
 from app.core.base import Base
-from app.core.models import AuditEvent, Currency, Workspace
+from app.core.models import AuditEvent, Currency, Instrument, InstrumentIdentifier, Workspace
 from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.intelligence.models import CategoryFeedback, CategoryRule
 from app.jobs.models import Job
@@ -24,8 +24,6 @@ from app.market_data.models import FxRate, SecurityPrice
 from app.portfolio.models import (
     BrokerEvent,
     CostLot,
-    Instrument,
-    InstrumentIdentifier,
     LotDisposal,
     PositionSnapshot,
     ValuationItem,

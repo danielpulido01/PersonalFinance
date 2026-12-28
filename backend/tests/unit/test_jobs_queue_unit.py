@@ -4,7 +4,8 @@ import pytest
 
 from app.jobs.enums import TERMINAL_JOB_STATES, JobState
 from app.jobs.queue import BACKOFF_CAP_SECONDS, backoff_seconds, safe_code
-from app.jobs.registry import JobRegistry, PermanentJobError, RetryableJobError, default_registry
+from app.jobs.registry import JobRegistry, PermanentJobError, RetryableJobError
+from app.jobs.worker import default_registry
 
 
 def test_backoff_is_exponential_and_capped() -> None:
@@ -37,7 +38,12 @@ def test_registry() -> None:
     assert registry.job_types == frozenset({"demo.job"})
     with pytest.raises(ValueError, match="duplicate"):
         registry.add("demo.job", handler)
-    assert "import.parse" in default_registry().job_types
+    assert default_registry().job_types == {
+        "import.parse",
+        "settings.backup",
+        "retention.raw_sources",
+        "ibkr.flex_sync",
+    }
 
 
 def test_error_retryability() -> None:
