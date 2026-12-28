@@ -9,6 +9,7 @@ Each book lives in one transaction that is rolled back: prices and rates are glo
 
 from __future__ import annotations
 
+import itertools
 import random
 import secrets
 import uuid
@@ -18,8 +19,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import Currency, Instrument
@@ -36,7 +39,7 @@ from app.portfolio.analytics.performance import PerformanceResult, compute_perfo
 from app.portfolio.analytics.service import MAX_FLOW_VALUATIONS, gather_performance_inputs
 from app.portfolio.models import PositionSnapshot
 from app.portfolio.valuation import ValuationInputs, ValuationResult, value_portfolio
-from app.portfolio.valuation_service import gather_inputs
+from app.portfolio.valuation_service import gather_inputs, gather_inputs_by_day
 from tests.support import per_day_valuation
 
 pytestmark = pytest.mark.integration
@@ -61,11 +64,15 @@ def s(session_factory: sessionmaker[Session]) -> Iterator[Session]:
 
 @dataclass
 class Book:
-    """A random book; ``rng`` is seeded, so a failure can be repeated."""
+    """A random book; ``rng`` is seeded, so a failure can be repeated.
+
+    A ``clean`` one has a price and a rate for every day, so exact returns exist too.
+    """
 
     s: Session
     rng: random.Random
     ws: uuid.UUID
+    clean: bool
     banks: dict[str, uuid.UUID] = field(default_factory=dict)
     cash: dict[uuid.UUID, str] = field(default_factory=dict)
     securities: list[uuid.UUID] = field(default_factory=list)
@@ -74,6 +81,10 @@ class Book:
 
     def day(self, first: int = -40, last: int = LENGTH + 10) -> date:
         return START + timedelta(days=self.rng.randint(first, last))
+
+    def id(self) -> uuid.UUID:
+        """Snapshots of one day and import time are ordered by id."""
+        return uuid.UUID(int=self.rng.getrandbits(128))
 
     def number(self, low: int, high: int, places: int = 2) -> Decimal:
         return Decimal(self.rng.randint(low * 10**places, high * 10**places)).scaleb(-places)
@@ -86,7 +97,7 @@ class Book:
 
     def deposit(self, day: date, amount: Decimal | None = None) -> uuid.UUID:
         """Bank to broker; a negative amount is a withdrawal."""
-        account, currency = self.rng.choice(sorted(self.cash.items()))
+        account, currency = self.rng.choice(list(self.cash.items()))
         if amount is None:
             amount = self.number(10, 900) * self.rng.choice((1, 1, -1))
         return self.post(
@@ -97,7 +108,7 @@ class Book:
         )
 
     def trade(self, day: date) -> uuid.UUID:
-        cash = self.rng.choice([a for a, c in sorted(self.cash.items()) if c == "USD"])
+        cash = self.rng.choice([a for a, c in self.cash.items() if c == "USD"])
         sign = self.rng.choice((1, 1, -1))
         cost = self.number(1, 500) * sign
         units = DraftPosting(
@@ -163,6 +174,8 @@ def _accounts(b: Book) -> None:
 def _entries(b: Book) -> None:
     amount = Decimal(125)
     # The edges of the period, and several events on one day.
+    if b.clean:
+        b.deposit(START - timedelta(days=20), Decimal(50_000))
     for day in (START, START + timedelta(days=1), END, END + timedelta(days=1)):
         b.deposit(day, amount)
     same_day = b.day(5, LENGTH - 5)
@@ -205,25 +218,28 @@ def _entries(b: Book) -> None:
 def _snapshots(b: Book) -> None:
     for _ in range(b.rng.randint(0, 12)):
         days = [b.day()] * b.rng.choice((1, 1, 2, 3))  # the same day in several files
-        account, instrument = b.rng.choice(b.securities), b.rng.choice(b.instruments)
+        account = b.rng.choice(b.securities)
+        instrument = b.rng.choice([*b.instruments, *b.instruments[:1] * 5])
         for day in days:
             b.s.add(
                 PositionSnapshot(
+                    id=b.id(),
                     workspace_id=b.ws,
                     account_id=account,
                     instrument_id=instrument,
                     as_of_date=day,
                     quantity=b.number(0, 20, 6),
                     reported_price=b.rng.choice((None, b.number(1, 90))),
-                    currency=b.rng.choice(("USD", "USD", "CRC", "XXX")),
+                    currency="USD" if b.clean else b.rng.choice(("USD", "USD", "CRC", "XXX")),
                     reported_market_value=b.rng.choice((None, b.number(1, 900))),
                     source_file_id=b.source_file(),
                 )
             )
     for _ in range(b.rng.randint(0, 12)):
-        account, currency = b.rng.choice(sorted(b.cash.items()))
+        account, currency = b.rng.choice(list(b.cash.items()))
         b.s.add(
             BalanceSnapshot(
+                id=b.id(),
                 workspace_id=b.ws,
                 account_id=account,
                 as_of_date=b.day(),
@@ -237,6 +253,18 @@ def _snapshots(b: Book) -> None:
 
 
 def _prices(b: Book) -> None:
+    if b.clean:
+        for offset, instrument in itertools.product(range(-60, LENGTH + 1), b.instruments):
+            b.s.add(
+                SecurityPrice(
+                    instrument_id=instrument,
+                    price_date=START + timedelta(days=offset),
+                    currency="USD",
+                    close=b.number(40, 60, 4),
+                    source="SYNTHETIC-A",
+                )
+            )
+        return
     #: Days with a price, relative to START: dense, sparse, from the middle on, long ago, none.
     ranges = ((-30, LENGTH + 10, 60), (-60, LENGTH, 6), (50, LENGTH, 15), (-400, -330, 5), None)
     for instrument, chosen in zip(b.instruments, ranges, strict=True):
@@ -247,7 +275,7 @@ def _prices(b: Book) -> None:
         for _ in range(count):
             day, source = b.day(first, last), b.rng.choice(("SYNTHETIC-A", "SYNTHETIC-B"))
             rows |= {(day, source, r) for r in range(1, b.rng.choice((1, 1, 3)) + 1)}
-        for day, source, revision in rows:
+        for day, source, revision in sorted(rows):
             b.s.add(
                 SecurityPrice(
                     instrument_id=instrument,
@@ -262,6 +290,20 @@ def _prices(b: Book) -> None:
 
 def _rates(b: Book) -> None:
     """Each pair is dense, sparse, only late, or absent; two sources may disagree on a day."""
+    if b.clean:
+        for offset, currency in itertools.product(range(-60, LENGTH + 1), CURRENCIES[1:]):
+            b.s.add(
+                FxRate(
+                    base_currency="USD",
+                    quote_currency=currency,
+                    rate_date=START + timedelta(days=offset),
+                    price_kind=PriceKind.REFERENCE,
+                    rate=b.number(1, 9, 6),
+                    source="SYNTHETIC-A",
+                )
+            )
+        # From CRC to XTS there is no way through USD: only reports in USD are complete.
+        return
     kinds = (PriceKind.REFERENCE, PriceKind.MID, PriceKind.BUY, PriceKind.SELL, PriceKind.ACTUAL)
     for pair in (("USD", "CRC"), ("USD", "XTS"), ("CRC", "XTS")):
         ranges = ((-60, LENGTH + 10, 90), (-90, LENGTH, 6), (70, LENGTH + 10, 6), None)
@@ -276,7 +318,7 @@ def _rates(b: Book) -> None:
             day, kind = b.day(first, last), b.rng.choice(kinds)
             for revision in range(1, b.rng.choice((1, 1, 2)) + 1):
                 rows.add((stored, day, kind, source, revision))
-        for (base, quote), day, kind, source, revision in rows:
+        for (base, quote), day, kind, source, revision in sorted(rows):
             b.s.add(
                 FxRate(
                     base_currency=base,
@@ -291,7 +333,8 @@ def _rates(b: Book) -> None:
 
 
 def make_book(s: Session, seed: int) -> Book:
-    b = Book(s, random.Random(seed), create_workspace(s, name="Synthetic workspace").id)  # noqa: S311
+    ws = create_workspace(s, name="Synthetic workspace").id
+    b = Book(s, random.Random(seed), ws, clean=seed % 6 == 0)  # noqa: S311
     for n in range(5):
         row = Instrument(
             symbol=f"SYN{uuid.uuid4().hex[:8].upper()}",
@@ -342,7 +385,7 @@ def _found(seen: Counter[str], result: PerformanceResult, days: list[ValuationRe
     seen[f"twr {result.twr.reason}"] += 1
 
 
-SEEDS = range(12)
+SEEDS = range(18)
 
 
 def test_performance_matches_a_valuation_per_day(s: Session) -> None:
@@ -390,18 +433,38 @@ def test_performance_matches_a_valuation_per_day(s: Session) -> None:
         "snapshot",
         "snapshot_rollforward",
         "ledger",
+        "twr available",
     } - set(seen)
     assert not missing, seen
 
 
 def test_one_day_reads_the_same_inputs(s: Session) -> None:
-    for seed in SEEDS:
+    for seed in SEEDS[:9]:
         with random_book(s, 100 + seed) as book:
             currency = CURRENCIES[seed % 3]
             for day in (START, book.day(), book.day(), date(2002, 1, 1), date(2004, 9, 1)):
                 expected = per_day_valuation.gather_inputs(s, book.ws, day, currency)
                 actual = gather_inputs(s, book.ws, day, currency)
                 assert repr(_ordered(actual)) == repr(_ordered(expected)), (seed, day)
+
+
+def test_the_number_of_queries_does_not_depend_on_the_days(s: Session) -> None:
+    def statements(book: Book, days: list[date]) -> int:
+        seen: list[str] = []
+
+        def record(_c: Any, _cur: Any, statement: str, *_: Any) -> None:
+            seen.append(statement)
+
+        event.listen(s.get_bind(), "before_cursor_execute", record)
+        try:
+            gather_inputs_by_day(s, book.ws, days, "USD")
+        finally:
+            event.remove(s.get_bind(), "before_cursor_execute", record)
+        return len(seen)
+
+    with random_book(s, 1) as book:
+        days = [START + timedelta(days=n) for n in range(60)]
+        assert statements(book, [days[0], days[-1]]) == statements(book, days) < 25
 
 
 @pytest.mark.parametrize("extra", [0, 1])

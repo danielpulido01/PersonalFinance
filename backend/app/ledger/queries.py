@@ -19,6 +19,8 @@ from decimal import Decimal
 from sqlalchemy import ColumnElement, Select, and_, func, select
 from sqlalchemy.orm import Session
 
+from app.core.days import as_of_each_day, day_index
+from app.core.money import DECIMAL_CONTEXT
 from app.ledger.enums import EntrySourceRole, EntryStatus
 from app.ledger.models import EntrySource, JournalEntry, Posting
 
@@ -85,26 +87,50 @@ def balance(
     return found.get(account_id) or Decimal(0)
 
 
-def quantities(
+def balances_by_day(
     session: Session,
     workspace_id: uuid.UUID,
     account_ids: Iterable[uuid.UUID],
-    *,
-    through: date | None = None,
-) -> dict[tuple[uuid.UUID, uuid.UUID], Decimal]:
-    """Signed quantity per (account, instrument) with counted instrument postings."""
-    ids = list(account_ids)
-    if not ids:
-        return {}
+    days: Iterable[date],
+) -> dict[date, dict[uuid.UUID, Decimal]]:
+    """:func:`balances` through each of ``days``, read with one query."""
+    ids, ordered = list(account_ids), sorted(set(days))
+    if not ids or not ordered:
+        return {day: {} for day in ordered}
+    index = day_index(JournalEntry.effective_date, ordered).label("day_index")
     rows = session.execute(
-        counted_postings(workspace_id, through=through)
+        counted_postings(workspace_id, through=ordered[-1])
+        .with_only_columns(index, Posting.account_id, func.sum(Posting.signed_amount_native))
+        .where(Posting.account_id.in_(ids))
+        .group_by(index, Posting.account_id)
+    )
+    return as_of_each_day(ordered, ((n, a, Decimal(t)) for n, a, t in rows), DECIMAL_CONTEXT.add)
+
+
+def quantities_by_day(
+    session: Session,
+    workspace_id: uuid.UUID,
+    account_ids: Iterable[uuid.UUID],
+    days: Iterable[date],
+) -> dict[date, dict[tuple[uuid.UUID, uuid.UUID], Decimal]]:
+    """Signed quantity per (account, instrument) through each of ``days``, with one query.
+
+    Only pairs with counted instrument postings up to that day; a sold-out position stays, at 0.
+    """
+    ids, ordered = list(account_ids), sorted(set(days))
+    if not ids or not ordered:
+        return {day: {} for day in ordered}
+    index = day_index(JournalEntry.effective_date, ordered).label("day_index")
+    rows = session.execute(
+        counted_postings(workspace_id, through=ordered[-1])
         .with_only_columns(
-            Posting.account_id, Posting.instrument_id, func.sum(Posting.signed_quantity)
+            index, Posting.account_id, Posting.instrument_id, func.sum(Posting.signed_quantity)
         )
         .where(Posting.account_id.in_(ids), Posting.instrument_id.is_not(None))
-        .group_by(Posting.account_id, Posting.instrument_id)
+        .group_by(index, Posting.account_id, Posting.instrument_id)
     )
-    return {(a, i): Decimal(q) for a, i, q in rows if i is not None and q is not None}
+    movements = ((n, (a, i), Decimal(q)) for n, a, i, q in rows if i is not None and q is not None)
+    return as_of_each_day(ordered, movements, DECIMAL_CONTEXT.add)
 
 
 def has_history_before(
