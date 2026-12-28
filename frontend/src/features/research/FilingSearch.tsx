@@ -6,7 +6,9 @@ import {
   type SearchParams,
   type WatchlistItem,
 } from "./api";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { QueryContent } from "../../shared/ui/QuerySection";
 import { isSecUrl, segments } from "./format";
 
 /**
@@ -40,21 +42,18 @@ function SourceLink({ url, children }: { url: string; children: string }) {
 
 function ChunkView({ chunkId }: { chunkId: string }) {
   const chunk = useChunk(chunkId);
-  if (chunk.isPending) return <p>Loading passage…</p>;
-  if (chunk.isError)
-    return (
-      <p role="alert" className="error">
-        {errorText(chunk.error)}
-      </p>
-    );
   return (
-    <div className="chunk-view">
-      <p className="muted">
-        Characters {chunk.data.start_offset}–{chunk.data.end_offset} of the extracted document ·
-        index {chunk.data.index_version}
-      </p>
-      <p className="chunk-text">{chunk.data.text}</p>
-    </div>
+    <QueryContent state={queryState(chunk)} loading={<p>Loading passage…</p>}>
+      {(passage) => (
+        <div className="chunk-view">
+          <p className="muted">
+            Characters {passage.start_offset}–{passage.end_offset} of the extracted document · index{" "}
+            {passage.index_version}
+          </p>
+          <p className="chunk-text">{passage.text}</p>
+        </div>
+      )}
+    </QueryContent>
   );
 }
 

@@ -19,16 +19,14 @@ duration of a backup/restore and is removed afterwards.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import io
 import json
-import os
 import re
 import secrets
 import tarfile
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,6 +44,8 @@ from app.backup.errors import (
     RestoreTargetNotEmptyError,
 )
 from app.backup.pgtools import PgConnection, pg_dump, pg_restore, psql_scalar
+from app.core.files import FILE_MODE, atomic_private_write, ensure_private_dir
+from app.core.storage import blob_path, iter_blobs
 
 FORMAT = "wi-backup"
 FORMAT_VERSION = 1
@@ -54,11 +54,9 @@ MANIFEST_MEMBER = "manifest.json"
 DB_MEMBER = "db/database.dump"
 MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 APP_SCHEMAS = ("private", "market", "research", "ops")
-_BLOB_ID = re.compile(r"^[0-9a-f]{32}$")
+#: Part of the archive format, so it stays the same even if the blob store changes its layout.
 _BLOB_MEMBER = re.compile(r"^blobs/([0-9a-f]{2})/([0-9a-f]{32})$")
 _ARCHIVE_NAME = re.compile(r"^wi-backup-\d{8}T\d{6}Z-[0-9a-f]{8}\.wibk$")
-DIR_MODE = 0o700
-FILE_MODE = 0o600
 
 
 @dataclass(frozen=True)
@@ -87,24 +85,6 @@ def _sha256_file(path: Path) -> str:
         for block in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
-
-
-def _mkdir_private(path: Path) -> None:
-    path.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
-    with contextlib.suppress(OSError, NotImplementedError):
-        path.chmod(DIR_MODE)
-
-
-def _iter_blobs(blob_dir: Path) -> Iterator[tuple[str, Path]]:
-    """Every stored blob (``<root>/<xx>/<id>``); temp files and strays are skipped."""
-    if not blob_dir.is_dir():
-        return
-    for shard in sorted(blob_dir.iterdir()):
-        if not (shard.is_dir() and re.fullmatch(r"[0-9a-f]{2}", shard.name)):
-            continue
-        for path in sorted(shard.iterdir()):
-            if path.is_file() and _BLOB_ID.fullmatch(path.name) and path.name[:2] == shard.name:
-                yield path.name, path
 
 
 def database_info(database_url: str, pg_prefix: Sequence[str] = ()) -> tuple[str | None, str]:
@@ -159,60 +139,46 @@ def create_backup(
     """Write a new encrypted archive into ``output_dir`` and return its path and manifest."""
     created = (now or datetime.now(UTC)).astimezone(UTC)
     mtime = int(created.timestamp())
-    _mkdir_private(output_dir)
+    ensure_private_dir(output_dir)
     name = f"wi-backup-{created:%Y%m%dT%H%M%SZ}-{secrets.token_hex(4)}{ARCHIVE_SUFFIX}"
     final = output_dir / name
-    part = output_dir / f".{name}.part"
     with tempfile.TemporaryDirectory(prefix="wi-backup-") as tmp:
         dump = Path(tmp) / "database.dump"
         pg_dump(PgConnection.from_url(database_url), dump, prefix=pg_prefix)
         revision, server_version = database_info(database_url, pg_prefix)
         files: list[dict[str, Any]] = []
-        fd = os.open(
-            part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), FILE_MODE
-        )
-        try:
-            with os.fdopen(fd, "wb") as sink:
-                writer = EncryptingWriter(sink, backup_key)
-                with tarfile.open(fileobj=writer, mode="w|", format=tarfile.PAX_FORMAT) as tar:  # type: ignore[call-overload]
-                    size = dump.stat().st_size
-                    files.append({"path": DB_MEMBER, "bytes": size, "sha256": _sha256_file(dump)})
-                    with dump.open("rb") as fh:
-                        tar.addfile(_tarinfo(DB_MEMBER, size, mtime), fh)
-                    for blob_id, path in _iter_blobs(blob_dir):
-                        data = path.read_bytes()  # one read: the hash matches what is archived
-                        member = f"blobs/{blob_id[:2]}/{blob_id}"
-                        files.append(
-                            {
-                                "path": member,
-                                "bytes": len(data),
-                                "sha256": hashlib.sha256(data).hexdigest(),
-                            }
-                        )
-                        tar.addfile(_tarinfo(member, len(data), mtime), io.BytesIO(data))
-                    manifest: dict[str, Any] = {
-                        "format": FORMAT,
-                        "format_version": FORMAT_VERSION,
-                        "created_at": created.isoformat(),
-                        "app_version": __version__,
-                        "alembic_revision": revision,
-                        "postgres_server_version": server_version,
-                        "dump_format": "pg_dump-custom",
-                        "blob_key_fingerprint": blob_key_fingerprint,
-                        "files": files,
-                    }
-                    raw = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
-                    tar.addfile(_tarinfo(MANIFEST_MEMBER, len(raw), mtime), io.BytesIO(raw))
-                writer.close()
-                sink.flush()
-                os.fsync(sink.fileno())
-            os.replace(part, final)
-        except BaseException:
-            with contextlib.suppress(FileNotFoundError):
-                part.unlink()
-            raise
-    with contextlib.suppress(OSError, NotImplementedError):
-        final.chmod(FILE_MODE)
+        with atomic_private_write(final) as sink:
+            writer = EncryptingWriter(sink, backup_key)
+            with tarfile.open(fileobj=writer, mode="w|", format=tarfile.PAX_FORMAT) as tar:  # type: ignore[call-overload]
+                size = dump.stat().st_size
+                files.append({"path": DB_MEMBER, "bytes": size, "sha256": _sha256_file(dump)})
+                with dump.open("rb") as fh:
+                    tar.addfile(_tarinfo(DB_MEMBER, size, mtime), fh)
+                for blob_id, path in iter_blobs(blob_dir):
+                    data = path.read_bytes()  # one read: the hash matches what is archived
+                    member = f"blobs/{blob_id[:2]}/{blob_id}"
+                    files.append(
+                        {
+                            "path": member,
+                            "bytes": len(data),
+                            "sha256": hashlib.sha256(data).hexdigest(),
+                        }
+                    )
+                    tar.addfile(_tarinfo(member, len(data), mtime), io.BytesIO(data))
+                manifest: dict[str, Any] = {
+                    "format": FORMAT,
+                    "format_version": FORMAT_VERSION,
+                    "created_at": created.isoformat(),
+                    "app_version": __version__,
+                    "alembic_revision": revision,
+                    "postgres_server_version": server_version,
+                    "dump_format": "pg_dump-custom",
+                    "blob_key_fingerprint": blob_key_fingerprint,
+                    "files": files,
+                }
+                raw = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
+                tar.addfile(_tarinfo(MANIFEST_MEMBER, len(raw), mtime), io.BytesIO(raw))
+            writer.close()
     return BackupResult(path=final, manifest=manifest)
 
 
@@ -359,7 +325,7 @@ def _plan_blobs(blob_dir: Path, blobs: list[tuple[str, Path]]) -> list[tuple[str
     """Blobs still to write; an existing blob with different content is a conflict."""
     todo = []
     for blob_id, source in blobs:
-        target = blob_dir / blob_id[:2] / blob_id
+        target = blob_path(blob_dir, blob_id)
         if target.exists():
             if _sha256_file(target) != _sha256_file(source):
                 raise RestoreTargetNotEmptyError("restore_blob_conflict")
@@ -369,22 +335,12 @@ def _plan_blobs(blob_dir: Path, blobs: list[tuple[str, Path]]) -> list[tuple[str
 
 
 def _write_blob(blob_dir: Path, blob_id: str, source: Path) -> None:
-    shard = blob_dir / blob_id[:2]
-    _mkdir_private(blob_dir)
-    _mkdir_private(shard)
-    tmp = shard / f".{blob_id}.{secrets.token_hex(4)}.tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), FILE_MODE)
-    try:
-        with os.fdopen(fd, "wb") as out, source.open("rb") as src:
-            for block in iter(lambda: src.read(1024 * 1024), b""):
-                out.write(block)
-            out.flush()
-            os.fsync(out.fileno())
-        os.replace(tmp, shard / blob_id)
-    except BaseException:
-        with contextlib.suppress(FileNotFoundError):
-            tmp.unlink()
-        raise
+    target = blob_path(blob_dir, blob_id)
+    ensure_private_dir(blob_dir)
+    ensure_private_dir(target.parent)
+    with atomic_private_write(target) as out, source.open("rb") as src:
+        for block in iter(lambda: src.read(1024 * 1024), b""):
+            out.write(block)
 
 
 def restore_backup(

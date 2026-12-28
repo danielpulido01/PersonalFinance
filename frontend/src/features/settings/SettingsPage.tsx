@@ -1,7 +1,9 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate } from "react-router";
 import { useResetOnAuthChange } from "../../api/auth";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { QueryContent } from "../../shared/ui/QuerySection";
 import {
   useImportProfiles,
   useJob,
@@ -33,37 +35,40 @@ function ImportProfiles() {
   return (
     <section aria-labelledby="profiles-title" className="research-panel">
       <h2 id="profiles-title">Import profiles</h2>
-      {profiles.isPending && <p>Loading…</p>}
-      {profiles.isError && (
-        <p role="alert" className="error">
-          {errorText(profiles.error, { showCode: true })}
-        </p>
-      )}
-      {profiles.data?.length === 0 && <p className="muted">No import profiles yet.</p>}
-      {profiles.data && profiles.data.length > 0 && (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Version</th>
-                <th scope="col">Format</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.data.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.name}</td>
-                  <td>v{p.version}</td>
-                  <td>{p.format.toUpperCase()}</td>
-                  <td>{when(p.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <QueryContent
+        state={queryState(profiles)}
+        loading={<p>Loading…</p>}
+        errorOptions={{ showCode: true }}
+      >
+        {(items) =>
+          items.length === 0 ? (
+            <p className="muted">No import profiles yet.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Format</th>
+                    <th scope="col">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((p) => (
+                    <tr key={p.id}>
+                      <td>{p.name}</td>
+                      <td>v{p.version}</td>
+                      <td>{p.format.toUpperCase()}</td>
+                      <td>{when(p.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </QueryContent>
     </section>
   );
 }

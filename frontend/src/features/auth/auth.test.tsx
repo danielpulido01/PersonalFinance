@@ -54,6 +54,29 @@ describe("auth guard", () => {
 });
 
 describe("login", () => {
+  it("returns to the full address that was asked for", async () => {
+    let authenticated = false;
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated }),
+      "POST /api/v1/auth/login": () => {
+        authenticated = true;
+        return json(SESSION);
+      },
+    });
+    const router = renderAt("/investments?start=2026-01-01&end=2026-03-31&currency=CRC#main");
+    await userEvent.type(await screen.findByLabelText("Username"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "synthetic-passphrase");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Investments" }),
+    ).toBeInTheDocument();
+    expect(router.state.location).toMatchObject({
+      pathname: "/investments",
+      search: "?start=2026-01-01&end=2026-03-31&currency=CRC",
+      hash: "#main",
+    });
+  });
+
   it("logs in and returns to the requested page", async () => {
     let authenticated = false;
     const fetchMock = stubApi({

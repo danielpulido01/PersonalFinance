@@ -14,7 +14,6 @@ sources reduces future auditability: the original statement can no longer be re-
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -24,6 +23,7 @@ from sqlalchemy import Date, cast, exists, func, literal, select
 from sqlalchemy.orm import Session
 
 from app.core.models import AuditEvent
+from app.core.storage import InvalidBlobIdError, blob_path
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceFile
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
@@ -37,7 +37,6 @@ AUDITABILITY_WARNING = (
     "be re-parsed or inspected. Content hashes, normalized transactions and ledger entries are "
     "kept."
 )
-_BLOB_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 @dataclass(frozen=True)
@@ -48,11 +47,9 @@ class RetentionResult:
 
 
 def _delete_blob_file(blob_dir: Path, blob_id: str) -> bool:
-    if not _BLOB_ID.fullmatch(blob_id):
-        return False
     try:
-        (blob_dir / blob_id[:2] / blob_id).unlink()
-    except FileNotFoundError:
+        blob_path(blob_dir, blob_id).unlink()
+    except (InvalidBlobIdError, FileNotFoundError):
         return False
     return True
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -18,15 +18,20 @@ import {
   job,
   summary,
 } from "./fixtures";
+import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
 import { WORKSPACE } from "../../test/fixtures";
 import { ImportsPage } from "./ImportsPage";
 
 // All data is SYNTHETIC. fetch is stubbed per route; no network is used.
 
 function renderPage(path = "/imports") {
-  const router = createMemoryRouter([{ path: "/imports", element: <ImportsPage /> }], {
-    initialEntries: [path],
-  });
+  const element = (
+    <>
+      <CurrencySwitch />
+      <ImportsPage />
+    </>
+  );
+  const router = createMemoryRouter([{ path: "/imports", element }], { initialEntries: [path] });
   render(
     <QueryClientProvider client={createTestQueryClient()}>
       <RouterProvider router={router} />
@@ -325,6 +330,28 @@ describe("Imports wizard: preview and decisions", () => {
     expect(await screen.findByText(/The review changed since it was loaded/)).toBeInTheDocument();
   });
 
+  it("keeps the review and its decisions when it cannot be reloaded", async () => {
+    const user = userEvent.setup();
+    let approved = false;
+    const failure = (code: string, status: number) =>
+      json({ code, message: "Synthetic failure.", field: null, request_id: null }, status);
+    stubApi({
+      ...reviewHandlers(() => {
+        approved = true;
+        return failure("fx_rate_required", 422);
+      }),
+      [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
+        approved ? failure("boom", 500) : json(detail()),
+    });
+    renderPage(`/imports?import=${IMPORT_ID}`);
+    const decision = () => screen.findByRole("combobox", { name: "Decision for row 4" });
+    await user.selectOptions(await decision(), "accept");
+    await user.click(screen.getByRole("button", { name: /Approve and post/ }));
+    expect(await screen.findByText(/^Could not load the import: Synthetic/)).toBeInTheDocument();
+    expect(await decision()).toHaveValue("accept");
+    expect(screen.getByText(/^Approval failed/)).toBeInTheDocument();
+  });
+
   it("asks for a recorded FX rate when the API requires one", async () => {
     const user = userEvent.setup();
     stubApi(
@@ -389,6 +416,57 @@ describe("Imports wizard: preview and decisions", () => {
     renderPage(`/imports?import=${IMPORT_ID}`);
     expect(await screen.findByText(/could not be processed: missing_columns/)).toBeInTheDocument();
     expect(screen.queryByTestId("row-1")).not.toBeInTheDocument();
+  });
+});
+
+describe("Imports and the report currency", () => {
+  const params = (router: ReturnType<typeof renderPage>) =>
+    Object.fromEntries(new URLSearchParams(router.state.location.search));
+
+  it("keeps the currency when an import is opened and left again", async () => {
+    const user = userEvent.setup();
+    stubApi(
+      baseHandlers({
+        "GET /api/v1/imports": () => json([summary()]),
+        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
+      }),
+    );
+    const router = renderPage("/imports?currency=CRC");
+    await user.click(await screen.findByRole("button", { name: "Open" }));
+    expect(params(router)).toEqual({ currency: "CRC", import: IMPORT_ID });
+
+    await user.click(screen.getByRole("button", { name: "Start a new import" }));
+    expect(params(router)).toEqual({ currency: "CRC" });
+
+    // Opening an import is a step the browser's Back button can undo.
+    await act(() => router.navigate(-1));
+    expect(params(router)).toEqual({ currency: "CRC", import: IMPORT_ID });
+  });
+
+  it("keeps a currency chosen while the file is uploading", async () => {
+    const user = userEvent.setup();
+    let finishUpload: (response: Response) => void = () => undefined;
+    stubApi(
+      baseHandlers({
+        "POST /api/v1/imports": () =>
+          new Promise<Response>((resolve) => {
+            finishUpload = resolve;
+          }),
+        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
+      }),
+    );
+    const router = renderPage();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Import profile" }),
+      PROFILE_ID,
+    );
+    await user.upload(screen.getByLabelText("Statement file"), new File(["x"], "synthetic.csv"));
+    await user.click(screen.getByRole("button", { name: "Upload" }));
+    await user.click(screen.getByRole("button", { name: "CRC" }));
+    finishUpload(json({ ...detail(), reimport: false }, 201));
+    expect(await screen.findByTestId("row-1")).toBeInTheDocument();
+    expect(params(router)).toEqual({ currency: "CRC", import: IMPORT_ID });
   });
 });
 

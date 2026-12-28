@@ -331,9 +331,9 @@ describe("InvestmentsPage", () => {
     ).toBeInTheDocument();
     await screen.findByRole("table", { name: "Holdings" });
     expect(urlsFor(fetchMock, "/portfolio/performance")).toHaveLength(0);
-    expect(
-      screen.getAllByText(/could not be loaded: Choose a start date before the end date\.$/),
-    ).toHaveLength(4);
+    // One mistake, one alert; the four cards only say what they wait for.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getAllByText("Choose a start date before the end date.")).toHaveLength(4);
   });
 
   it("changes the period with a preset and keeps it in the URL", async () => {
@@ -344,6 +344,9 @@ describe("InvestmentsPage", () => {
     const params = new URLSearchParams(router.state.location.search);
     expect(params.get("start")).toMatch(/^\d{4}-12-31$/);
     expect(screen.getByRole("button", { name: "YTD" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("To (as of)")).toHaveValue(params.get("end"));
+    expect(screen.getByRole("form", { name: "Performance period" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Period presets" })).toBeInTheDocument();
   });
 });
 
@@ -395,7 +398,7 @@ describe("investments helpers", () => {
 
   it("builds (start, end] presets", () => {
     const presets = periodPresets(new Date(2026, 4, 31));
-    expect(presets.map((p) => [p.label, p.period.start, p.period.end])).toEqual([
+    expect(presets.map((p) => [p.label, p.range.start, p.range.end])).toEqual([
       ["3M", "2026-02-28", "2026-05-31"],
       ["6M", "2025-11-30", "2026-05-31"],
       ["12M", "2025-05-31", "2026-05-31"],

@@ -1,8 +1,8 @@
+import type { AsyncState } from "../../shared/asyncState";
+import { QuerySection } from "../../shared/ui/QuerySection";
 import type { NetWorthItem, NetWorthReport, ReconciliationResult } from "./api";
-import { errorText } from "../../shared/errors";
 import { Amount } from "../../shared/ui/values";
 import { QualityBadge } from "./parts";
-import { Skeleton } from "../../shared/ui/Skeleton";
 
 const GROUPS = [
   { title: "Cash balances", sections: ["cash"] },
@@ -38,39 +38,37 @@ function ReconStatus({ result }: { result: ReconciliationResult | undefined }) {
 
 /** Balances and debts by account with their source/as-of dates; unknown values are "—". */
 export function BalancesTable({
-  report,
-  isPending,
-  error,
+  state,
   reconciliations,
 }: {
-  report: NetWorthReport | undefined;
-  isPending: boolean;
-  error: unknown;
+  state: AsyncState<NetWorthReport>;
   reconciliations: ReconciliationResult[];
 }) {
-  if (isPending) {
-    return (
-      <section className="card card-wide" aria-labelledby="bal-title">
-        <h2 id="bal-title">Balances by account</h2>
-        <Skeleton label="Loading balances" lines={4} />
-      </section>
-    );
-  }
-  if (error || !report) {
-    return (
-      <section className="card card-wide" aria-labelledby="bal-title">
-        <h2 id="bal-title">Balances by account</h2>
-        <p role="alert" className="error">
-          Balances could not be loaded: {errorText(error)}
-        </p>
-      </section>
-    );
-  }
+  return (
+    <QuerySection
+      title="Balances by account"
+      className="card card-wide"
+      state={state}
+      loadingLabel="Loading balances"
+      loadingLines={4}
+      errorPrefix="Balances could not be loaded"
+    >
+      {(report) => <BalancesBody report={report} reconciliations={reconciliations} />}
+    </QuerySection>
+  );
+}
+
+function BalancesBody({
+  report,
+  reconciliations,
+}: {
+  report: NetWorthReport;
+  reconciliations: ReconciliationResult[];
+}) {
   const recon = new Map(reconciliations.map((r) => [r.account.id, r]));
   const currency = report.report_currency;
   return (
-    <section className="card card-wide" aria-labelledby="bal-title">
-      <h2 id="bal-title">Balances by account</h2>
+    <>
       <p className="muted">
         As of {report.as_of}. Ledger sign: debts are negative. Converted to {currency} as of that
         date.
@@ -136,6 +134,6 @@ export function BalancesTable({
           </div>
         );
       })}
-    </section>
+    </>
   );
 }
