@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import AppError
 from app.ingestion.contracts import ImportResult, RowError, TypedEvent
 from app.ingestion.enums import (
@@ -23,7 +24,6 @@ from app.ingestion.enums import (
     can_transition,
 )
 from app.ingestion.models import ImportBatch, StagedRow
-from app.ledger.common import audit
 
 #: Row statuses whose duplicate classification is (re)computed against the database.
 CLASSIFIABLE = frozenset(

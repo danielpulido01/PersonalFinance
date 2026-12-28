@@ -16,9 +16,9 @@ from typing import Any, Final
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.ingestion.models import SourceEvent
-from app.ledger.common import audit
-from app.ledger.enums import AccountStatus, AccountSubtype, AccountType, TransferMatchStatus
+from app.ledger.enums import TRANSFERABLE_SUBTYPES, AccountStatus, AccountType, TransferMatchStatus
 from app.ledger.models import Account, TransferMatch
 from app.ledger.transfer_matching import (
     DEFAULT_WINDOW_BUSINESS_DAYS,
@@ -31,16 +31,6 @@ from app.market_data.fx_store import latest_stored_reference
 
 #: How far back a reference rate may be for the cross-currency plausibility check.
 REFERENCE_RATE_LOOKBACK_DAYS: Final = 7
-#: Accounts whose statement rows can be one leg of an internal transfer.
-TRANSFERABLE_SUBTYPES: Final = frozenset(
-    {
-        AccountSubtype.CHECKING,
-        AccountSubtype.SAVINGS,
-        AccountSubtype.CASH,
-        AccountSubtype.CREDIT_CARD,
-        AccountSubtype.BROKER_CASH,
-    }
-)
 CASH_EVENT_TYPE: Final = "cash_transaction"
 BROKER_CASH_EVENT_TYPE: Final = "broker_cash"
 #: ``kind`` of the broker cash events that move money across the portfolio boundary.

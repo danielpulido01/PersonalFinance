@@ -4,7 +4,7 @@
   latest position snapshot ``<= as_of``), broker cash balances (posted ledger) with their latest
   closing balance snapshot, price and FX observations needed on ``as_of``.
 * :func:`compute_valuation` - pure valuation of those inputs (no writes).
-* :func:`create_valuation_run` - persist ``valuation_run`` + ``valuation_item`` rows.
+* :func:`persist_valuation` - persist ``valuation_run`` + ``valuation_item`` rows.
 
 Only *posted* ledger history counts (``posted`` and ``reversed`` entries; a reversal is itself a
 posted entry, so the pair nets out). Broker events kept for review (not posted) are not in the
@@ -275,21 +275,3 @@ def persist_valuation(session: Session, ws: uuid.UUID, result: ValuationResult) 
         items.append(item)
     session.flush()
     return PersistedRun(run, items, result)
-
-
-def create_valuation_run(
-    session: Session,
-    ws: uuid.UUID,
-    as_of: date,
-    reporting_currency: str,
-    *,
-    stale: StalenessPolicy = DEFAULT_STALENESS,
-) -> PersistedRun:
-    result = compute_valuation(
-        session,
-        ws,
-        as_of,
-        reporting_currency,
-        stale=stale,
-    )
-    return persist_valuation(session, ws, result)

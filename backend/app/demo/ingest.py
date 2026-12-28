@@ -27,7 +27,7 @@ from typing import Any
 
 import httpx2
 
-from app.demo.generator import PERIOD_END, PERIOD_START
+from app.demo.generator import PERIOD_START
 
 V1 = "/api/v1"
 CSRF_COOKIE = "wi_csrf"
@@ -336,7 +336,3 @@ def ingest_demo(
     worker and passes ``None``).
     """
     return _Ingest(client, data_dir, run_jobs, timeout_seconds).run(research=research)
-
-
-def as_of_end() -> date:
-    return PERIOD_END

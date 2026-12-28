@@ -22,6 +22,7 @@ APP_DIR = Path(__file__).resolve().parents[2] / "app"
 ALLOWED_PREFIXES = (
     "app.research",
     "app.core.base",
+    "app.core.clock",
     "app.core.config",
     "app.core.db",
     # Settings and session factory dependencies (no authentication, no private data).

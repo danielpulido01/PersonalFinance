@@ -22,7 +22,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urljoin
@@ -31,6 +31,7 @@ import httpx2
 from sqlalchemy.orm import Session, sessionmaker
 from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
+from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.http import (
     RateLimiter,
@@ -98,10 +99,6 @@ def validate_user_agent(value: str | None) -> str:
     if not _UA_RE.match(text) or not _EMAIL_RE.search(text) or " " not in text:
         raise EdgarConfigError("sec_user_agent_missing")
     return text
-
-
-def utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _parse_json(body: bytes) -> Any:

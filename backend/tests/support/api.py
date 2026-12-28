@@ -17,7 +17,7 @@ from httpx2 import Response
 from pydantic import SecretStr
 
 from app.auth.deps import AuthContext, require_auth
-from app.auth.service import utcnow
+from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.main import create_app

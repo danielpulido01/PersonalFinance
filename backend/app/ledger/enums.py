@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -87,6 +88,50 @@ SUBTYPES_BY_TYPE: dict[AccountType, frozenset[AccountSubtype]] = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class SubtypeTraits:
+    """How accounts of one subtype are treated outside their account type."""
+
+    #: Money in one currency, so ``account.currency`` is required (the database checks it too).
+    single_currency: bool = False
+    #: A statement row can be one leg of a transfer between the owner's accounts.
+    transferable: bool = False
+    #: The balance is only known once an opening balance or statement anchors it.
+    anchored: bool = False
+    #: Shown under cash in the net-worth report. A credit card has one currency but is not cash.
+    net_worth_cash: bool = False
+    #: Part of the investment portfolio.
+    portfolio: bool = False
+
+
+#: Subtypes that are treated specially. A subtype that is not listed has none of the traits.
+SUBTYPE_TRAITS: dict[AccountSubtype, SubtypeTraits] = {
+    AccountSubtype.CHECKING: SubtypeTraits(
+        single_currency=True, transferable=True, anchored=True, net_worth_cash=True
+    ),
+    AccountSubtype.SAVINGS: SubtypeTraits(
+        single_currency=True, transferable=True, anchored=True, net_worth_cash=True
+    ),
+    AccountSubtype.CASH: SubtypeTraits(
+        single_currency=True, transferable=True, anchored=True, net_worth_cash=True
+    ),
+    AccountSubtype.CREDIT_CARD: SubtypeTraits(
+        single_currency=True, transferable=True, anchored=True
+    ),
+    AccountSubtype.LOAN: SubtypeTraits(anchored=True),
+    AccountSubtype.BROKER_CASH: SubtypeTraits(
+        single_currency=True, transferable=True, anchored=True, net_worth_cash=True, portfolio=True
+    ),
+    AccountSubtype.BROKER_SECURITY: SubtypeTraits(portfolio=True),
+}
+
+SINGLE_CURRENCY_SUBTYPES = frozenset(s for s, t in SUBTYPE_TRAITS.items() if t.single_currency)
+TRANSFERABLE_SUBTYPES = frozenset(s for s, t in SUBTYPE_TRAITS.items() if t.transferable)
+ANCHORED_SUBTYPES = frozenset(s for s, t in SUBTYPE_TRAITS.items() if t.anchored)
+NET_WORTH_CASH_SUBTYPES = frozenset(s for s, t in SUBTYPE_TRAITS.items() if t.net_worth_cash)
+PORTFOLIO_SUBTYPES = frozenset(s for s, t in SUBTYPE_TRAITS.items() if t.portfolio)
+
+
 class AccountStatus(StrEnum):
     ACTIVE = "active"
     CLOSED = "closed"
@@ -148,7 +193,3 @@ class TransferKind(StrEnum):
     CARD_REPAYMENT = "card_repayment"  # bank cash -> card liability
     CARD_CASH_ADVANCE = "card_cash_advance"  # card liability -> bank cash
     INTERNAL_TRANSFER = "internal_transfer"  # between owner cash accounts
-
-
-def is_entry_mutable(status: EntryStatus) -> bool:
-    return status is EntryStatus.DRAFT

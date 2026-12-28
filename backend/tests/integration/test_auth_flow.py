@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth import service
 from app.auth.models import AuthSession, OwnerAccount
-from app.auth.service import utcnow
+from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.workspaces import create_workspace
 from app.main import create_app
