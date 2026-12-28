@@ -39,6 +39,22 @@ export function formatInstant(
   return timeZone === null ? `${text} UTC` : text;
 }
 
+/**
+ * The calendar day of a moment in a time zone, as a Date with that day in its local fields (the
+ * form `isoDate` reads). Without a zone that the browser knows it is the browser's own day.
+ */
+export function calendarDay(moment: Date, timeZone: string | null): Date {
+  if (timeZone === null) return moment;
+  let format: Intl.DateTimeFormat;
+  try {
+    format = zoneFormat(timeZone);
+  } catch {
+    return moment;
+  }
+  const parts = Object.fromEntries(format.formatToParts(moment).map((p) => [p.type, p.value]));
+  return new Date(Number(parts.year), Number(parts.month) - 1, Number(parts.day));
+}
+
 function zoneFormat(timeZone: string): Intl.DateTimeFormat {
   return new Intl.DateTimeFormat("en-US", {
     timeZone,

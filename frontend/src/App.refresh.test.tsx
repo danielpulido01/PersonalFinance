@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { createQueryClient } from "./api/queryClient";
 import {
@@ -111,6 +111,57 @@ async function loadReports({ open, count }: Rendered) {
     expect(REPORTS.map(count)).toEqual(REPORTS.map(() => 1));
   });
 }
+
+describe("the time zone of the workspace", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("decides the last day of the periods, also after it is changed in Settings", async () => {
+    // At this moment the two zones are two days apart, so the browser's own day is never enough.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-01T10:30:00Z") });
+    let workspace = { ...WORKSPACE, timezone: "Pacific/Kiritimati" };
+    const app = renderApp("/", {
+      "GET /api/v1/workspace": () => json(workspace),
+      "GET /api/v1/settings": () => json({ code: "x", message: "Not used.", field: null }, 500),
+      "PATCH /api/v1/workspace": (init) => {
+        workspace = { ...workspace, ...(JSON.parse(init.body as string) as typeof workspace) };
+        return json(workspace);
+      },
+    });
+    const lastDays = (key: string) =>
+      app.fetchMock.mock.calls
+        .map(([url]) => new URL(url as string, "http://localhost"))
+        .filter((url) => `GET ${url.pathname}` === key)
+        .map((url) => url.searchParams.get("end"));
+    await waitFor(() => {
+      expect(lastDays(CASH_FLOW)).toEqual(["2026-04-02"]);
+    });
+    await app.open("Investments");
+    await waitFor(() => {
+      expect(lastDays(PERFORMANCE)).toEqual(["2026-04-02"]);
+    });
+
+    await app.open("Settings");
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: "Time zone" }),
+      "Pacific/Pago_Pago",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
+    await screen.findByText("Time zone saved.");
+
+    await app.open("Overview");
+    await waitFor(() => {
+      expect(lastDays(CASH_FLOW)).toEqual(["2026-04-02", "2026-03-31"]);
+      // Net worth has no date in its request: the API's own "today" changed.
+      expect(app.count(NET_WORTH)).toBe(2);
+    });
+    await app.open("Investments");
+    await waitFor(() => {
+      expect(lastDays(PERFORMANCE)).toEqual(["2026-04-02", "2026-03-31"]);
+    });
+  });
+});
 
 describe("after an action that posts to the ledger", () => {
   const posted = {

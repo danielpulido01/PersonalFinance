@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../../App";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
+import { WORKSPACE } from "../../test/fixtures";
 import { createTestQueryClient } from "../../test/queryClient";
 import type { ImportProfile, JobRead, SettingsOverview } from "./api";
 
@@ -132,6 +133,51 @@ describe("SettingsPage", () => {
     // No client-chosen workspace: the server uses the session's.
     const headers = (profileCall?.[1]?.headers ?? {}) as Record<string, string>;
     expect(headers["X-Workspace-ID"]).toBeUndefined();
+  });
+
+  it("changes the time zone, and the times on the page follow", async () => {
+    let body: unknown;
+    renderSettings({
+      "PATCH /api/v1/workspace": (init) => {
+        body = JSON.parse(init.body as string);
+        return json({ ...WORKSPACE, timezone: "Asia/Tokyo" });
+      },
+    });
+    const select = await screen.findByRole("combobox", { name: "Time zone" });
+    expect(select).toHaveValue("America/Costa_Rica");
+    const save = screen.getByRole("button", { name: "Save time zone" });
+    expect(save).toBeDisabled();
+    expect(await screen.findByText("2026-01-01 04:00")).toBeInTheDocument();
+
+    await userEvent.selectOptions(select, "Asia/Tokyo");
+    await userEvent.click(save);
+    expect(await screen.findByText("Time zone saved.")).toBeInTheDocument();
+    expect(body).toEqual({ timezone: "Asia/Tokyo" });
+    expect(select).toHaveValue("Asia/Tokyo");
+    expect(save).toBeDisabled();
+    expect(screen.getByText("2026-01-01 19:00")).toBeInTheDocument();
+  });
+
+  it("keeps the choice and explains when the server does not know the time zone", async () => {
+    renderSettings({
+      "PATCH /api/v1/workspace": () =>
+        json(
+          {
+            code: "validation_error",
+            message: "The request failed validation.",
+            field: "timezone",
+            request_id: null,
+          },
+          422,
+        ),
+    });
+    const select = await screen.findByRole("combobox", { name: "Time zone" });
+    await userEvent.selectOptions(select, "Asia/Tokyo");
+    await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
+    expect(
+      await screen.findByText("The server does not know this time zone. Choose another one."),
+    ).toBeInTheDocument();
+    expect(select).toHaveValue("Asia/Tokyo");
   });
 
   it("starts a backup job and shows its status", async () => {
