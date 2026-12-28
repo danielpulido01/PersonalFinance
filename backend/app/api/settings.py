@@ -17,7 +17,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field, SecretStr
-from sqlalchemy import func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.jobs import JobRead
@@ -39,8 +38,7 @@ from app.core.config import Settings
 from app.core.db import DbSession
 from app.core.deps import AppSettings, SessionFactory
 from app.core.errors import AppError, error_responses
-from app.ingestion.models import SourceFile
-from app.ingestion.raw_retention import RAW_EXPIRED_REF
+from app.ingestion.queries import raw_files
 from app.jobs.queue import enqueue_exclusive, latest_job
 from app.providers import (
     ConnectorFreshness,
@@ -149,25 +147,14 @@ def _backup_status(db: DbSession, workspace_id: uuid.UUID, settings: Settings) -
 def _retention_status(
     db: DbSession, workspace_id: uuid.UUID, settings: Settings
 ) -> RetentionStatus:
-    in_ws = SourceFile.workspace_id == workspace_id
-    expired = db.scalar(
-        select(func.count()).where(in_ws, SourceFile.encrypted_blob_ref == RAW_EXPIRED_REF)
-    )
-    with_raw = db.scalar(
-        select(func.count()).where(in_ws, SourceFile.encrypted_blob_ref != RAW_EXPIRED_REF)
-    )
-    next_expiry = db.scalar(
-        select(func.min(SourceFile.retention_until)).where(
-            in_ws, SourceFile.encrypted_blob_ref != RAW_EXPIRED_REF
-        )
-    )
+    files = raw_files(db, workspace_id)
     last = latest_job(db, workspace_id, RETENTION_JOB_TYPE)
     return RetentionStatus(
         raw_retention_days=settings.raw_retention_days,
         keep_forever=settings.raw_retention_days == 0,
-        files_with_raw=with_raw or 0,
-        files_expired=expired or 0,
-        next_expiry=next_expiry,
+        files_with_raw=files.kept,
+        files_expired=files.expired,
+        next_expiry=files.next_expiry,
         warning=AUDITABILITY_WARNING,
         last_job=JobRead.model_validate(last) if last else None,
     )

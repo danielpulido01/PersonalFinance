@@ -346,3 +346,12 @@ def persist_valuation(session: Session, ws: uuid.UUID, result: ValuationResult) 
         items.append(item)
     session.flush()
     return PersistedRun(run, items, result)
+
+
+def valuation_items(session: Session, run: ValuationRun) -> Sequence[ValuationItem]:
+    """The lines of a persisted valuation."""
+    return session.scalars(
+        select(ValuationItem)
+        .where(ValuationItem.workspace_id == run.workspace_id, ValuationItem.run_id == run.id)
+        .order_by(ValuationItem.id)
+    ).all()

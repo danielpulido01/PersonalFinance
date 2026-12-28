@@ -14,17 +14,20 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
 
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import error_responses
 from app.core.money import MoneyStr, RateStr
-from app.ingestion.models import SourceEvent
+from app.core.read_model import ReadModel
 from app.ledger.enums import TransferKind, TransferMatchStatus
-from app.ledger.models import Account, TransferMatch
-from app.ledger.transfers import confirm_transfer, reject_transfer
+from app.ledger.transfers import (
+    TransferDetail,
+    confirm_transfer,
+    reject_transfer,
+    transfer_detail,
+    transfers,
+)
 
 router = APIRouter(prefix="/transfers", tags=["transfers"])
 
@@ -37,7 +40,7 @@ MEDIUM_CONFIDENCE = Decimal("0.7")
 _ERRORS = error_responses(404, 409)
 
 
-class TransferLegRead(BaseModel):
+class TransferLegRead(ReadModel):
     source_event_id: uuid.UUID
     account_id: uuid.UUID
     account_label: str
@@ -82,83 +85,28 @@ def _confidence(score: Decimal) -> str:
     return "low"
 
 
-def _ambiguous_ids(
-    db: Session, workspace_id: uuid.UUID, matches: list[TransferMatch]
-) -> set[uuid.UUID]:
-    open_ids = [m for m in matches if m.status == TransferMatchStatus.PROPOSED]
-    if not open_ids:
-        return set()
-    events = {m.event_a for m in open_ids} | {m.event_b for m in open_ids}
-    counts: dict[uuid.UUID, int] = {}
-    for col in (TransferMatch.event_a, TransferMatch.event_b):
-        for event_id, n in db.execute(
-            select(col, func.count())
-            .where(
-                TransferMatch.workspace_id == workspace_id,
-                TransferMatch.status == TransferMatchStatus.PROPOSED,
-                col.in_(events),
-            )
-            .group_by(col)
-        ):
-            counts[event_id] = counts.get(event_id, 0) + n
-    return {m.id for m in open_ids if counts.get(m.event_a, 0) > 1 or counts.get(m.event_b, 0) > 1}
-
-
-def _reads(
-    db: Session, workspace_id: uuid.UUID, matches: list[TransferMatch]
-) -> list[TransferRead]:
-    if not matches:
-        return []
-    event_ids = {m.event_a for m in matches} | {m.event_b for m in matches}
-    rows = db.execute(
-        select(SourceEvent, Account)
-        .join(
-            Account,
-            (Account.workspace_id == SourceEvent.workspace_id)
-            & (Account.id == SourceEvent.account_id),
-        )
-        .where(SourceEvent.workspace_id == workspace_id, SourceEvent.id.in_(event_ids))
-    ).all()
-    legs: dict[uuid.UUID, TransferLegRead] = {}
-    for event, account in rows:
-        p = event.canonical_payload
-        legs[event.id] = TransferLegRead(
-            source_event_id=event.id,
-            account_id=account.id,
-            account_label=account.label,
-            account_subtype=account.subtype,
-            booked_date=event.booked_date,
-            amount=Decimal(str(p["amount"])),
-            currency=str(p["currency"]),
-            description=p.get("description"),
-            reference=p.get("reference"),
-        )
-    ambiguous = _ambiguous_ids(db, workspace_id, matches)
-    out = []
-    for m in matches:
-        ev = m.evidence
-        implied = ev.get("implied_rate")
-        out.append(
-            TransferRead(
-                id=m.id,
-                status=m.status,
-                kind=TransferKind(ev.get("kind", TransferKind.INTERNAL_TRANSFER)),
-                match_score=format(m.match_score, "f"),
-                confidence=_confidence(m.match_score),
-                requires_confirmation=m.status == TransferMatchStatus.PROPOSED,
-                ambiguous=m.id in ambiguous,
-                cross_currency=bool(ev.get("cross_currency")),
-                business_days_apart=ev.get("business_days"),
-                reference_match=bool(ev.get("reference_match")),
-                implied_rate=Decimal(implied) if implied else None,
-                outflow=legs[m.event_a],
-                inflow=legs[m.event_b],
-                confirmed_at=m.confirmed_at,
-                entry_ids=[uuid.UUID(x) for x in ev.get("entry_ids", [])],
-                rejected_reason=ev.get("rejected_reason"),
-            )
-        )
-    return out
+def _read(found: TransferDetail) -> TransferRead:
+    m = found.match
+    ev = m.evidence
+    implied = ev.get("implied_rate")
+    return TransferRead(
+        id=m.id,
+        status=m.status,
+        kind=TransferKind(ev.get("kind", TransferKind.INTERNAL_TRANSFER)),
+        match_score=format(m.match_score, "f"),
+        confidence=_confidence(m.match_score),
+        requires_confirmation=m.status == TransferMatchStatus.PROPOSED,
+        ambiguous=found.ambiguous,
+        cross_currency=bool(ev.get("cross_currency")),
+        business_days_apart=ev.get("business_days"),
+        reference_match=bool(ev.get("reference_match")),
+        implied_rate=Decimal(implied) if implied else None,
+        outflow=TransferLegRead.model_validate(found.outflow),
+        inflow=TransferLegRead.model_validate(found.inflow),
+        confirmed_at=m.confirmed_at,
+        entry_ids=[uuid.UUID(x) for x in ev.get("entry_ids", [])],
+        rejected_reason=ev.get("rejected_reason"),
+    )
 
 
 @router.get("", operation_id="listTransfers")
@@ -173,22 +121,8 @@ def list_transfers(
 ) -> list[TransferRead]:
     """Transfer candidates (default: open proposals), best score first."""
     with db.begin():
-        stmt = select(TransferMatch).where(TransferMatch.workspace_id == workspace.id)
-        if match_status is not None:
-            stmt = stmt.where(TransferMatch.status == match_status)
-        if account_id is not None:
-            in_account = select(SourceEvent.id).where(
-                SourceEvent.workspace_id == workspace.id, SourceEvent.account_id == account_id
-            )
-            stmt = stmt.where(
-                or_(TransferMatch.event_a.in_(in_account), TransferMatch.event_b.in_(in_account))
-            )
-        stmt = stmt.order_by(TransferMatch.match_score.desc(), TransferMatch.id).limit(limit)
-        return _reads(db, workspace.id, list(db.scalars(stmt)))
-
-
-def _one(db: Session, workspace_id: uuid.UUID, match: TransferMatch) -> TransferRead:
-    return _reads(db, workspace_id, [match])[0]
+        found = transfers(db, workspace.id, status=match_status, account_id=account_id, limit=limit)
+        return [_read(t) for t in found]
 
 
 @router.post("/{transfer_id}/confirm", operation_id="confirmTransfer", responses=_ERRORS)
@@ -198,7 +132,7 @@ def confirm_transfer_route(
     """Confirm a candidate: both legs are re-booked as an internal transfer (idempotent)."""
     with db.begin():
         result = confirm_transfer(db, workspace.id, transfer_id)
-        return _one(db, workspace.id, result.match)
+        return _read(transfer_detail(db, workspace.id, result.match))
 
 
 @router.post("/{transfer_id}/reject", operation_id="rejectTransfer", responses=_ERRORS)
@@ -208,4 +142,4 @@ def reject_transfer_route(
     """Dismiss a candidate; its rows stay booked as imported (idempotent)."""
     with db.begin():
         match = reject_transfer(db, workspace.id, transfer_id)
-        return _one(db, workspace.id, match)
+        return _read(transfer_detail(db, workspace.id, match))

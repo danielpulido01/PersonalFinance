@@ -14,7 +14,6 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
 
 from app.api.jobs import JobRead
 from app.api.reconciliation import ReconciliationRead
@@ -30,6 +29,7 @@ from app.core.pagination import (
     encode_raw_cursor,
     split_page,
 )
+from app.core.read_model import ReadModel
 from app.core.scoped import get_scoped
 from app.core.storage import open_blob_store
 from app.ingestion.approval import (
@@ -42,13 +42,19 @@ from app.ingestion.batch_source import RowDecision
 from app.ingestion.broker_staging import trade_description
 from app.ingestion.enums import ImportStage, ReconciliationStatus, StagedRowStatus
 from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
+from app.ingestion.queries import (
+    duplicates,
+    imports,
+    matched_event_id,
+    matched_events,
+    staged_rows,
+)
 from app.ingestion.raw_retention import retention_until_for
 from app.ingestion.reconciliation import compute_batch_reconciliation
 from app.ingestion.staging import (
     CreatedImport,
     create_import,
     parse_job_for,
-    parse_jobs_for,
 )
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 from app.jobs.models import Job
@@ -107,7 +113,7 @@ class ImportReconciliationRead(ReconciliationRead):
     )
 
 
-class DuplicateRead(BaseModel):
+class DuplicateRead(ReadModel):
     row_number: int
     status: StagedRowStatus
     reason: str
@@ -187,34 +193,6 @@ def _counters(batch: ImportBatch) -> ImportCounters:
     )
 
 
-def _duplicates(db: DbSession, batch: ImportBatch) -> list[DuplicateRead]:
-    rows = db.scalars(
-        select(StagedRow)
-        .where(
-            StagedRow.workspace_id == batch.workspace_id,
-            StagedRow.batch_id == batch.id,
-            func.jsonb_typeof(StagedRow.normalized["duplicate"]) == "object",
-        )
-        .order_by(StagedRow.row_number)
-        .limit(MAX_LISTED_DUPLICATES)
-    )
-    out = []
-    for r in rows:
-        dup = r.normalized.get("duplicate")
-        if not dup:
-            continue
-        matched = dup.get("matched_source_event_id")
-        out.append(
-            DuplicateRead(
-                row_number=r.row_number,
-                status=StagedRowStatus(r.status),
-                reason=dup["reason"],
-                matched_source_event_id=uuid.UUID(matched) if matched else None,
-            )
-        )
-    return out
-
-
 def _reconciliation(db: DbSession, batch: ImportBatch) -> ImportReconciliationRead:
     base = ReconciliationRead.model_validate(compute_batch_reconciliation(db, batch))
     items = [
@@ -256,7 +234,10 @@ def _import(db: DbSession, batch: ImportBatch) -> ImportRead:
         counters=_counters(batch),
         reconciliation=_reconciliation(db, batch),
         job=_job(parse_job_for(db, batch)),
-        duplicate_candidates=_duplicates(db, batch),
+        duplicate_candidates=[
+            DuplicateRead.model_validate(d)
+            for d in duplicates(db, batch, limit=MAX_LISTED_DUPLICATES)
+        ],
     )
 
 
@@ -339,14 +320,9 @@ def list_imports(
     limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_SIZE)] = DEFAULT_HISTORY_SIZE,
 ) -> list[ImportSummary]:
     """Import history of the workspace, newest first (bounded by ``limit``)."""
-    stmt = select(ImportBatch).where(ImportBatch.workspace_id == workspace.id)
-    if account_id is not None:
-        stmt = stmt.where(ImportBatch.account_id == account_id)
-    stmt = stmt.order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc()).limit(limit)
     with db.begin():
-        batches = db.scalars(stmt).all()
-        jobs = parse_jobs_for(db, batches)
-        return [_summary(b, jobs.get(b.id)) for b in batches]
+        found = imports(db, workspace.id, account_id=account_id, limit=limit)
+        return [_summary(i.batch, i.job) for i in found]
 
 
 @router.get("/{import_id}", operation_id="getImport", responses=_ERRORS)
@@ -442,7 +418,7 @@ class StagedRowRead(BaseModel):
     def of(cls, r: StagedRow, events: dict[uuid.UUID, SourceEvent] | None = None) -> StagedRowRead:
         n = r.normalized
         dup = n.get("duplicate")
-        matched_id = uid_or_none(dup.get("matched_source_event_id")) if dup else None
+        matched_id = matched_event_id(r)
         matched = (events or {}).get(matched_id) if matched_id else None
 
         def day(key: str) -> date | None:
@@ -480,22 +456,6 @@ class StagedRowRead(BaseModel):
         )
 
 
-def _matched_events(
-    db: DbSession, workspace_id: uuid.UUID, rows: list[StagedRow]
-) -> dict[uuid.UUID, SourceEvent]:
-    ids = set()
-    for r in rows:
-        dup = r.normalized.get("duplicate")
-        if dup and dup.get("matched_source_event_id"):
-            ids.add(uuid.UUID(dup["matched_source_event_id"]))
-    if not ids:
-        return {}
-    events = db.scalars(
-        select(SourceEvent).where(SourceEvent.workspace_id == workspace_id, SourceEvent.id.in_(ids))
-    )
-    return {e.id: e for e in events}
-
-
 class StagedRowPage(Page[StagedRowRead]):
     pass
 
@@ -526,16 +486,15 @@ def list_import_rows(
     """Staged rows in file order, optionally filtered by status (all statuses stay visible)."""
     with db.begin():
         batch = _get_batch(db, workspace.id, import_id)
-        stmt = select(StagedRow).where(
-            StagedRow.workspace_id == workspace.id, StagedRow.batch_id == batch.id
+        rows = staged_rows(
+            db,
+            batch,
+            status=row_status,
+            after_row=_decode_cursor(cursor) if cursor else None,
+            limit=limit + 1,
         )
-        if row_status is not None:
-            stmt = stmt.where(StagedRow.status == row_status)
-        if cursor:
-            stmt = stmt.where(StagedRow.row_number > _decode_cursor(cursor))
-        rows = db.scalars(stmt.order_by(StagedRow.row_number).limit(limit + 1)).all()
         page, last = split_page(rows, limit)
-        events = _matched_events(db, workspace.id, page)
+        events = matched_events(db, workspace.id, page)
         return StagedRowPage(
             items=[StagedRowRead.of(r, events) for r in page],
             next_cursor=_encode_cursor(last.row_number) if last else None,
