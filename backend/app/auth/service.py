@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.auth.models import AuthSession, OwnerAccount
 from app.auth.passwords import hash_password, needs_rehash, verify_password
+from app.core.audit import audit
 from app.core.clock import utcnow
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.models import AuditEvent
 from app.core.workspaces import create_workspace
 
 # Avoid a write per request: the sliding idle expiry is refreshed at most this often.
@@ -139,13 +139,5 @@ def revoke_session(session: Session, session_id: uuid.UUID, owner: OwnerAccount)
 
 
 def _audit(session: Session, owner: OwnerAccount, action: str) -> None:
-    session.add(
-        AuditEvent(
-            workspace_id=owner.workspace_id,
-            action=action,
-            entity_type="owner_account",
-            entity_id=owner.id,
-            actor="owner",
-        )
-    )
+    audit(session, owner.workspace_id, action, "owner_account", owner.id, actor="owner")
     session.flush()

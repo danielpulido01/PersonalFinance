@@ -16,8 +16,8 @@ from typing import Any, Final
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.ingestion.models import SourceEvent
-from app.ledger.common import audit
 from app.ledger.enums import AccountStatus, AccountSubtype, AccountType, TransferMatchStatus
 from app.ledger.models import Account, TransferMatch
 from app.ledger.transfer_matching import (

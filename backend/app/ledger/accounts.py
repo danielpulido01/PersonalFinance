@@ -12,9 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import violated_constraint
 from app.core.models import Currency
-from app.ledger.common import _conflict, audit
+from app.ledger.common import _conflict
 from app.ledger.domain import LedgerError
 from app.ledger.enums import SUBTYPES_BY_TYPE, AccountStatus, AccountSubtype, AccountType
 from app.ledger.models import Account

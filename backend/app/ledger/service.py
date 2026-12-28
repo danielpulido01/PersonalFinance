@@ -27,11 +27,12 @@ from datetime import date
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.models import Currency, Instrument, Workspace
 from app.core.scoped import find_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.accounts import rounding_account
-from app.ledger.common import _conflict, _not_found, audit, check_reason_code
+from app.ledger.common import _conflict, _not_found, check_reason_code
 from app.ledger.domain import (
     AccountInfo,
     BookContext,

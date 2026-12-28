@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.scoped import get_scoped
 from app.ingestion.models import SourceEvent
@@ -36,7 +37,6 @@ from app.intelligence.categorization.review import (
 )
 from app.intelligence.categorization.suggestions import Suggester, _decimal
 from app.ledger import queries
-from app.ledger.common import audit
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, EntryStatus
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting

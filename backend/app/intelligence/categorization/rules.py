@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.core.scoped import get_scoped
@@ -20,7 +21,6 @@ from app.intelligence.categorization.categories import (
 )
 from app.intelligence.categorization.engine import validate_keywords
 from app.intelligence.models import CategoryRule
-from app.ledger.common import audit
 from app.ledger.enums import AccountSubtype
 
 

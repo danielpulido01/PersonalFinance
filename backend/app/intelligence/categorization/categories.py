@@ -7,11 +7,11 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.models import Workspace
 from app.core.scoped import find_scoped, get_scoped
 from app.intelligence.categorization.seed import category_paths
-from app.ledger.common import audit
 from app.ledger.enums import FlowGroup
 from app.ledger.models import Category
 

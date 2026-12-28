@@ -6,7 +6,8 @@ import uuid
 
 from sqlalchemy.orm import Session
 
-from app.core.models import DEFAULT_BOOK_CURRENCY, HOME_CURRENCIES, AuditEvent, Workspace
+from app.core.audit import audit
+from app.core.models import DEFAULT_BOOK_CURRENCY, HOME_CURRENCIES, Workspace
 
 
 def create_workspace(
@@ -34,15 +35,7 @@ def create_workspace(
     )
     session.add(workspace)
     session.flush()
-    session.add(
-        AuditEvent(
-            workspace_id=workspace.id,
-            action="workspace.created",
-            entity_type="workspace",
-            entity_id=workspace.id,
-            actor=actor,
-        )
-    )
+    audit(session, workspace.id, "workspace.created", "workspace", workspace.id, actor=actor)
     session.flush()
     return workspace
 
@@ -57,14 +50,13 @@ def set_timezone(
     workspace = session.get_one(Workspace, workspace_id, with_for_update=True)
     if workspace.timezone != timezone:
         workspace.timezone = timezone
-        session.add(
-            AuditEvent(
-                workspace_id=workspace.id,
-                action="workspace.timezone_changed",
-                entity_type="workspace",
-                entity_id=workspace.id,
-                actor=actor,
-            )
+        audit(
+            session,
+            workspace.id,
+            "workspace.timezone_changed",
+            "workspace",
+            workspace.id,
+            actor=actor,
         )
         session.flush()
     return workspace
