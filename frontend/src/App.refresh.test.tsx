@@ -46,6 +46,8 @@ const SUGGESTED = {
   category_path: null,
   flow_group: null,
   review_status: "suggested",
+  can_categorize: true,
+  cannot_categorize_reason: null,
   feedback_method: null,
   suggestion: {
     category_id: "cat-1",

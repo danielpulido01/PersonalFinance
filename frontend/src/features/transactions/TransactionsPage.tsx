@@ -15,13 +15,16 @@ import {
 } from "./api";
 import { LineageDrawer } from "./LineageDrawer";
 
-const STATUS_LABELS: Record<ReviewItem["review_status"], string> = {
+const STATUS_LABELS: Record<ReviewItem["review_status"], string | null> = {
   manual: "Manual",
   categorized: "Confirmed",
   suggested: "Suggested",
   uncategorized: "Needs review",
   unbooked: "Not booked",
+  not_categorizable: null, // the row says why instead
 };
+
+const CHANGED = "This transaction changed. The list was reloaded; check it and try again.";
 
 function ReviewRow({
   item,
@@ -34,7 +37,7 @@ function ReviewRow({
 }) {
   const categorize = useCategorize();
   const [override, setOverride] = useState("");
-  const booked = item.entry_id !== null;
+  const statusLabel = STATUS_LABELS[item.review_status];
   const submit = (categoryId: string) => {
     categorize.mutate({
       eventId: item.event_id,
@@ -53,10 +56,15 @@ function ReviewRow({
         <Amount value={item.amount} currency={item.currency} />
       </td>
       <td>
-        {item.category_path ?? <span className="muted">Uncategorized</span>}{" "}
-        <span className={`badge badge-${item.review_status}`}>
-          {STATUS_LABELS[item.review_status]}
-        </span>
+        {item.category_path ?? (
+          <span className="muted">{item.can_categorize ? "Uncategorized" : "No category"}</span>
+        )}
+        {statusLabel && (
+          <>
+            {" "}
+            <span className={`badge badge-${item.review_status}`}>{statusLabel}</span>
+          </>
+        )}
         {item.transfer_status && (
           <>
             {" "}
@@ -65,7 +73,9 @@ function ReviewRow({
         )}
       </td>
       <td>
-        {item.suggestion ? (
+        {!item.can_categorize ? (
+          <div className="muted reason">{item.cannot_categorize_reason}</div>
+        ) : item.suggestion ? (
           <>
             <div>{item.suggestion.category_path ?? "Unknown category"}</div>
             <div className="muted reason">{item.suggestion.reason}</div>
@@ -76,7 +86,7 @@ function ReviewRow({
       </td>
       <td>
         <div className="row-actions">
-          {item.suggestion && item.review_status === "suggested" && (
+          {item.can_categorize && item.suggestion && item.review_status === "suggested" && (
             <button
               type="button"
               className="btn-primary"
@@ -88,7 +98,7 @@ function ReviewRow({
               Accept
             </button>
           )}
-          {booked && (
+          {item.can_categorize && (
             <span className="inline-form">
               <label>
                 <span className="visually-hidden">Override category for {item.description}</span>
@@ -129,7 +139,7 @@ function ReviewRow({
         </div>
         {categorize.isError && (
           <div role="alert" className="error">
-            {errorText(categorize.error)}
+            {errorText(categorize.error, { byCode: { revision_conflict: CHANGED } })}
           </div>
         )}
       </td>

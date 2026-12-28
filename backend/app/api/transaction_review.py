@@ -55,6 +55,10 @@ class ReviewItemRead(BaseModel):
     category_path: str | None
     flow_group: str | None
     review_status: review.ReviewStatus
+    can_categorize: bool = Field(description="False when `categorizeTransaction` would refuse it.")
+    cannot_categorize_reason: str | None = Field(
+        description="Why it cannot be categorized; null when it can."
+    )
     feedback_method: str | None = Field(
         description="Latest confirmation: manual, rule_accepted or keyword_accepted."
     )
@@ -90,6 +94,8 @@ class ReviewItemRead(BaseModel):
             category_path=item.category_path,
             flow_group=item.flow_group,
             review_status=item.review_status,
+            can_categorize=item.refusal is None,
+            cannot_categorize_reason=item.refusal.message if item.refusal else None,
             feedback_method=item.feedback_method,
             suggestion=CategorySuggestionRead.of(item.suggestion, item.suggestion_path),
             transfer_status=item.transfer_status,
@@ -144,7 +150,11 @@ def list_review(
         uuid.UUID | None, Query(description="Includes the category's subcategories.")
     ] = None,
     uncategorized: Annotated[
-        bool, Query(description="Only booked events without a category.")
+        bool,
+        Query(
+            description="Only booked events that still need a category. Events that cannot be "
+            "categorized are left out."
+        ),
     ] = False,
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
@@ -213,7 +223,10 @@ class ApplySuggestionsIn(BaseModel):
 
 class ApplySuggestionsRead(BaseModel):
     applied: list[CategorizeRead]
-    skipped: int = Field(description="Events without a suggestion or with a manual label.")
+    skipped: int = Field(
+        description="Events without a suggestion, with a manual label, or whose entry has more "
+        "than two legs and cannot be categorized here."
+    )
 
 
 @router.post("/apply-suggestions", operation_id="applyCategorySuggestions", responses=_ERRORS)

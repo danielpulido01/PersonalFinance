@@ -1324,7 +1324,7 @@ export interface components {
             applied: components["schemas"]["CategorizeRead"][];
             /**
              * Skipped
-             * @description Events without a suggestion or with a manual label.
+             * @description Events without a suggestion, with a manual label, or whose entry has more than two legs and cannot be categorized here.
              */
             skipped: number;
         };
@@ -4116,6 +4116,16 @@ export interface components {
              * Format: date
              */
             booked_date: string;
+            /**
+             * Can Categorize
+             * @description False when `categorizeTransaction` would refuse it.
+             */
+            can_categorize: boolean;
+            /**
+             * Cannot Categorize Reason
+             * @description Why it cannot be categorized; null when it can.
+             */
+            cannot_categorize_reason: string | null;
             /** Category Id */
             category_id: string | null;
             /** Category Path */
@@ -4175,7 +4185,7 @@ export interface components {
          * ReviewStatus
          * @enum {string}
          */
-        ReviewStatus: "manual" | "categorized" | "suggested" | "uncategorized" | "unbooked";
+        ReviewStatus: "manual" | "categorized" | "suggested" | "uncategorized" | "not_categorizable" | "unbooked";
         /** RevisionRef */
         RevisionRef: {
             /** Content Hash */
@@ -8982,7 +8992,7 @@ export interface operations {
                 account_id?: string | null;
                 /** @description Includes the category's subcategories. */
                 category_id?: string | null;
-                /** @description Only booked events without a category. */
+                /** @description Only booked events that still need a category. Events that cannot be categorized are left out. */
                 uncategorized?: boolean;
                 cursor?: string | null;
                 limit?: number;

@@ -667,7 +667,7 @@
             "type": "array"
           },
           "skipped": {
-            "description": "Events without a suggestion or with a manual label.",
+            "description": "Events without a suggestion, with a manual label, or whose entry has more than two legs and cannot be categorized here.",
             "title": "Skipped",
             "type": "integer"
           }
@@ -8543,6 +8543,23 @@
             "title": "Booked Date",
             "type": "string"
           },
+          "can_categorize": {
+            "description": "False when `categorizeTransaction` would refuse it.",
+            "title": "Can Categorize",
+            "type": "boolean"
+          },
+          "cannot_categorize_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it cannot be categorized; null when it can.",
+            "title": "Cannot Categorize Reason"
+          },
           "category_id": {
             "anyOf": [
               {
@@ -8672,6 +8689,8 @@
           "category_path",
           "flow_group",
           "review_status",
+          "can_categorize",
+          "cannot_categorize_reason",
           "feedback_method",
           "suggestion",
           "transfer_status",
@@ -8766,6 +8785,7 @@
           "categorized",
           "suggested",
           "uncategorized",
+          "not_categorizable",
           "unbooked"
         ],
         "title": "ReviewStatus",
@@ -16724,13 +16744,13 @@
             }
           },
           {
-            "description": "Only booked events without a category.",
+            "description": "Only booked events that still need a category. Events that cannot be categorized are left out.",
             "in": "query",
             "name": "uncategorized",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Only booked events without a category.",
+              "description": "Only booked events that still need a category. Events that cannot be categorized are left out.",
               "title": "Uncategorized",
               "type": "boolean"
             }
