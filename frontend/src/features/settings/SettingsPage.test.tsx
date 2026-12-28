@@ -152,25 +152,29 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("updates the last successful backup when the job finishes", async () => {
-    let finished = false;
+  it("asks for a started job until it finishes, then updates the last successful backup", async () => {
+    let polls = 0;
     renderSettings(
       http.post("/api/v1/settings/backup", () => HttpResponse.json(JOB, { status: 202 })),
       http.get(`/api/v1/jobs/${JOB.id}`, () => {
-        finished = true;
-        return HttpResponse.json({ ...JOB, state: "succeeded" });
+        polls += 1;
+        return HttpResponse.json({ ...JOB, state: polls > 1 ? "succeeded" : "running" });
       }),
       http.get("/api/v1/settings", () => {
         const body = settingsOverview();
-        if (finished) body.backup.last_backup_at = "2026-01-02T00:05:00Z";
+        if (polls > 1) body.backup.last_backup_at = "2026-01-02T00:05:00Z";
         return HttpResponse.json(body);
       }),
     );
     await userEvent.click(await screen.findByRole("button", { name: "Create encrypted backup" }));
     const backup = await screen.findByText(/^Last successful backup:/);
-    await waitFor(() => {
-      expect(backup).toHaveTextContent("Last successful backup: 2026-01-01 18:05");
-    });
+    await waitFor(
+      () => {
+        expect(backup).toHaveTextContent("Last successful backup: 2026-01-01 18:05");
+      },
+      { timeout: 4000 },
+    );
+    expect(polls).toBe(2);
   });
 
   it("shows the server error and its code when the password is wrong, without a new session check", async () => {

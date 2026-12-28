@@ -1,24 +1,29 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../api/client";
+import type { JobRead, PurgeRequest } from "../../api/generated/api.schemas";
+import {
+  getGetSettingsOverviewQueryOptions,
+  purgePrivateData,
+  runRawRetention,
+  startBackup,
+} from "../../api/generated/settings";
 import { updateCurrentWorkspace } from "../../api/generated/workspace";
 import { FINANCE_KEY } from "../../api/queries/finance";
 import { importProfilesQuery } from "../../api/queries/imports";
 import { isFinished, jobQuery } from "../../api/queries/jobs";
-import { SETTINGS_KEY, settingsOverviewQuery } from "../../api/queries/settings";
+import { SETTINGS_KEY } from "../../api/queries/settings";
 import { workspaceQuery } from "../../api/queries/workspace";
 import type { components } from "../../api/schema";
 
-export type SettingsOverview = components["schemas"]["SettingsOverview"];
-export type ConnectorFreshness = components["schemas"]["ConnectorFreshness"];
-export type SecretStatus = components["schemas"]["SecretStatus"];
-export type JobRead = components["schemas"]["JobRead"];
-export type PurgeRequest = components["schemas"]["PurgeRequest"];
-export type PurgeResponse = components["schemas"]["PurgeResponse"];
+export type {
+  ConnectorFreshness,
+  JobRead,
+  SettingsOverview,
+} from "../../api/generated/api.schemas";
 export type ImportProfile = components["schemas"]["ImportProfileRead"];
 
 export function useSettingsOverview() {
-  return useQuery(settingsOverviewQuery());
+  return useQuery(getGetSettingsOverviewQueryOptions());
 }
 
 export function useImportProfiles() {
@@ -58,7 +63,7 @@ export function useSetTimeZone() {
 export function useStartBackup() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<JobRead>("/settings/backup"),
+    mutationFn: () => startBackup(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SETTINGS_KEY }),
   });
 }
@@ -66,7 +71,7 @@ export function useStartBackup() {
 export function useRunRetention() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<JobRead>("/settings/retention/run"),
+    mutationFn: () => runRawRetention(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: SETTINGS_KEY }),
   });
 }
@@ -74,6 +79,6 @@ export function useRunRetention() {
 /** Irreversible; the caller drops cached private data and re-checks auth afterwards. */
 export function usePurge() {
   return useMutation({
-    mutationFn: (body: PurgeRequest) => api.post<PurgeResponse>("/settings/purge", body),
+    mutationFn: (body: PurgeRequest) => purgePrivateData(body),
   });
 }
