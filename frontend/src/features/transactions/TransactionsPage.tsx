@@ -1,8 +1,8 @@
 import { useMemo, useState, type SyntheticEvent } from "react";
-import { formatMoney } from "../../shared/format/money";
 import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
 import { QueryContent } from "../../shared/ui/QuerySection";
+import { Amount } from "../../shared/ui/values";
 import {
   useAccounts,
   useApplySuggestions,
@@ -49,7 +49,9 @@ function ReviewRow({
         <div className="payee">{item.description ?? "—"}</div>
         <div className="muted">{item.account_label}</div>
       </td>
-      <td className="num">{formatMoney(item.amount, item.currency)}</td>
+      <td className="num">
+        <Amount value={item.amount} currency={item.currency} />
+      </td>
       <td>
         {item.category_path ?? <span className="muted">Uncategorized</span>}{" "}
         <span className={`badge badge-${item.review_status}`}>

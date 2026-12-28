@@ -4,7 +4,7 @@ import { CoverageFloor } from "../../shared/ui/Mosaic";
 import type { CoverageTile } from "../../shared/ui/mosaicTiles";
 import { accountLabels, describeMissing } from "./missing";
 import { reasonLabel } from "../../shared/format/reasons";
-import { ReasonBadge } from "../../shared/ui/values";
+import { PartialBadge, ReasonBadge } from "../../shared/ui/values";
 import { TotalValue } from "./parts";
 import type { NetWorthItem, NetWorthReport } from "./api";
 
@@ -37,7 +37,7 @@ export function NetWorthCard({ state }: { state: AsyncState<NetWorthReport> }) {
   const partial = report !== null && isPartial(report);
   return (
     <QuerySection
-      title={<>Net worth {partial && <span className="badge badge-partial">Partial</span>}</>}
+      title={<>Net worth {partial && <PartialBadge />}</>}
       className={`card card-lead${report ? (partial ? " card-partial" : " card-complete") : ""}`}
       dataStatus={report ? (partial ? "partial" : "complete") : undefined}
       state={state}

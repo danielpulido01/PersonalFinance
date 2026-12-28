@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { useResetOnAuthChange } from "../../api/auth";
 import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { Instant } from "../../shared/ui/Instant";
 import { QueryContent } from "../../shared/ui/QuerySection";
 import {
   useImportProfiles,
@@ -16,8 +17,8 @@ import {
   type SettingsOverview,
 } from "./api";
 
-function when(value: string | null | undefined): string {
-  return value ? value.replace("T", " ").slice(0, 16) : "Never";
+function When({ value }: { value: string | null | undefined }) {
+  return value ? <Instant value={value} /> : "Never";
 }
 
 function JobStatus({ job }: { job: JobRead }) {
@@ -60,7 +61,9 @@ function ImportProfiles() {
                       <td>{p.name}</td>
                       <td>v{p.version}</td>
                       <td>{p.format.toUpperCase()}</td>
-                      <td>{when(p.created_at)}</td>
+                      <td>
+                        <When value={p.created_at} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -96,7 +99,9 @@ function Connectors({ connectors }: { connectors: ConnectorFreshness[] }) {
                 <td>{c.label}</td>
                 <td>{c.scope}</td>
                 <td className="num">{c.records}</td>
-                <td>{when(c.last_success_at)}</td>
+                <td>
+                  <When value={c.last_success_at} />
+                </td>
                 <td>{c.latest_data_date ?? "Unknown"}</td>
               </tr>
             ))}
@@ -175,7 +180,7 @@ function Backups({ overview }: { overview: SettingsOverview }) {
     <section aria-labelledby="backup-title" className="research-panel">
       <h2 id="backup-title">Backups and retention</h2>
       <p>
-        Last successful backup: {when(status.last_backup_at)}
+        Last successful backup: <When value={status.last_backup_at} />
         {status.last_backup_file ? ` (${status.last_backup_file})` : ""}
       </p>
       {!status.key_configured && (

@@ -1,10 +1,10 @@
 import type { AsyncState } from "../../shared/asyncState";
 import { QuerySection } from "../../shared/ui/QuerySection";
 import { formatDecimal } from "../../shared/format/money";
-import { Amount } from "../../shared/ui/values";
+import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { PerformanceReport } from "./api";
-import { methodLabel, portfolioReason } from "./format";
-import { MetricValue, NotAvailable } from "./parts";
+import { methodLabel } from "./format";
+import { MetricValue } from "./parts";
 
 /** Economic FIFO realized/unrealized P&L; each unknown line shows N/A with its reason. */
 export function PnlCard({
@@ -97,21 +97,22 @@ function PnlBody({
                     {i.basis !== null ? (
                       <Amount value={i.basis} currency={c} />
                     ) : (
-                      <NotAvailable reason={i.reason} />
+                      <NotAvailable reason={i.reason} domain="portfolio" />
                     )}
                   </td>
                   <td className="num">
                     <Amount
                       value={i.market_value}
                       currency={c}
-                      reason={portfolioReason("market_value_missing")}
+                      reason="market_value_missing"
+                      domain="portfolio"
                     />
                   </td>
                   <td className="num">
                     {i.unrealized !== null ? (
                       <Amount value={i.unrealized} currency={c} />
                     ) : (
-                      <NotAvailable reason={i.reason} />
+                      <NotAvailable reason={i.reason} domain="portfolio" />
                     )}
                   </td>
                 </tr>
@@ -151,21 +152,21 @@ function PnlBody({
                     {d.net_proceeds !== null ? (
                       <Amount value={d.net_proceeds} currency={c} />
                     ) : (
-                      <NotAvailable reason={d.reason} />
+                      <NotAvailable reason={d.reason} domain="portfolio" />
                     )}
                   </td>
                   <td className="num">
                     {d.allocated_cost !== null ? (
                       <Amount value={d.allocated_cost} currency={c} />
                     ) : (
-                      <NotAvailable reason={d.reason} />
+                      <NotAvailable reason={d.reason} domain="portfolio" />
                     )}
                   </td>
                   <td className="num">
                     {d.realized !== null ? (
                       <Amount value={d.realized} currency={c} />
                     ) : (
-                      <NotAvailable reason={d.reason} />
+                      <NotAvailable reason={d.reason} domain="portfolio" />
                     )}
                   </td>
                 </tr>

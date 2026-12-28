@@ -1,18 +1,8 @@
 import type { ReactNode } from "react";
 import { roundForDisplay } from "../../shared/format/money";
 import { formatPercent } from "../../shared/format/money";
-import { Amount } from "../../shared/ui/values";
+import { Amount, NotAvailable } from "../../shared/ui/values";
 import type { PerformanceMetric } from "./api";
-import { portfolioReason } from "./format";
-
-/** "N/A" plus the reason it is not available; never a zero. */
-export function NotAvailable({ reason }: { reason: string | null | undefined }) {
-  return (
-    <span className="missing-value">
-      N/A <span className="badge badge-missing reason-badge">{portfolioReason(reason)}</span>
-    </span>
-  );
-}
 
 /** A metric: money or ratio value when available, otherwise N/A with its reason. */
 export function MetricValue({
@@ -25,7 +15,7 @@ export function MetricValue({
   currency?: string;
 }) {
   if (metric.status !== "available" || metric.value === null) {
-    return <NotAvailable reason={metric.reason} />;
+    return <NotAvailable reason={metric.reason} domain="portfolio" />;
   }
   if (kind === "ratio")
     return (
