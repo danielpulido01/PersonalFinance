@@ -18,6 +18,7 @@ import { WORKSPACE } from "./test/fixtures";
 import { cashFlow, netWorth, reconciliation } from "./features/overview/fixtures";
 import { routes } from "./routes";
 import { AUTHED, HEALTH, json, stubApi, type Handler } from "./test/fetchStub";
+import "./test/pages";
 import { createTestQueryClient } from "./test/queryClient";
 
 // What one page changes must reach the others. All data is SYNTHETIC; fetch is stubbed per route.

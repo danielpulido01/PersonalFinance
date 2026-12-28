@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi } from "../../test/fetchStub";
+import "../../test/pages";
 import { createTestQueryClient } from "../../test/queryClient";
 
 const SESSION = {

@@ -6,6 +6,7 @@ import { App } from "../../App";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
 import { WORKSPACE } from "../../test/fixtures";
+import "../../test/pages";
 import { createTestQueryClient } from "../../test/queryClient";
 import type { ImportProfile, JobRead, SettingsOverview } from "./api";
 

@@ -6,6 +6,7 @@ import { App } from "./App";
 import { NAV_ITEMS } from "./components/nav";
 import { routes } from "./routes";
 import { AUTHED, HEALTH, json, stubApi } from "./test/fetchStub";
+import "./test/pages";
 import { createTestQueryClient } from "./test/queryClient";
 
 function renderAt(path: string) {
@@ -45,13 +46,13 @@ describe("App shell", () => {
     expect(await screen.findByText("API ok (v0.1.0)")).toBeInTheDocument();
   });
 
-  it("navigates between placeholder pages", async () => {
+  it("navigates between pages", async () => {
     stubAuthed();
     renderAt("/");
     await userEvent.click(await screen.findByRole("link", { name: "Research" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Research" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Research" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Settings" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
   });
 
   it("keeps the report currency in nav links (URL only)", async () => {
