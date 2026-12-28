@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useHealth } from "../../api/health";
 import { useDateRangeParams, type RangePreset } from "../../shared/dateRange";
-import { InputError } from "../../shared/errors";
+import { queryState } from "../../shared/asyncState";
 import { useReportCurrency } from "../../shared/reportCurrency";
 import { buildAlerts } from "./alerts";
 import { useCashFlow, useNetWorth, useReconciliations } from "./api";
@@ -45,15 +45,15 @@ export function OverviewPage() {
   const recon = useReconciliations();
   const health = useHealth();
   const alerts = buildAlerts(cashFlow.data, netWorth.data, recon.results);
-  const cfPending = valid && (!ready || cashFlow.isPending);
-  const cfError = valid
-    ? cashFlow.error
-    : new InputError("Choose a start date on or before the end date.");
+  const cashFlowState = queryState(
+    cashFlow,
+    valid ? null : "Choose a start date on or before the end date.",
+  );
+  const netWorthState = queryState(netWorth);
   let apiStatus: string;
   if (health.isPending) apiStatus = "Checking API...";
   else if (health.isError) apiStatus = "API unavailable";
   else apiStatus = `API ${health.data.status} (v${health.data.version})`;
-  const nwPending = !ready || netWorth.isPending;
 
   return (
     <section aria-labelledby="overview-title">
@@ -64,28 +64,24 @@ export function OverviewPage() {
         </p>
       </header>
       <div className="overview-grid">
-        <NetWorthCard report={netWorth.data} isPending={nwPending} error={netWorth.error} />
-        <SavingsRateCard report={cashFlow.data} isPending={cfPending} error={cfError} />
+        <NetWorthCard state={netWorthState} />
+        <SavingsRateCard state={cashFlowState} />
         <CashFlowTrend
-          report={cashFlow.data}
-          isPending={cfPending}
-          error={cashFlow.error}
+          state={cashFlowState}
           range={range}
-          validRange={valid}
           onRangeChange={setRange}
           presets={presetsFor(today)}
         />
         <DataQualityAlerts
           alerts={alerts}
-          loading={cfPending || nwPending || recon.results.some((r) => r.isPending)}
+          loading={
+            cashFlowState.status === "pending" ||
+            netWorthState.status === "pending" ||
+            recon.results.some((r) => r.isPending)
+          }
           reconciliationFailed={recon.failed || recon.results.some((r) => r.isError)}
         />
-        <BalancesTable
-          report={netWorth.data}
-          isPending={nwPending}
-          error={netWorth.error}
-          reconciliations={recon.results}
-        />
+        <BalancesTable state={netWorthState} reconciliations={recon.results} />
       </div>
       <p role="status" className="muted page-foot">
         {apiStatus}

@@ -1,5 +1,7 @@
 import { useState, type SyntheticEvent } from "react";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { QueryContent } from "../../shared/ui/QuerySection";
 import {
   useAccounts,
   useCreateAccount,
@@ -160,33 +162,36 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
       <div className="import-columns">
         <div>
           <h3>1. Account</h3>
-          {accounts.isPending && <p className="muted">Loading accounts…</p>}
-          {accounts.isError && (
-            <p role="alert" className="error">
-              Could not load accounts: {errorText(accounts.error)}
-            </p>
-          )}
-          {accounts.isSuccess && statementAccounts.length === 0 && !addingAccount && (
-            <p className="muted">No accounts yet. Create one to import into.</p>
-          )}
-          {accounts.isSuccess && statementAccounts.length > 0 && (
-            <label>
-              Account
-              <select
-                value={accountId}
-                onChange={(e) => {
-                  setAccountId(e.target.value);
-                }}
-              >
-                <option value="">Select an account…</option>
-                {statementAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.label} ({a.currency ?? "no currency"})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <QueryContent
+            state={queryState(accounts)}
+            loading={<p className="muted">Loading accounts…</p>}
+            errorPrefix="Could not load accounts"
+          >
+            {() =>
+              statementAccounts.length === 0 ? (
+                !addingAccount && (
+                  <p className="muted">No accounts yet. Create one to import into.</p>
+                )
+              ) : (
+                <label>
+                  Account
+                  <select
+                    value={accountId}
+                    onChange={(e) => {
+                      setAccountId(e.target.value);
+                    }}
+                  >
+                    <option value="">Select an account…</option>
+                    {statementAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.label} ({a.currency ?? "no currency"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            }
+          </QueryContent>
           {addingAccount ? (
             <AccountForm
               onCreated={(id) => {
@@ -211,34 +216,35 @@ export function NewImportForm({ onUploaded }: { onUploaded: (created: ImportCrea
 
         <form aria-label="Upload statement" onSubmit={onSubmit}>
           <h3>2. Import profile and file</h3>
-          {profiles.isPending && <p className="muted">Loading profiles…</p>}
-          {profiles.isError && (
-            <p role="alert" className="error">
-              Could not load import profiles: {errorText(profiles.error)}
-            </p>
-          )}
-          {profiles.isSuccess && profiles.data.length === 0 && (
-            // TODO(WI-24): import profile editor in Settings; profiles are created via the API today.
-            <p className="muted">No import profiles yet. Create one through the API first.</p>
-          )}
-          {profiles.isSuccess && profiles.data.length > 0 && (
-            <label>
-              Import profile
-              <select
-                value={profileId}
-                onChange={(e) => {
-                  setProfileId(e.target.value);
-                }}
-              >
-                <option value="">Select a profile…</option>
-                {profiles.data.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} v{p.version} ({p.format.toUpperCase()})
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <QueryContent
+            state={queryState(profiles)}
+            loading={<p className="muted">Loading profiles…</p>}
+            errorPrefix="Could not load import profiles"
+          >
+            {(items) =>
+              items.length === 0 ? (
+                // TODO(WI-24): import profile editor in Settings; profiles are created via the API today.
+                <p className="muted">No import profiles yet. Create one through the API first.</p>
+              ) : (
+                <label>
+                  Import profile
+                  <select
+                    value={profileId}
+                    onChange={(e) => {
+                      setProfileId(e.target.value);
+                    }}
+                  >
+                    <option value="">Select a profile…</option>
+                    {items.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} v{p.version} ({p.format.toUpperCase()})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            }
+          </QueryContent>
           <label>
             Statement file
             <input

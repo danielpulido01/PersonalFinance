@@ -6,7 +6,9 @@ import {
   useWatchlist,
   type WatchlistItem,
 } from "./api";
+import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
+import { QueryContent } from "../../shared/ui/QuerySection";
 
 function IssuerRow({ item }: { item: WatchlistItem }) {
   const sync = useSyncIssuer();
@@ -102,33 +104,32 @@ export function Watchlist() {
           {errorText(add.error)}
         </p>
       )}
-      {watchlist.isPending && <p>Loading watchlist…</p>}
-      {watchlist.isError && (
-        <p role="alert" className="error">
-          {errorText(watchlist.error)}
-        </p>
-      )}
-      {watchlist.data?.length === 0 && <p>No issuers yet. Add one by CIK or ticker.</p>}
-      {watchlist.data && watchlist.data.length > 0 && (
-        <div className="table-scroll">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Issuer</th>
-                <th scope="col">Ticker</th>
-                <th scope="col">CIK</th>
-                <th scope="col">Last synced</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {watchlist.data.map((item) => (
-                <IssuerRow key={item.cik} item={item} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <QueryContent state={queryState(watchlist)} loading={<p>Loading watchlist…</p>}>
+        {(items) =>
+          items.length === 0 ? (
+            <p>No issuers yet. Add one by CIK or ticker.</p>
+          ) : (
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Issuer</th>
+                    <th scope="col">Ticker</th>
+                    <th scope="col">CIK</th>
+                    <th scope="col">Last synced</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <IssuerRow key={item.cik} item={item} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        }
+      </QueryContent>
     </section>
   );
 }

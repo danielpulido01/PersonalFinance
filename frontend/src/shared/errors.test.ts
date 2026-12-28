@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../api/client";
-import { InputError, errorText } from "./errors";
+import { errorText } from "./errors";
 
 const refused = new ApiError(429, { code: "rate_limited", message: "Synthetic refusal." });
 
@@ -12,8 +12,7 @@ describe("errorText", () => {
     expect(errorText(refused, { byCode: { other: "Wait." } })).toBe("Synthetic refusal.");
   });
 
-  it("shows the message of refused input, but not of an unexpected error", () => {
-    expect(errorText(new InputError("Choose a date."))).toBe("Choose a date.");
+  it("does not show the message of an unexpected error", () => {
     expect(errorText(new TypeError("x is undefined"))).toBe("Something went wrong.");
     expect(errorText(null, { fallback: "Login failed." })).toBe("Login failed.");
   });

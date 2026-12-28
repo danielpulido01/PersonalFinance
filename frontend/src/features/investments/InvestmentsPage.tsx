@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useDateRangeParams } from "../../shared/dateRange";
-import { InputError } from "../../shared/errors";
+import { queryState } from "../../shared/asyncState";
 import { useReportCurrency } from "../../shared/reportCurrency";
 import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { AllocationCard } from "./AllocationCard";
@@ -31,12 +31,11 @@ export function InvestmentsPage() {
 
   const holdings = useHoldings(period.end, currency, ready);
   const performance = usePerformance(period.start, period.end, currency, ready);
-  const waiting = !ready || currency === null;
-  const hPending = waiting || holdings.isPending;
-  const pPending = valid && (waiting || performance.isPending);
-  const pError = valid
-    ? performance.error
-    : new InputError("Choose a start date before the end date.");
+  const holdingsState = queryState(holdings);
+  const performanceState = queryState(
+    performance,
+    valid ? null : "Choose a start date before the end date.",
+  );
   const symbols = useMemo(
     () =>
       new Map(
@@ -69,18 +68,13 @@ export function InvestmentsPage() {
         </p>
       )}
       <div className="overview-grid">
-        <PortfolioValueCard report={holdings.data} isPending={hPending} error={holdings.error} />
-        <FlowsGainCard report={performance.data} isPending={pPending} error={pError} />
-        <HoldingsTable report={holdings.data} isPending={hPending} error={holdings.error} />
-        <CashTable report={holdings.data} isPending={hPending} error={holdings.error} />
-        <AllocationCard
-          allocation={performance.data?.allocation}
-          currency={performance.data?.report_currency}
-          isPending={pPending}
-          error={pError}
-        />
-        <PerformanceCard report={performance.data} isPending={pPending} error={pError} />
-        <PnlCard report={performance.data} symbols={symbols} isPending={pPending} error={pError} />
+        <PortfolioValueCard state={holdingsState} />
+        <FlowsGainCard state={performanceState} />
+        <HoldingsTable state={holdingsState} />
+        <CashTable state={holdingsState} />
+        <AllocationCard state={performanceState} />
+        <PerformanceCard state={performanceState} />
+        <PnlCard state={performanceState} symbols={symbols} />
       </div>
       {/* TODO(WI-S03): deeper returns (MWR/XIRR, volatility, drawdown, benchmark) plug in here. */}
     </section>

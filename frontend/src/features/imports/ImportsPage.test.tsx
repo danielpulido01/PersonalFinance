@@ -330,6 +330,28 @@ describe("Imports wizard: preview and decisions", () => {
     expect(await screen.findByText(/The review changed since it was loaded/)).toBeInTheDocument();
   });
 
+  it("keeps the review and its decisions when it cannot be reloaded", async () => {
+    const user = userEvent.setup();
+    let approved = false;
+    const failure = (code: string, status: number) =>
+      json({ code, message: "Synthetic failure.", field: null, request_id: null }, status);
+    stubApi({
+      ...reviewHandlers(() => {
+        approved = true;
+        return failure("fx_rate_required", 422);
+      }),
+      [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
+        approved ? failure("boom", 500) : json(detail()),
+    });
+    renderPage(`/imports?import=${IMPORT_ID}`);
+    const decision = () => screen.findByRole("combobox", { name: "Decision for row 4" });
+    await user.selectOptions(await decision(), "accept");
+    await user.click(screen.getByRole("button", { name: /Approve and post/ }));
+    expect(await screen.findByText(/^Could not load the import: Synthetic/)).toBeInTheDocument();
+    expect(await decision()).toHaveValue("accept");
+    expect(screen.getByText(/^Approval failed/)).toBeInTheDocument();
+  });
+
   it("asks for a recorded FX rate when the API requires one", async () => {
     const user = userEvent.setup();
     stubApi(
