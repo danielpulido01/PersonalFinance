@@ -29,7 +29,6 @@ class Converted:
     rate_ids: tuple[uuid.UUID, ...] = ()
     rate_date: date | None = None
     reason: str | None = None
-    pair: str | None = None
 
 
 class PresentationFx:
@@ -43,14 +42,13 @@ class PresentationFx:
             return Converted(value, Quality.OK)
         result = self._fx.convert(value, from_ccy, to_ccy, as_of)
         if result.amount is None:
-            return Converted(None, Quality.MISSING_FX, reason=str(result.missing), pair=result.pair)
+            return Converted(None, Quality.MISSING_FX, reason=str(result.missing))
         return Converted(
             result.amount,
             Quality.STALE_FX if result.is_stale else Quality.OK,
             rate_ids=result.observation_ids,
             rate_date=result.rate_date,
             reason="stale" if result.is_stale else None,
-            pair=result.pair,
         )
 
     def posting(self, posting: PostingRow, sign: int, report_currency: str) -> Converted:

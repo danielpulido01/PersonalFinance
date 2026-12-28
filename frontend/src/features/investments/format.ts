@@ -119,8 +119,3 @@ export function periodPresets(today: Date): RangePreset[] {
     { label: "YTD", range: { start: isoDate(new Date(today.getFullYear() - 1, 11, 31)), end } },
   ];
 }
-
-/** A string field of a loosely typed API record (missing or non-string -> fallback). */
-export function str(value: unknown, fallback = ""): string {
-  return typeof value === "string" ? value : fallback;
-}

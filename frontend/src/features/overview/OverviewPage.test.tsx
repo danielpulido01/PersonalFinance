@@ -400,7 +400,12 @@ describe("overview helpers", () => {
   });
 
   it("tells a stale price from a stale FX rate and from a missing price", () => {
-    const market = { kind: "market_value", account_id: CHECKING_ID, date: "2026-03-31", count: 1 };
+    const market = {
+      kind: "market_value" as const,
+      account_id: CHECKING_ID,
+      date: "2026-03-31",
+      count: 1,
+    };
     const stale = {
       ...market,
       reason: "stale_price",

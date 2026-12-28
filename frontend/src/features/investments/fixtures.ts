@@ -87,6 +87,22 @@ export const CASH_CRC = holding({
   market_value: "100.00000000",
 });
 
+const COVERAGE: HoldingsReport["data_coverage"] = {
+  policy_version: "valuation-v1",
+  status: "complete",
+  lines_total: 4,
+  lines_valued: 4,
+  lines_missing: 0,
+  lines_stale: 0,
+  known_total: "1100.00000000",
+  known_holdings: "610.00000000",
+  known_cash: "490.00000000",
+  total: "1100.00000000",
+  missing_inputs: [],
+  stale_inputs: [],
+  discrepancies: [],
+};
+
 export function holdings(over: Partial<HoldingsReport> = {}): HoldingsReport {
   return {
     as_of: "2026-03-31",
@@ -98,7 +114,7 @@ export function holdings(over: Partial<HoldingsReport> = {}): HoldingsReport {
     known_holdings: "610.00000000",
     known_cash: "490.00000000",
     total: "1100.00000000",
-    data_coverage: { lines_total: 4, lines_valued: 4, lines_missing: 0, lines_stale: 0 },
+    data_coverage: COVERAGE,
     missing_inputs: [],
     items: [holding({}), SEC_B_EUR, CASH_USD, CASH_CRC],
     run_id: null,
@@ -108,13 +124,25 @@ export function holdings(over: Partial<HoldingsReport> = {}): HoldingsReport {
 
 /** One security has no price: partial valuation, no total. */
 export function partialHoldings(): HoldingsReport {
+  const missing_inputs: HoldingsReport["missing_inputs"] = [
+    { kind: "price", instrument_id: INST_B, reason: "no_observation" },
+  ];
   return holdings({
     status: "partial",
     total: null,
     known_total: "990.00000000",
     known_holdings: "500.00000000",
-    data_coverage: { lines_total: 4, lines_valued: 3, lines_missing: 1, lines_stale: 0 },
-    missing_inputs: [{ kind: "price", instrument_id: INST_B, reason: "no_observation" }],
+    data_coverage: {
+      ...COVERAGE,
+      status: "partial",
+      lines_valued: 3,
+      lines_missing: 1,
+      known_total: "990.00000000",
+      known_holdings: "500.00000000",
+      total: null,
+      missing_inputs,
+    },
+    missing_inputs,
     items: [
       holding({}),
       holding({
@@ -149,7 +177,24 @@ export function performance(over: Partial<PerformanceReport> = {}): PerformanceR
     calculation_version: "portfolio-analytics-v1",
     status: "complete",
     input_manifest_hash: "synthetic-hash",
-    data_coverage: {},
+    data_coverage: {
+      status: "complete",
+      start_valuation: "complete",
+      end_valuation: "complete",
+      start_value_reason: null,
+      end_value_reason: null,
+      external_flows: 2,
+      external_flows_unknown: 0,
+      flow_dates: 1,
+      twr: "available",
+      twr_missing_dates: [],
+      allocation_coverage: "complete",
+      allocation_excluded_lines: 0,
+      disposals: 1,
+      disposals_known: 1,
+      positions: 2,
+      positions_with_known_unrealized: 2,
+    },
     missing_inputs: [],
     start_value: {
       date: "2025-12-31",
@@ -334,6 +379,17 @@ export function partialPerformance(): PerformanceReport {
   return {
     ...base,
     status: "partial",
+    data_coverage: {
+      ...base.data_coverage,
+      status: "partial",
+      end_valuation: "partial",
+      end_value_reason: "valuation_partial",
+      twr: "unavailable",
+      twr_missing_dates: ["2026-02-15"],
+      allocation_coverage: "partial",
+      allocation_excluded_lines: 1,
+      positions_with_known_unrealized: 1,
+    },
     end_value: {
       ...base.end_value,
       value: null,

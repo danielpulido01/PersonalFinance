@@ -1257,9 +1257,7 @@ export interface components {
             /** Denominator */
             denominator: string | null;
             /** Excluded */
-            excluded: {
-                [key: string]: unknown;
-            }[];
+            excluded: components["schemas"]["ExcludedLineRead"][];
             /** Items */
             items: components["schemas"]["AllocationItemRead"][];
             /** Method */
@@ -1585,7 +1583,7 @@ export interface components {
             /** Items */
             items: components["schemas"]["CashFlowItem"][];
             /** Missing Inputs */
-            missing_inputs: components["schemas"]["MissingInput"][];
+            missing_inputs: (components["schemas"]["FinanceMissingFxRate"] | components["schemas"]["MissingOpeningBalance"] | components["schemas"]["MissingMarketValue"] | components["schemas"]["MissingClassification"])[];
             /** Monthly */
             monthly: components["schemas"]["MonthTotals"][];
             /**
@@ -2188,6 +2186,23 @@ export interface components {
              */
             text: string;
         };
+        /** ExcludedLineRead */
+        ExcludedLineRead: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "security" | "cash";
+            /** Reason */
+            reason: string | null;
+        };
         /** FactVersionRead */
         FactVersionRead: {
             /** Accession */
@@ -2289,6 +2304,52 @@ export interface components {
             report_period_end: string | null;
             /** Source Url */
             source_url: string;
+        };
+        /** FinanceMissingFxRate */
+        FinanceMissingFxRate: {
+            /** Account Id */
+            account_id?: string | null;
+            /**
+             * Count
+             * @description How many postings/items this affects.
+             * @default 1
+             */
+            count: number;
+            /**
+             * Currency Pair
+             * @description e.g. CRC/USD (from/to)
+             */
+            currency_pair: string;
+            /**
+             * Date
+             * Format: date
+             * @description The day the rate was needed for
+             */
+            date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fx_rate";
+            /**
+             * Rate Date
+             * @description Date of a stale rate.
+             */
+            rate_date?: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** FlaggedLine */
+        FlaggedLine: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Flag */
+            flag: string;
+            /** Instrument Id */
+            instrument_id: string | null;
         };
         /**
          * FlowGroup
@@ -2546,10 +2607,7 @@ export interface components {
             as_of: string;
             /** Calculation Version */
             calculation_version: string;
-            /** Data Coverage */
-            data_coverage: {
-                [key: string]: unknown;
-            };
+            data_coverage: components["schemas"]["ValuationCoverage"];
             /** Input Manifest Hash */
             input_manifest_hash: string;
             /** Items */
@@ -2570,9 +2628,7 @@ export interface components {
              */
             known_total: string;
             /** Missing Inputs */
-            missing_inputs: {
-                [key: string]: unknown;
-            }[];
+            missing_inputs: (components["schemas"]["MissingPrice"] | components["schemas"]["MissingFxRate"])[];
             /** Report Currency */
             report_currency: string;
             /** Run Id */
@@ -3478,44 +3534,164 @@ export interface components {
             /** Values */
             values: components["schemas"]["AnnualValueRead"][];
         };
-        /** MissingInput */
-        MissingInput: {
-            /** Account Id */
-            account_id?: string | null;
+        /** MissingClassification */
+        MissingClassification: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
             /**
              * Count
              * @description How many postings/items this affects.
              * @default 1
              */
             count: number;
+            /** Date */
+            date?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "classification";
+            /** Reason */
+            reason: string;
+        };
+        /** MissingFlowAmount */
+        MissingFlowAmount: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Entry Id
+             * Format: uuid
+             */
+            entry_id: string;
+            /**
+             * Fx Reason
+             * @description Why the rate is missing; only present when a rate is what is missing
+             */
+            fx_reason?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "external_flow";
+            /** Reason */
+            reason: string | null;
+        };
+        /** MissingFxRate */
+        MissingFxRate: {
             /**
              * Currency Pair
              * @description e.g. CRC/USD (from/to)
              */
-            currency_pair?: string | null;
+            currency_pair: string;
+            /**
+             * Date
+             * Format: date
+             * @description The day the rate was needed for
+             */
+            date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fx_rate";
+            /** Reason */
+            reason: string;
+        };
+        /** MissingMarketValue */
+        MissingMarketValue: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Count
+             * @description How many postings/items this affects.
+             * @default 1
+             */
+            count: number;
             /** Date */
             date?: string | null;
             /**
              * Instrument Id
-             * @description The holding, for kind market_value.
+             * @description The holding; null when the whole account has no value.
              */
             instrument_id?: string | null;
             /**
-             * Kind
-             * @description fx_rate / opening_balance / market_value / classification
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
              */
-            kind: string;
+            kind: "market_value";
             /**
              * Price Date
              * @description Date of a stale price.
              */
             price_date?: string | null;
-            /** Rate Date */
-            rate_date?: string | null;
             /** Reason */
             reason: string;
             /** Symbol */
             symbol?: string | null;
+        };
+        /** MissingOpeningBalance */
+        MissingOpeningBalance: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Count
+             * @description How many postings/items this affects.
+             * @default 1
+             */
+            count: number;
+            /** Date */
+            date?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "opening_balance";
+            /** Reason */
+            reason: string;
+        };
+        /** MissingPrice */
+        MissingPrice: {
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "price";
+            /** Reason */
+            reason: string;
+        };
+        /** MissingTradeFxRate */
+        MissingTradeFxRate: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "trade_fx";
+            /** Pair */
+            pair: string;
+            /** Reason */
+            reason: string;
         };
         /** ModelInfo */
         ModelInfo: {
@@ -3628,7 +3804,7 @@ export interface components {
             /** Items */
             items: components["schemas"]["NetWorthItem"][];
             /** Missing Inputs */
-            missing_inputs: components["schemas"]["MissingInput"][];
+            missing_inputs: (components["schemas"]["FinanceMissingFxRate"] | components["schemas"]["MissingOpeningBalance"] | components["schemas"]["MissingMarketValue"] | components["schemas"]["MissingClassification"])[];
             /**
              * Report
              * @enum {string}
@@ -3725,6 +3901,56 @@ export interface components {
             /** Series Id */
             series_id?: string | null;
         };
+        /** PerformanceCoverage */
+        PerformanceCoverage: {
+            /**
+             * Allocation Coverage
+             * @enum {string}
+             */
+            allocation_coverage: "complete" | "partial";
+            /** Allocation Excluded Lines */
+            allocation_excluded_lines: number;
+            /** Disposals */
+            disposals: number;
+            /** Disposals Known */
+            disposals_known: number;
+            /**
+             * End Valuation
+             * @enum {string}
+             */
+            end_valuation: "complete" | "partial";
+            /** End Value Reason */
+            end_value_reason: string | null;
+            /** External Flows */
+            external_flows: number;
+            /** External Flows Unknown */
+            external_flows_unknown: number;
+            /** Flow Dates */
+            flow_dates: number;
+            /** Positions */
+            positions: number;
+            /** Positions With Known Unrealized */
+            positions_with_known_unrealized: number;
+            /**
+             * Start Valuation
+             * @enum {string}
+             */
+            start_valuation: "complete" | "partial";
+            /** Start Value Reason */
+            start_value_reason: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            /**
+             * Twr
+             * @enum {string}
+             */
+            twr: "available" | "unavailable";
+            /** Twr Missing Dates */
+            twr_missing_dates: string[];
+        };
         /** PerformanceMetricRead */
         PerformanceMetricRead: {
             /** Method */
@@ -3739,6 +3965,58 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** PerformanceMissingFxRate */
+        PerformanceMissingFxRate: {
+            /**
+             * Currency Pair
+             * @description e.g. CRC/USD (from/to)
+             */
+            currency_pair: string;
+            /**
+             * Date
+             * Format: date
+             * @description The day the rate was needed for
+             */
+            date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fx_rate";
+            /** Reason */
+            reason: string;
+            /**
+             * Valuation
+             * @enum {string}
+             */
+            valuation: "start" | "end";
+        };
+        /** PerformanceMissingPrice */
+        PerformanceMissingPrice: {
+            /**
+             * As Of
+             * Format: date
+             * @description Date of that valuation
+             */
+            as_of: string;
+            /**
+             * Instrument Id
+             * Format: uuid
+             */
+            instrument_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "price";
+            /** Reason */
+            reason: string;
+            /**
+             * Valuation
+             * @enum {string}
+             */
+            valuation: "start" | "end";
+        };
         /** PerformanceRead */
         PerformanceRead: {
             absolute_gain: components["schemas"]["PerformanceMetricRead"];
@@ -3750,10 +4028,7 @@ export interface components {
             as_of: string;
             /** Calculation Version */
             calculation_version: string;
-            /** Data Coverage */
-            data_coverage: {
-                [key: string]: unknown;
-            };
+            data_coverage: components["schemas"]["PerformanceCoverage"];
             /** Denominators */
             denominators: components["schemas"]["DenominatorRead"][];
             /**
@@ -3766,9 +4041,7 @@ export interface components {
             /** Input Manifest Hash */
             input_manifest_hash: string;
             /** Missing Inputs */
-            missing_inputs: {
-                [key: string]: unknown;
-            }[];
+            missing_inputs: (components["schemas"]["PerformanceMissingPrice"] | components["schemas"]["PerformanceMissingFxRate"] | components["schemas"]["MissingFlowAmount"] | components["schemas"]["MissingTradeFxRate"])[];
             modified_dietz: components["schemas"]["DietzRead"];
             pnl: components["schemas"]["PnlRead"];
             /** Report Currency */
@@ -4636,6 +4909,64 @@ export interface components {
             /** Unmatched Rows */
             unmatched_rows: components["schemas"]["UnmatchedRowRead"][];
         };
+        /** StoredMissingFxRate */
+        StoredMissingFxRate: {
+            /**
+             * Currency Pair
+             * @description e.g. CRC/USD (from/to)
+             */
+            currency_pair: string;
+            /**
+             * Date
+             * Format: date
+             * @description The day the rate was needed for
+             */
+            date: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fx_rate";
+            /**
+             * Reason
+             * @description Absent in runs that did not record it
+             */
+            reason?: string | null;
+        };
+        /**
+         * StoredValuationCoverage
+         * @description The coverage stored with a run. What an old run did not store is absent (unknown, not 0).
+         */
+        StoredValuationCoverage: {
+            /** Discrepancies */
+            discrepancies?: components["schemas"]["FlaggedLine"][] | null;
+            /** Known Cash */
+            known_cash?: string | null;
+            /** Known Holdings */
+            known_holdings?: string | null;
+            /** Known Total */
+            known_total?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["ValuationLineDetail"][] | null;
+            /** Lines Missing */
+            lines_missing?: number | null;
+            /** Lines Stale */
+            lines_stale?: number | null;
+            /** Lines Total */
+            lines_total?: number | null;
+            /** Lines Valued */
+            lines_valued?: number | null;
+            /** Missing Inputs */
+            missing_inputs?: (components["schemas"]["MissingPrice"] | components["schemas"]["StoredMissingFxRate"])[] | null;
+            /** Policy Version */
+            policy_version?: string | null;
+            /** Stale Inputs */
+            stale_inputs?: components["schemas"]["FlaggedLine"][] | null;
+            /** Status */
+            status?: ("complete" | "partial") | null;
+            /** Total */
+            total?: string | null;
+        };
         /** SubPeriodRead */
         SubPeriodRead: {
             /**
@@ -4931,6 +5262,50 @@ export interface components {
             /** Value */
             value: string | null;
         };
+        /** ValuationCoverage */
+        ValuationCoverage: {
+            /** Discrepancies */
+            discrepancies: components["schemas"]["FlaggedLine"][];
+            /**
+             * Known Cash
+             * @example 1234.56
+             */
+            known_cash: string;
+            /**
+             * Known Holdings
+             * @example 1234.56
+             */
+            known_holdings: string;
+            /**
+             * Known Total
+             * @example 1234.56
+             */
+            known_total: string;
+            /** Lines Missing */
+            lines_missing: number;
+            /** Lines Stale */
+            lines_stale: number;
+            /** Lines Total */
+            lines_total: number;
+            /** Lines Valued */
+            lines_valued: number;
+            /** Missing Inputs */
+            missing_inputs: (components["schemas"]["MissingPrice"] | components["schemas"]["MissingFxRate"])[];
+            /** Policy Version */
+            policy_version: string;
+            /** Stale Inputs */
+            stale_inputs: components["schemas"]["FlaggedLine"][];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "partial";
+            /**
+             * Total
+             * @description Null unless every line is valued
+             */
+            total: string | null;
+        };
         /** ValuationCreate */
         ValuationCreate: {
             /**
@@ -4972,6 +5347,48 @@ export interface components {
             /** Reporting Value */
             reporting_value: string | null;
         };
+        /**
+         * ValuationLineDetail
+         * @description The inputs one line of a stored run was valued with.
+         */
+        ValuationLineDetail: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Flags */
+            flags: string[];
+            /** Fx Observation Ids */
+            fx_observation_ids: string[];
+            /** Fx Rate */
+            fx_rate: string | null;
+            /** Fx Rate Date */
+            fx_rate_date: string | null;
+            /** Instrument Id */
+            instrument_id: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "security" | "cash";
+            /** Price */
+            price: string | null;
+            /** Price Date */
+            price_date: string | null;
+            /** Price Id */
+            price_id: string | null;
+            /** Price Source */
+            price_source: string | null;
+            /** Quantity */
+            quantity: string | null;
+            quantity_check: components["schemas"]["ComparisonRead"] | null;
+            /** Quantity Source */
+            quantity_source: ("snapshot" | "snapshot_rollforward" | "ledger") | null;
+            /** Snapshot Id */
+            snapshot_id: string | null;
+            value_check: components["schemas"]["ComparisonRead"] | null;
+        };
         /** ValuationRunRead */
         ValuationRunRead: {
             /**
@@ -4981,10 +5398,7 @@ export interface components {
             as_of: string;
             /** Computed At */
             computed_at: string | null;
-            /** Coverage */
-            coverage: {
-                [key: string]: unknown;
-            };
+            coverage: components["schemas"]["StoredValuationCoverage"];
             /**
              * Id
              * Format: uuid

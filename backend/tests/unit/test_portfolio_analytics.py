@@ -138,7 +138,7 @@ def test_unknown_flow_blocks_gain_twr_and_dietz() -> None:
     assert r.gain.reason == FLOW_UNKNOWN
     assert r.twr.reason == FLOW_UNKNOWN
     assert r.modified_dietz.reason == FLOW_UNKNOWN
-    assert any(m["kind"] == "external_flow" for m in r.missing_inputs)
+    assert any(m.kind == "external_flow" for m in r.missing_inputs)
 
 
 # ------------------------------------------------------------------------- returns

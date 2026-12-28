@@ -40,10 +40,16 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
+from app.core.missing_inputs import (
+    FinanceMissingFxRate,
+    FinanceMissingInput,
+    MissingClassification,
+    MissingMarketValue,
+    MissingOpeningBalance,
+)
 from app.core.money import DecimalStr
 from app.finance.conversion import PresentationFx
 from app.finance.envelope import (
-    MissingInput,
     Quality,
     ReportEnvelope,
     ReportStatus,
@@ -201,7 +207,7 @@ def _investment_item(
     fx: PresentationFx,
     report_currency: str,
     as_of: date,
-) -> tuple[NetWorthItem, list[MissingInput]]:
+) -> tuple[NetWorthItem, list[FinanceMissingInput]]:
     """The holdings of one account priced in one currency, and what is missing or stale."""
     priced = [(mv, mv.value) for mv in held if mv.value is not None]
     # One currency and one date, so every holding gets the same rate; converting each one keeps
@@ -213,8 +219,8 @@ def _investment_item(
     unpriced = [mv for mv in held if mv.value is None]
     stale = [mv for mv, _ in priced if mv.stale]
 
-    missing = [
-        MissingInput(
+    missing: list[FinanceMissingInput] = [
+        MissingMarketValue(
             kind="market_value",
             reason=mv.reason or Quality.STALE_PRICE.value,
             account_id=account.id,
@@ -227,11 +233,11 @@ def _investment_item(
     ]
     if fx_gap is not None:
         missing.append(
-            MissingInput(
+            FinanceMissingFxRate(
                 kind="fx_rate",
                 reason=fx_gap.reason or "missing",
                 account_id=account.id,
-                currency_pair=fx_gap.pair,
+                currency_pair=f"{currency}/{report_currency}",
                 date=as_of,
                 rate_date=fx_gap.rate_date,
             )
@@ -288,7 +294,7 @@ def net_worth_report(
     carrying: dict[uuid.UUID, list[_Balance]] = {}
 
     items: list[NetWorthItem] = []
-    missing: list[MissingInput] = []
+    missing: list[FinanceMissingInput] = []
     used_postings: list[uuid.UUID] = []
     used_accounts: set[uuid.UUID] = set()
     price_ids: set[str] = set()
@@ -342,7 +348,7 @@ def net_worth_report(
                 )
             )
             missing.append(
-                MissingInput(
+                MissingMarketValue(
                     kind="market_value",
                     reason="market_value_unavailable",
                     account_id=account.id,
@@ -364,7 +370,7 @@ def net_worth_report(
                 )
             )
             missing.append(
-                MissingInput(
+                MissingOpeningBalance(
                     kind="opening_balance",
                     reason="missing_opening_balance",
                     account_id=account.id,
@@ -379,7 +385,7 @@ def net_worth_report(
             if section == "unreconciled" and bal.total != 0:
                 quality, reason = Quality.UNRECONCILED, "suspense_unreconciled"
                 missing.append(
-                    MissingInput(
+                    MissingClassification(
                         kind="classification",
                         reason="suspense_unreconciled",
                         account_id=account.id,
@@ -390,11 +396,11 @@ def net_worth_report(
                 quality, reason = Quality.IN_TRANSIT, "transfer_in_transit"
         if conv.value is None or conv.quality is Quality.STALE_FX:
             missing.append(
-                MissingInput(
+                FinanceMissingFxRate(
                     kind="fx_rate",
                     reason=conv.reason or "missing",
                     account_id=account.id,
-                    currency_pair=conv.pair,
+                    currency_pair=f"{bal.currency}/{report_currency}",
                     date=as_of,
                     rate_date=conv.rate_date,
                 )

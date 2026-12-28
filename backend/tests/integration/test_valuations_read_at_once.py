@@ -379,7 +379,7 @@ def _found(seen: Counter[str], result: PerformanceResult, days: list[ValuationRe
     """Count what the random data covers, so that the comparison cannot become empty."""
     for valuation in days:
         seen.update(f for line in valuation.lines for f in line.flags)
-        seen.update(str(m["kind"]) + ":" + m["reason"] for m in valuation.missing_inputs)
+        seen.update(m.kind + ":" + m.reason for m in valuation.missing_inputs)
         seen.update(str(line.quantity_source) for line in valuation.lines)
     seen[f"twr {result.twr.status}"] += 1
     seen[f"twr {result.twr.reason}"] += 1
@@ -427,9 +427,9 @@ def test_performance_matches_a_valuation_per_day(s: Session) -> None:
         "cash_discrepancy",
         "price:no_observation",
         "price:only_future_observations",
-        "fx:no_observation",
-        "fx:only_future_observations",
-        "fx:no_usable_observation",
+        "fx_rate:no_observation",
+        "fx_rate:only_future_observations",
+        "fx_rate:no_usable_observation",
         "snapshot",
         "snapshot_rollforward",
         "ledger",

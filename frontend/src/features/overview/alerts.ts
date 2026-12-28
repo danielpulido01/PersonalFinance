@@ -18,6 +18,13 @@ function labelsOf(
   return map;
 }
 
+type Kind = MissingInput["kind"];
+type InputOf<K extends Kind> = Extract<MissingInput, { kind: K }>;
+
+function isKind<K extends Kind>(input: MissingInput, kind: K): input is InputOf<K> {
+  return input.kind === kind;
+}
+
 function uniq(values: string[]): string[] {
   return [...new Set(values)];
 }
@@ -39,9 +46,11 @@ export function buildAlerts(
     ...(cashFlow?.missing_inputs ?? []).map((m) => ({ source: "cash flow" as const, m })),
     ...(netWorth?.missing_inputs ?? []).map((m) => ({ source: "net worth" as const, m })),
   ];
+  const ofKind = <K extends Kind>(kind: K) =>
+    inputs.flatMap(({ source, m }) => (isKind(m, kind) ? [{ source, m }] : []));
   const alerts: DataQualityAlert[] = [];
 
-  const stale = inputs.filter(({ m }) => m.reason === "stale");
+  const stale = ofKind("fx_rate").filter(({ m }) => m.reason === "stale");
   if (stale.length > 0) {
     alerts.push({
       id: "stale-fx",
@@ -51,13 +60,13 @@ export function buildAlerts(
         stale.map(({ source, m }) => {
           const subject = m.account_id ? ` for ${name(m.account_id)}` : "";
           const rate = m.rate_date ? `latest rate ${m.rate_date}` : "rate date unknown";
-          return `${m.currency_pair ?? "FX"}${subject} (${source}): ${rate}`;
+          return `${m.currency_pair}${subject} (${source}): ${rate}`;
         }),
       ),
     });
   }
 
-  const missingFx = inputs.filter(({ m }) => m.kind === "fx_rate" && m.reason !== "stale");
+  const missingFx = ofKind("fx_rate").filter(({ m }) => m.reason !== "stale");
   if (missingFx.length > 0) {
     const count = missingFx.reduce((n, { m }) => n + m.count, 0);
     alerts.push({
@@ -67,17 +76,17 @@ export function buildAlerts(
       details: uniq(
         missingFx.map(
           ({ source, m }) =>
-            `${m.currency_pair ?? "FX"} on ${m.date ?? "unknown date"} (${source}): ${reasonLabel(m.reason)}`,
+            `${m.currency_pair} on ${m.date} (${source}): ${reasonLabel(m.reason)}`,
         ),
       ),
     });
   }
 
-  const suspense = inputs.filter(({ m }) => m.kind === "classification");
+  const suspense = ofKind("classification");
   if (suspense.length > 0) {
     const perAccount = new Map<string, number>();
     for (const { source, m } of suspense) {
-      const key = m.account_id ?? "";
+      const key = m.account_id;
       if (source === "cash flow") perAccount.set(key, Math.max(perAccount.get(key) ?? 0, m.count));
       else if (!perAccount.has(key)) perAccount.set(key, 0);
     }
@@ -86,14 +95,12 @@ export function buildAlerts(
       severity: "warning",
       title: "Unclassified suspense items need review",
       details: [...perAccount].map(([id, count]) =>
-        count > 0
-          ? `${name(id) || "Suspense"}: ${count} unreconciled item(s)`
-          : `${name(id) || "Suspense"}: non-zero balance`,
+        count > 0 ? `${name(id)}: ${count} unreconciled item(s)` : `${name(id)}: non-zero balance`,
       ),
     });
   }
 
-  const opening = inputs.filter(({ m }) => m.kind === "opening_balance");
+  const opening = ofKind("opening_balance");
   if (opening.length > 0) {
     alerts.push({
       id: "opening-balance",
@@ -103,9 +110,9 @@ export function buildAlerts(
     });
   }
 
-  const holding = (m: MissingInput) =>
+  const holding = (m: InputOf<"market_value">) =>
     m.symbol ? `${m.symbol} (${name(m.account_id)})` : name(m.account_id);
-  const stalePrice = inputs.filter(({ m }) => m.reason === "stale_price");
+  const stalePrice = ofKind("market_value").filter(({ m }) => m.reason === "stale_price");
   if (stalePrice.length > 0) {
     alerts.push({
       id: "stale-price",
@@ -117,7 +124,7 @@ export function buildAlerts(
     });
   }
 
-  const market = inputs.filter(({ m }) => m.kind === "market_value" && m.reason !== "stale_price");
+  const market = ofKind("market_value").filter(({ m }) => m.reason !== "stale_price");
   if (market.length > 0) {
     alerts.push({
       id: "market-value",

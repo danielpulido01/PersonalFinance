@@ -324,7 +324,7 @@ def persist_valuation(session: Session, ws: uuid.UUID, result: ValuationResult) 
         input_manifest_hash=result.input_manifest_hash,
         status=result.status,
         computed_at=datetime.now(UTC),
-        coverage=result.coverage(),
+        coverage=result.stored_coverage(),
     )
     session.add(run)
     session.flush()
