@@ -6,7 +6,7 @@
   methods additionally need ``X-CSRF-Token`` equal to the ``wi_csrf`` cookie *and* to the hash
   stored with the session (synchronizer token delivered as a double-submit cookie).
 * :data:`CurrentWorkspace` - the authenticated owner's workspace, resolved server-side. Private
-  queries must be scoped with :meth:`WorkspaceContext.scope`, never with a client-sent id.
+  queries must be scoped with its id, never with a client-sent id.
 """
 
 from __future__ import annotations
@@ -15,14 +15,12 @@ import hmac
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Any, TypeVar
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import Depends, Request
-from sqlalchemy import Select
 
 from app.auth.service import hash_token, resolve_session
-from app.core.base import WorkspaceScopedMixin
 from app.core.db import DbSession
 from app.core.deps import AppSettings
 from app.core.errors import AppError
@@ -32,8 +30,6 @@ SESSION_COOKIE = "wi_session"
 CSRF_COOKIE = "wi_csrf"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-
-S = TypeVar("S", bound=Select[Any])
 
 
 def _unauthorized() -> AppError:
@@ -105,17 +101,13 @@ CurrentAuth = Annotated[AuthContext, Depends(require_auth)]
 
 @dataclass(frozen=True)
 class WorkspaceContext:
-    """The request's workspace. Use :meth:`scope` on every private query."""
+    """The request's workspace. Every private query is limited to its ``id``."""
 
     id: uuid.UUID
     name: str
     home_currency: str
     book_currency: str
     timezone: str
-
-    def scope(self, stmt: S, model: type[WorkspaceScopedMixin]) -> S:
-        """Restrict ``stmt`` to rows of ``model`` in this workspace."""
-        return stmt.where(model.workspace_id == self.id)
 
 
 def get_current_workspace(auth: CurrentAuth, db: DbSession) -> WorkspaceContext:

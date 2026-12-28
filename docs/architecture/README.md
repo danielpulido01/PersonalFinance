@@ -144,7 +144,7 @@ pure functions compute, and the envelope records exactly which inputs were used
 
 * API: `/api/v1`, errors `{code, message, field, request_id}`, `X-Request-ID` on every response,
   `Cache-Control: no-store`, decimals as strings, dates ISO-8601.
-* Every private query is scoped by the server-side workspace (`WorkspaceContext.scope()`),
+* Every private query is scoped by the server-side workspace (`CurrentWorkspace.id`),
   backed by composite workspace foreign keys.
 * Logs: JSON, request/job ids, codes and counts only; secrets redacted.
 * Versioned policies travel with results: `ledger-2026.1`, `finance-v1`, `valuation-v1`,
