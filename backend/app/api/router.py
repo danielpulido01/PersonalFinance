@@ -16,6 +16,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from app.api import (
+    accounts,
     auth,
     categories,
     finance,
@@ -34,12 +35,12 @@ from app.api import (
     research_macro,
     settings,
     transaction_review,
+    transactions,
     transfers,
     workspace,
 )
 from app.auth.deps import require_auth, verify_origin
 from app.core.errors import error_responses
-from app.ledger import routes as ledger_routes
 
 API_V1_PREFIX = "/api/v1"
 
@@ -67,8 +68,8 @@ api_v1.include_router(workspace.router)
 api_v1.include_router(import_profiles.router)
 api_v1.include_router(research_macro.router)
 api_v1.include_router(market_data.router)
-api_v1.include_router(ledger_routes.accounts_router)
-api_v1.include_router(ledger_routes.transactions_router)
+api_v1.include_router(accounts.router)
+api_v1.include_router(transactions.router)
 api_v1.include_router(research.router)
 api_v1.include_router(imports.router)
 api_v1.include_router(jobs.router)
