@@ -390,7 +390,7 @@ function ReviewPanel({ detail: d, reimport }: { detail: ImportDetail; reimport: 
       )}
       {d.file_error && (
         <p role="alert" className="error">
-          The file could not be processed: {d.file_error}
+          The file could not be processed: {d.file_error_message ?? d.file_error}
         </p>
       )}
       <Counters detail={d} />
