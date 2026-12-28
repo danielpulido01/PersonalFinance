@@ -1,4 +1,4 @@
-"""``/api/v1/accounts`` and ``/api/v1/transactions`` (ledger read + corrections).
+"""``/api/v1/transactions``: posted journal entries and their corrections.
 
 All routes sit behind the authenticated ``api_v1`` router; the workspace comes from the session
 (:data:`CurrentWorkspace`), never from client input. Decimals are strings, dates ISO.
@@ -8,43 +8,29 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Header, Query, Response, status
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import Select, and_, exists, or_, select
-from sqlalchemy.orm import Session, aliased, selectinload
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.api.params import NoNul
 from app.auth.deps import CurrentWorkspace
 from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
 from app.core.read_model import ReadModel
-from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
-from app.ledger.enums import AccountStatus, AccountType, EntryStatus, EntryType
-from app.ledger.models import Account, JournalEntry, Posting
-from app.ledger.opening_balances import post_opening_balance
+from app.ledger.enums import EntryStatus, EntryType
+from app.ledger.models import JournalEntry
+from app.ledger.queries import journal_entries
 from app.ledger.service import correct_entry
 
-accounts_router = APIRouter(prefix="/accounts", tags=["accounts"])
-transactions_router = APIRouter(prefix="/transactions", tags=["transactions"])
+router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
 
-
-def _without_nul(value: str) -> str:
-    if "\x00" in value:
-        raise ValueError("NUL characters are not allowed")  # PostgreSQL text cannot hold them
-    return value
-
-
-NoNul = AfterValidator(_without_nul)
-Label = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120), NoNul
-]
 ReasonCode = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,64}$")]
 IdempotencyKey = Annotated[
     str,
@@ -58,111 +44,6 @@ IdempotencyKey = Annotated[
 ]
 
 _ERRORS = error_responses(404, 409)
-
-
-# --------------------------------------------------------------------------- accounts
-
-
-class OpeningBalanceIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    amount: MoneyStr = Field(
-        description="Natural sign: positive = money held (asset) or owed (liability)."
-    )
-    effective_date: date
-    fx_rate_id: uuid.UUID | None = Field(
-        default=None, description="Recorded rate, required when currency != book currency."
-    )
-
-
-class AccountCreate(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "examples": [
-                {
-                    "label": "Synthetic checking USD",
-                    "type": "asset",
-                    "subtype": "checking",
-                    "currency": "USD",
-                    "opening_balance": {"amount": "1000.00", "effective_date": "2026-01-01"},
-                }
-            ]
-        },
-    )
-
-    label: Label = Field(description="Alias only; never an account or card number.")
-    institution_alias: Label | None = None
-    type: AccountType
-    subtype: Annotated[str, StringConstraints(min_length=1, max_length=32)]
-    currency: CurrencyCode | None = None
-    opening_balance: OpeningBalanceIn | None = None
-
-
-class AccountRead(ReadModel):
-    id: uuid.UUID
-    label: str
-    institution_alias: str | None
-    type: AccountType
-    subtype: str
-    currency: str | None
-    status: AccountStatus
-    created_at: datetime
-
-
-class AccountCreated(AccountRead):
-    opening_entry_id: uuid.UUID | None = None
-
-
-@accounts_router.get("", operation_id="listAccounts")
-def list_accounts(
-    workspace: CurrentWorkspace,
-    db: DbSession,
-    account_status: Annotated[AccountStatus | None, Query(alias="status")] = None,
-) -> list[AccountRead]:
-    stmt = workspace.scope(select(Account), Account).order_by(Account.type, Account.label)
-    if account_status is not None:
-        stmt = stmt.where(Account.status == account_status)
-    with db.begin():
-        return [AccountRead.model_validate(a) for a in db.scalars(stmt)]
-
-
-@accounts_router.post(
-    "", operation_id="createAccount", status_code=status.HTTP_201_CREATED, responses=_ERRORS
-)
-def create_account_route(
-    body: AccountCreate, workspace: CurrentWorkspace, db: DbSession
-) -> AccountCreated:
-    """Create an account; an opening balance is booked against Opening equity (not income)."""
-    with db.begin():
-        account = create_account(
-            db,
-            workspace.id,
-            label=body.label,
-            type=body.type,
-            subtype=body.subtype,
-            currency=body.currency,
-            institution_alias=body.institution_alias,
-            actor="owner",
-        )
-        opening_id = None
-        if body.opening_balance is not None:
-            opening_id = post_opening_balance(
-                db,
-                workspace.id,
-                account,
-                balance=body.opening_balance.amount,
-                effective_date=body.opening_balance.effective_date,
-                fx_rate_id=body.opening_balance.fx_rate_id,
-            ).id
-        db.refresh(account)
-        out = AccountCreated(
-            **AccountRead.model_validate(account).model_dump(), opening_entry_id=opening_id
-        )
-    return out
-
-
-# --------------------------------------------------------------------------- transactions
 
 
 class PostingRead(ReadModel):
@@ -211,16 +92,7 @@ class EntryPage(Page[EntryRead]):
     pass
 
 
-def _reversed_by(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
-    if not ids:
-        return {}
-    rows = db.execute(
-        select(JournalEntry.reversal_of, JournalEntry.id).where(JournalEntry.reversal_of.in_(ids))
-    )
-    return {orig: rev for orig, rev in rows if orig is not None}
-
-
-@transactions_router.get("", operation_id="listTransactions")
+@router.get("", operation_id="listTransactions")
 def list_transactions(
     workspace: CurrentWorkspace,
     db: DbSession,
@@ -236,41 +108,23 @@ def list_transactions(
         raise AppError(
             "invalid_date_range", "start_date must not be after end_date.", status_code=422
         )
-    stmt: Select[Any] = workspace.scope(select(JournalEntry), JournalEntry).where(
-        JournalEntry.status != EntryStatus.DRAFT
-    )
-    if start_date:
-        stmt = stmt.where(JournalEntry.effective_date >= start_date)
-    if end_date:
-        stmt = stmt.where(JournalEntry.effective_date <= end_date)
-    if account_id or currency:
-        p = aliased(Posting)
-        conds = [p.entry_id == JournalEntry.id, p.workspace_id == workspace.id]
-        if account_id:
-            conds.append(p.account_id == account_id)
-        if currency:
-            conds.append(p.currency == currency)
-        stmt = stmt.where(exists().where(and_(*conds)))
-    if cursor:
-        after = decode_cursor(cursor, DateIdCursor)
-        stmt = stmt.where(
-            or_(
-                JournalEntry.effective_date < after.d,
-                and_(JournalEntry.effective_date == after.d, JournalEntry.id < after.id),
-            )
-        )
-    stmt = (
-        stmt.order_by(JournalEntry.effective_date.desc(), JournalEntry.id.desc())
-        .limit(limit + 1)
-        .options(selectinload(JournalEntry.postings))
-    )
+    after = decode_cursor(cursor, DateIdCursor) if cursor else None
     with db.begin():
-        page, last = split_page(db.scalars(stmt).all(), limit)
-        rev = _reversed_by(db, [e.id for e in page])
-        items = [EntryRead.of(e, rev.get(e.id)) for e in page]
-        next_cursor = (
-            encode_cursor(DateIdCursor(d=last.effective_date, id=last.id)) if last else None
+        found = journal_entries(
+            db,
+            workspace.id,
+            start=start_date,
+            end=end_date,
+            account_id=account_id,
+            currency=currency,
+            after=(after.d, after.id) if after else None,
+            limit=limit + 1,
         )
+        page, last = split_page(found, limit)
+        items = [EntryRead.of(f.entry, f.reversed_by) for f in page]
+    next_cursor = (
+        encode_cursor(DateIdCursor(d=last.entry.effective_date, id=last.entry.id)) if last else None
+    )
     return EntryPage(items=items, next_cursor=next_cursor)
 
 
@@ -333,7 +187,7 @@ class CorrectionRead(BaseModel):
     replayed: bool = Field(description="True when this key was already applied.")
 
 
-@transactions_router.post(
+@router.post(
     "/{entry_id}/corrections",
     operation_id="correctTransaction",
     status_code=status.HTTP_201_CREATED,

@@ -1,10 +1,11 @@
-"""Query parameters shared by the private report routes: report currency and price/FX age."""
+"""Parameters shared by the private routes: report currency, price/FX age and text without NUL."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
 from fastapi import Query
+from pydantic import AfterValidator
 
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -20,6 +21,16 @@ OptionalCurrency = Annotated[
     Query(pattern=r"^[A-Z]{3}$", description="Report currency (USD or CRC); default home."),
 ]
 StaleAfterDays = Annotated[int | None, Query(ge=0, le=366)]
+
+
+def _without_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("NUL characters are not allowed")  # PostgreSQL text cannot hold them
+    return value
+
+
+#: Free text that is stored.
+NoNul = AfterValidator(_without_nul)
 
 
 def check_report_currency(currency: str) -> str:

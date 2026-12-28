@@ -1,4 +1,4 @@
-"""Shared read queries on the ledger: which postings count, and which entry books an event.
+"""Read queries on the ledger: lists, which postings count, and which entry books an event.
 
 **Counted postings** are those of ``posted`` and ``reversed`` entries of one workspace: a
 reversal is itself a posted entry, so a corrected entry and its reversal both stay in and net
@@ -12,17 +12,100 @@ partial unique index allows one per event).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, Select, and_, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.days import as_of_each_day, day_index
 from app.core.money import DECIMAL_CONTEXT
-from app.ledger.enums import EntrySourceRole, EntryStatus
-from app.ledger.models import EntrySource, JournalEntry, Posting
+from app.ledger.enums import AccountStatus, EntrySourceRole, EntryStatus
+from app.ledger.models import Account, EntrySource, JournalEntry, Posting
+
+# --------------------------------------------------------------------------- lists
+
+
+@dataclass(frozen=True)
+class ListedEntry:
+    """An entry with its postings loaded, and the id of the entry that reverses it."""
+
+    entry: JournalEntry
+    reversed_by: uuid.UUID | None
+
+
+def accounts(
+    session: Session, workspace_id: uuid.UUID, *, status: AccountStatus | None = None
+) -> Sequence[Account]:
+    """The workspace's accounts by type, then label."""
+    stmt = select(Account).where(Account.workspace_id == workspace_id)
+    if status is not None:
+        stmt = stmt.where(Account.status == status)
+    return session.scalars(stmt.order_by(Account.type, Account.label)).all()
+
+
+def journal_entries(
+    session: Session,
+    workspace_id: uuid.UUID,
+    *,
+    start: date | None = None,
+    end: date | None = None,
+    account_id: uuid.UUID | None = None,
+    currency: str | None = None,
+    after: tuple[date, uuid.UUID] | None = None,
+    limit: int,
+) -> list[ListedEntry]:
+    """Posted and reversed entries, newest first (``effective_date``, then id).
+
+    ``start`` and ``end`` are inclusive. With an account and a currency, one posting must match
+    both. ``after`` is the date and id of the last entry already seen.
+    """
+    stmt = select(JournalEntry).where(
+        JournalEntry.workspace_id == workspace_id, JournalEntry.status != EntryStatus.DRAFT
+    )
+    if start:
+        stmt = stmt.where(JournalEntry.effective_date >= start)
+    if end:
+        stmt = stmt.where(JournalEntry.effective_date <= end)
+    if account_id or currency:
+        conds = [Posting.entry_id == JournalEntry.id, Posting.workspace_id == workspace_id]
+        if account_id:
+            conds.append(Posting.account_id == account_id)
+        if currency:
+            conds.append(Posting.currency == currency)
+        stmt = stmt.where(exists().where(and_(*conds)))
+    if after:
+        day, entry_id = after
+        stmt = stmt.where(
+            or_(
+                JournalEntry.effective_date < day,
+                and_(JournalEntry.effective_date == day, JournalEntry.id < entry_id),
+            )
+        )
+    entries = session.scalars(
+        stmt.order_by(JournalEntry.effective_date.desc(), JournalEntry.id.desc())
+        .limit(limit)
+        .options(selectinload(JournalEntry.postings))
+    ).all()
+    reversals = _reversals(session, workspace_id, [e.id for e in entries])
+    return [ListedEntry(e, reversals.get(e.id)) for e in entries]
+
+
+def _reversals(
+    session: Session, workspace_id: uuid.UUID, entry_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """The id of the reversing entry, by the id of the entry it reverses."""
+    if not entry_ids:
+        return {}
+    rows = session.execute(
+        select(JournalEntry.reversal_of, JournalEntry.id).where(
+            JournalEntry.workspace_id == workspace_id, JournalEntry.reversal_of.in_(entry_ids)
+        )
+    )
+    return {original: reversal for original, reversal in rows if original is not None}
+
 
 # --------------------------------------------------------------------------- counted postings
 

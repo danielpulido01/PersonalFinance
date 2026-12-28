@@ -1,0 +1,40 @@
+[
+  {
+    "id": "<id 1>",
+    "status": "proposed",
+    "kind": "internal_transfer",
+    "match_score": "0.6125",
+    "confidence": "low",
+    "requires_confirmation": true,
+    "ambiguous": false,
+    "cross_currency": true,
+    "business_days_apart": 1,
+    "reference_match": false,
+    "implied_rate": "517.241379310345",
+    "outflow": {
+      "source_event_id": "<id 2>",
+      "account_id": "<id 3>",
+      "account_label": "<random>",
+      "account_subtype": "checking",
+      "booked_date": "2026-03-12",
+      "amount": "-300000.00",
+      "currency": "CRC",
+      "description": "TRANSFERENCIA A TARJETA",
+      "reference": "SYN0004"
+    },
+    "inflow": {
+      "source_event_id": "<id 4>",
+      "account_id": "<id 5>",
+      "account_label": "<random>",
+      "account_subtype": "savings",
+      "booked_date": "2026-03-13",
+      "amount": "580.00",
+      "currency": "USD",
+      "description": "SYNTHETIC FX DEPOSIT",
+      "reference": null
+    },
+    "confirmed_at": null,
+    "entry_ids": [],
+    "rejected_reason": null
+  }
+]

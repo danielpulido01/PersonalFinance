@@ -17,7 +17,6 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, File, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
 
 from app.api.imports import ImportCreated, import_created
 from app.api.jobs import JobRead
@@ -35,7 +34,7 @@ from app.ingestion.ibkr_sync import (
     request_sync,
     validate_period,
 )
-from app.ingestion.models import ImportBatch
+from app.ingestion.queries import import_of_sync
 from app.ingestion.raw_retention import retention_until_for
 from app.jobs.models import Job
 from app.jobs.queue import get_job
@@ -81,14 +80,7 @@ def _sync_read(db: DbSession, job: Job, *, reused: bool = False) -> IbkrSyncRead
         req_from, req_to = parse_period(job.resource_id)
     except PermanentJobError:  # pragma: no cover - resource ids are written by request_sync
         raise AppError("not_found", "The sync was not found.", status_code=404) from None
-    batch = db.scalars(
-        select(ImportBatch)
-        .where(
-            ImportBatch.workspace_id == job.workspace_id,
-            ImportBatch.counters["sync"]["job_id"].astext == str(job.id),
-        )
-        .limit(1)
-    ).first()
+    batch = import_of_sync(db, job)
     cov: SyncCoverage | None = None
     if batch is not None:
         sync: dict[str, Any] = batch.counters["sync"]
