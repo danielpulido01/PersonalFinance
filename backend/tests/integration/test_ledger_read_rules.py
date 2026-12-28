@@ -664,8 +664,19 @@ def test_shared_queries_at_their_edges(session_factory: Factory, books: Books) -
             instrument_id=instrument,
         )
         _post(s, ws, sale)
-        assert queries.quantities(s, ws, [security], through=_day(30)) == {
-            (security, instrument): 1
+        held = (security, instrument)
+        days = [_day(31), _day(1), _day(10), _day(30)]
+        assert queries.quantities_by_day(s, ws, [security, cash], days) == {
+            _day(1): {},
+            _day(10): {held: 4},
+            _day(30): {held: 1},
+            _day(31): {held: 0},
         }
-        assert queries.quantities(s, ws, [security, cash]) == {(security, instrument): 0}
-        assert queries.quantities(s, ws, []) == {}
+        assert queries.quantities_by_day(s, ws, [], days[:1]) == {_day(31): {}}
+        assert queries.balances_by_day(s, ws, ids, [_day(1), _day(2), _day(15), _day(31)]) == {
+            _day(1): {},
+            _day(2): {cash: 1000},
+            _day(15): {cash: 400, books.netted: 0},
+            _day(31): {cash: 407, books.netted: 0},
+        }
+        assert queries.balances_by_day(s, ws, ids, []) == {}

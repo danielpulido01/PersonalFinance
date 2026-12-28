@@ -94,7 +94,7 @@ Measured on synthetic data only; nothing here claims accuracy on real documents 
 | Frontend tests (Vitest + Testing Library) | all pass in CI | `frontend/src/**/*.test.tsx` |
 | E2E smoke (Playwright, synthetic demo through the API) | pass | [`frontend/e2e/smoke.spec.ts`](frontend/e2e/smoke.spec.ts), `scripts/e2e_stack.sh` |
 | Research benchmark v1, 31 questions, model-free | answerability 96.8 % (30/31), citation ID validity 100 %, numeric exact match 87.5 % (14/16), unsupported claims 0, private leakage 0; 3 known failures pinned | [docs/evaluation/results.md](docs/evaluation/results.md) |
-| Performance (local, in-process) | 1k-row CSV staging median 0.84 s (goal < 5 s); p95 of all 9 common queries < 120 ms (goal 500 ms) | [docs/evaluation/performance.md](docs/evaluation/performance.md) |
+| Performance (local, in-process) | 1k-row CSV staging median 0.65 s (goal < 5 s); p95 of 9 common queries and of a year's performance with 40 deposit dates < 120 ms (goal 500 ms) | [docs/evaluation/performance.md](docs/evaluation/performance.md) |
 | Security release suite | logs without secrets, upload attacks rejected, CSRF/Origin, file access needs session + workspace, no private data in outbound payloads | `backend/tests/integration/test_security_release.py`, [threat model](docs/threat-model/threat-model.md) |
 | Backup/restore drill on the Compose stack | PASS: 42 tables identical, 5 blobs identical and decryptable, 22 API answers identical, wrong key and truncated archive refused | [drill log](docs/runbook/backup-restore-drill-log.md) |
 
@@ -109,9 +109,6 @@ How the evaluation works: [docs/evaluation/README.md](docs/evaluation/README.md)
 * **Transfers** are confirmed through the API; there is no dedicated transfer review screen yet.
 * **Research benchmark**: 3 known failures from 52/53-week fiscal-year labels (N05, N06, C05).
   Research and filing sync run inside the request (not queued). No pgvector/semantic search.
-* **Performance**: portfolio performance values the portfolio once per date with a deposit or
-  withdrawal (about 12 ms each here), so a period with around 40 such dates exceeds the 500 ms goal.
-  The demo has one.
 * **Calculations**: no corporate actions (an action blocks the instrument), no bank-holiday or
   market calendar, commissions expensed in the ledger but capitalized in FIFO analytics, no
   currency attribution of P&L, exact TWR only with valuations at every flow date. See
