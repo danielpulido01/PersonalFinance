@@ -201,10 +201,11 @@ describe("CSRF header", () => {
 });
 
 describe("toQueryString", () => {
-  it("encodes query params and drops null/undefined", () => {
+  it("encodes query params, drops null/undefined and repeats lists", () => {
     expect(
       toQueryString({ start: "2026-01-01", account: undefined, q: "a&b", n: null, zero: 0 }),
     ).toBe("start=2026-01-01&q=a%26b&zero=0");
+    expect(toQueryString({ form: ["10-K", "10-Q"], empty: [] })).toBe("form=10-K&form=10-Q");
     expect(toQueryString()).toBe("");
   });
 });

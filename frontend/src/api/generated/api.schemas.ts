@@ -96,6 +96,438 @@ export interface JobRead {
   state: JobState;
 }
 
+export interface AskRequest {
+  /** Point-in-time date (default: today, UTC) */
+  as_of?: string | null;
+  /** Optional issuer override */
+  cik?: string | null;
+  /**
+   * @minLength 3
+   * @maxLength 500
+   */
+  question: string;
+  scope?: "public_research";
+  /** Use the optional model if it is configured and enabled */
+  use_model?: boolean;
+}
+
+export type CalculationKind = "difference" | "percent_change";
+/**
+ * A deterministic calculation over cited structured sources (full precision).
+ */
+export interface Calculation {
+  /** @pattern ^K[0-9]{1,3}$ */
+  calculation_id: string;
+  description: string;
+  formula: string;
+  inputs: string[];
+  kind: CalculationKind;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  result: string;
+  unit: string;
+}
+
+export interface Claim {
+  calculation_ids?: string[];
+  claim_id: string;
+  source_ids: string[];
+  text: string;
+}
+
+export type EvidenceKind = "fact" | "chunk" | "macro_observation";
+/**
+ * One public source supplied to the answer, with provenance for its citation.
+ */
+export interface Evidence {
+  accession?: string | null;
+  chunk_id?: string | null;
+  cik?: string | null;
+  fact_id?: string | null;
+  filed_date?: string | null;
+  filing_revision_id?: string | null;
+  form?: string | null;
+  is_original?: boolean;
+  issuer_name?: string | null;
+  kind: EvidenceKind;
+  metric?: string | null;
+  observation_date?: string | null;
+  period_end?: string | null;
+  period_start?: string | null;
+  quote?: string | null;
+  quote_end?: number | null;
+  quote_start?: number | null;
+  retrieved_at?: string | null;
+  section?: string | null;
+  section_title?: string | null;
+  series_id?: string | null;
+  /** @pattern ^S[0-9]{1,3}$ */
+  source_id: string;
+  source_url?: string | null;
+  tag?: string | null;
+  title: string;
+  unit?: string | null;
+  value?: string | null;
+  vintage_date?: string | null;
+}
+
+export type ResearchAnswerMode = "model" | "template" | "evidence" | "abstention";
+export interface ModelInfo {
+  input_tokens?: number | null;
+  model_id?: string | null;
+  output_tokens?: number | null;
+  prompt_version?: string | null;
+  rejected_reason?: string | null;
+  used: boolean;
+}
+
+export type ParsedQuestionKind = "numeric" | "narrative" | "macro" | "unsupported" | "private";
+/**
+ * Deterministic parse of a question into entity, metric, period, as-of date and scope.
+ */
+export interface ParsedQuestion {
+  as_of: string;
+  cik?: string | null;
+  comparison?: boolean;
+  fiscal_years?: number[];
+  issuer_name?: string | null;
+  kind: ParsedQuestionKind;
+  metric?: string | null;
+  reason?: string | null;
+  scope?: "public_research";
+  search_query?: string | null;
+  series_id?: string | null;
+}
+
+export type ResearchAnswerStatus = "answered" | "evidence_only" | "abstained";
+/**
+ * Structured answer: claims with resolvable source/calculation IDs, or an abstention.
+ */
+export interface ResearchAnswer {
+  abstention_reason?: string | null;
+  as_of_date: string;
+  calculations: Calculation[];
+  claims: Claim[];
+  evidence: Evidence[];
+  limitations: string[];
+  mode: ResearchAnswerMode;
+  model: ModelInfo;
+  parsed: ParsedQuestion;
+  /** The question as stored (redacted, public-only) */
+  question: string;
+  retrieval_version: string;
+  scope?: "public_research";
+  status: ResearchAnswerStatus;
+}
+
+/**
+ * A persisted ``research.citation`` row (one cited source of one claim).
+ */
+export interface CitationRead {
+  chunk_id: string | null;
+  citation_id: string;
+  claim_id: string;
+  fact_id: string | null;
+  filing_revision_id: string | null;
+  observation_date: string | null;
+  quoted_span: string | null;
+  retrieval_date: string;
+  series_id: string | null;
+  source_kind: string;
+  source_url: string | null;
+  span_end: number | null;
+  span_start: number | null;
+}
+
+export interface ResearchRunResponse {
+  answer: ResearchAnswer;
+  citations: CitationRead[];
+  created_at: string;
+  latency_ms: number | null;
+  model_available: boolean;
+  run_id: string;
+}
+
+export interface FilingRef {
+  accession: string;
+  cik: string;
+  filed_date: string;
+  form: string;
+  issuer_name: string;
+  report_period_end: string | null;
+  source_url: string;
+}
+
+export interface RevisionRef {
+  content_hash: string;
+  retrieved_at: string;
+  revision_id: string;
+}
+
+export interface ChunkResponse {
+  chunk_id: string;
+  content_notice?: string;
+  end_offset: number;
+  filing: FilingRef;
+  index_version: string;
+  next_chunk_id: string | null;
+  ordinal: number;
+  previous_chunk_id: string | null;
+  revision: RevisionRef;
+  scope?: "public_research";
+  section: string | null;
+  section_title: string | null;
+  start_offset: number;
+  /** Plain text (never HTML); render escaped */
+  text: string;
+  text_hash: string;
+}
+
+export type IssuerFactsResponseSource = { [key: string]: unknown } | null;
+
+export type ValueStatus = "available" | "unavailable" | "conflict";
+export interface FactVersionRead {
+  accession: string;
+  fact_id: string | null;
+  filed: string;
+  filing_url: string | null;
+  form: string;
+  tag: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  value: string;
+}
+
+export interface AnnualValueRead {
+  definition_changed: boolean;
+  latest: FactVersionRead | null;
+  newer_filing_under_other_tag: boolean;
+  original: FactVersionRead | null;
+  period_end: string;
+  period_start: string;
+  reason: string | null;
+  restated: boolean;
+  status: ValueStatus;
+  tag: string | null;
+  value: string | null;
+  versions: FactVersionRead[];
+}
+
+export interface MetricRead {
+  accepted_tags: string[];
+  description: string;
+  label: string;
+  metric: string;
+  reason: string | null;
+  status: ValueStatus;
+  taxonomy: string;
+  unit: string;
+  values: AnnualValueRead[];
+}
+
+export interface IssuerFactsResponse {
+  annual_forms: string[];
+  as_of: string | null;
+  cik: string;
+  companyfacts_url: string;
+  fetched_at: string;
+  metrics: MetricRead[];
+  name: string;
+  source: IssuerFactsResponseSource;
+}
+
+export interface FilingRead {
+  accession: string;
+  chunk_count: number;
+  cik: string;
+  content_hash: string | null;
+  filed_date: string;
+  form: string;
+  indexable: boolean;
+  indexed: boolean;
+  indexed_at: string | null;
+  primary_document: string | null;
+  report_period_end: string | null;
+  revision_id: string | null;
+  source_url: string;
+}
+
+export interface FilingListResponse {
+  cik: string;
+  filings: FilingRead[];
+  index_version: string;
+}
+
+/**
+ * Index the given accessions, or the newest ``limit`` filings of ``forms``.
+ */
+export interface IndexRequest {
+  accessions?: string[] | null;
+  forms?: ("10-K" | "10-K/A" | "10-Q" | "10-Q/A")[] | null;
+  /**
+   * @minimum 1
+   * @maximum 8
+   */
+  limit?: number;
+}
+
+export type IndexResultReadStatus = "indexed" | "unchanged" | "skipped";
+export interface IndexResultRead {
+  accession: string;
+  chunk_count: number;
+  content_hash: string | null;
+  filed_date: string;
+  form: string;
+  origin: string | null;
+  public_blob_ref: string | null;
+  reason: string | null;
+  retrieved_at: string | null;
+  revision_id: string | null;
+  sections: string[];
+  source_url: string;
+  status: IndexResultReadStatus;
+}
+
+export interface IndexResponse {
+  cik: string;
+  index_version: string;
+  mode?: "synchronous";
+  results: IndexResultRead[];
+}
+
+export type SourceProvenanceOrigin = "network" | "not_modified" | "cache";
+export interface SourceProvenance {
+  content_sha256: string;
+  etag: string | null;
+  fetched_at: string;
+  last_modified: string | null;
+  origin: SourceProvenanceOrigin;
+  url: string;
+  validated_at: string;
+}
+
+export interface SyncResponse {
+  cik: string;
+  companyfacts_available: boolean;
+  facts_duplicate: number;
+  facts_inserted: number;
+  facts_other_forms: number;
+  facts_seen: number;
+  facts_skipped: number;
+  filings_inserted: number;
+  filings_seen: number;
+  mode?: "synchronous";
+  name: string;
+  older_filing_pages_skipped: number;
+  sources: SourceProvenance[];
+}
+
+export type MacroObservationsResponseView = "latest" | "point_in_time";
+export interface MacroObservationRead {
+  date: string;
+  realtime_end: string;
+  realtime_start: string;
+  retrieved_at: string;
+  revision: number;
+  value: string | null;
+  yoy_pct_change?: string | null;
+}
+
+export interface MacroSeriesRead {
+  frequency: string | null;
+  notes: string | null;
+  series_id: string;
+  source_uri: string | null;
+  title: string;
+  units: string | null;
+  updated_at: string | null;
+}
+
+export interface MacroObservationsResponse {
+  as_of: string | null;
+  disclaimer?: string;
+  end: string | null;
+  missing_count: number;
+  observations: MacroObservationRead[];
+  provider?: string;
+  series: MacroSeriesRead;
+  start: string | null;
+  view: MacroObservationsResponseView;
+}
+
+/**
+ * Explicit observation date range; optional vintage window for point-in-time research.
+ */
+export interface MacroSyncRequest {
+  end: string;
+  realtime_end?: string | null;
+  realtime_start?: string | null;
+  start: string;
+}
+
+export interface MacroSyncResponse {
+  fetched: number;
+  inserted: number;
+  missing: number;
+  retrieved_at: string;
+  revised: number;
+  series: MacroSeriesRead;
+  unchanged: number;
+  vintage: boolean;
+}
+
+export interface Highlight {
+  end: number;
+  start: number;
+}
+
+export interface ExcerptRead {
+  end_offset: number;
+  /** [start, end) ranges within `text` */
+  highlights: Highlight[];
+  /** Offset into the extracted document text */
+  start_offset: number;
+  /** Plain text (never HTML); render escaped */
+  text: string;
+}
+
+export interface SearchHitRead {
+  chunk_id: string;
+  end_offset: number;
+  excerpt: ExcerptRead;
+  filing: FilingRef;
+  ordinal: number;
+  revision: RevisionRef;
+  score: number;
+  section: string | null;
+  section_title: string | null;
+  start_offset: number;
+}
+
+export interface SearchResponse {
+  as_of: string | null;
+  content_notice?: string;
+  index_version: string;
+  items: SearchHitRead[];
+  next_cursor: string | null;
+  query: string;
+  retrieval?: "postgres_fts";
+  scope?: "public_research";
+}
+
+export interface WatchlistItem {
+  added_at: string;
+  cik: string;
+  label: string | null;
+  last_synced_at: string | null;
+  name: string | null;
+  ticker: string | null;
+}
+
+export interface WatchlistAdd {
+  cik?: string | null;
+  label?: string | null;
+  ticker?: string | null;
+}
+
 export interface BackupStatus {
   key_configured: boolean;
   key_error: string | null;
@@ -183,3 +615,48 @@ export interface WorkspaceUpdate {
    */
   timezone: string;
 }
+
+export type GetResearchIssuerFactsParams = {
+  /** One metric; all when omitted */
+  metric?: GetResearchIssuerFactsMetric;
+  /** Only facts filed on or before this date */
+  as_of?: string | null;
+};
+
+export type GetResearchIssuerFactsMetric =
+  "revenue" | "net_income" | "operating_cash_flow" | "capex" | null;
+export type ListResearchIssuerFilingsParams = {
+  form?: ("10-K" | "10-K/A" | "10-Q" | "10-Q/A")[] | null;
+};
+
+export type GetMacroSeriesParams = {
+  start?: string | null;
+  end?: string | null;
+  /** Point-in-time view: values known on this date */
+  as_of?: string | null;
+  include_yoy?: boolean;
+};
+
+export type SearchResearchFilingsParams = {
+  /**
+   * websearch syntax
+   * @minLength 2
+   * @maxLength 200
+   */
+  q: string;
+  cik?: string | null;
+  form?: SearchResearchFilingsForm;
+  /** Only filings filed on or before this date */
+  as_of?: string | null;
+  period_end_from?: string | null;
+  period_end_to?: string | null;
+  section?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+  cursor?: string | null;
+};
+
+export type SearchResearchFilingsForm = "10-K" | "10-K/A" | "10-Q" | "10-Q/A" | null;

@@ -59,11 +59,13 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof record.code === "string" && typeof record.message === "string";
 }
 
-/** The query string without "?". Leaves out null and undefined. */
-export function toQueryString(query: Record<string, QueryValue> = {}): string {
+/** The query string without "?". Leaves out null and undefined, and repeats the key of a list. */
+export function toQueryString(query: Record<string, QueryValue | string[]> = {}): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null) params.append(key, String(value));
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null) params.append(key, String(item));
+    }
   }
   return params.toString();
 }
