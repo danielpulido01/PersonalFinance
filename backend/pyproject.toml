@@ -26,6 +26,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "hypothesis==6.179.0",
+    "import-linter==2.18",
     "mypy==2.5.0",
     "pytest==9.2.0",
     "pyyaml==6.0.5",
@@ -66,6 +67,74 @@ ignore_missing_imports = true
 init_forbid_extra = true
 init_typed = true
 warn_required_dynamic_aliases = true
+
+# Module boundaries (ADR 001). Run with `python -m uv run lint-imports`. Imports inside functions
+# and under TYPE_CHECKING count too.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Research never imports private modules"
+type = "forbidden"
+# tests/unit/test_research_boundary.py checks that every app/api/research*.py is listed.
+source_modules = [
+    "app.research",
+    "app.api.research",
+    "app.api.research_assistant",
+    "app.api.research_deps",
+    "app.api.research_filings",
+    "app.api.research_macro",
+]
+forbidden_modules = [
+    "app.auth",
+    "app.backup",
+    "app.core.models",
+    "app.core.storage",
+    "app.core.workspaces",
+    "app.finance",
+    "app.ingestion",
+    "app.intelligence",
+    "app.jobs",
+    "app.ledger",
+    "app.models",
+    "app.portfolio",
+    "app.providers",
+]
+
+[[tool.importlinter.contracts]]
+name = "Modules only import from lower layers"
+type = "layers"
+containers = ["app"]
+exhaustive = true # a new module has to be given a layer
+layers = [
+    "main",
+    "api",
+    "backup | demo | providers",
+    "models",
+    "portfolio",
+    "ingestion",
+    "finance | intelligence",
+    "ledger",
+    "auth | jobs | market_data | research",
+    "tabular",
+    "core",
+]
+ignored_imports = [
+    # Permanent: the worker's startup code lists every feature's job handler.
+    "app.jobs.worker -> app.backup.retention",
+    "app.jobs.worker -> app.backup.service",
+    "app.jobs.worker -> app.ingestion.ibkr_sync",
+    "app.jobs.worker -> app.ingestion.staging",
+    # Known violations. Remove lines, do not add any: an entry that no longer matches fails the run.
+    "app.ingestion.batch_source -> app.portfolio.broker_import",
+    "app.intelligence.categorization.categorizing -> app.ingestion.models",
+    "app.intelligence.categorization.lineage -> app.ingestion.models",
+    "app.intelligence.categorization.review -> app.ingestion.models",
+    "app.intelligence.categorization.suggestions -> app.ingestion.models",
+    "app.ledger.service -> app.ingestion.models",
+    "app.ledger.transfer_proposals -> app.ingestion.models",
+    "app.ledger.transfers -> app.ingestion.models",
+]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
