@@ -75,6 +75,107 @@ export interface HealthResponse {
   version: string;
 }
 
+/**
+ * ``queued -> running -> succeeded | failed | dead_letter``.
+ *
+ * A retryable failure goes back to ``queued`` with a later ``next_run_at`` (exponential
+ * backoff). ``failed`` is terminal for permanent (non-retryable) errors; ``dead_letter`` is
+ * terminal when the retry limit is exhausted (including repeated lease expiry). A ``running``
+ * job whose lease expired is reclaimable by another worker.
+ */
+export type JobState = "queued" | "running" | "succeeded" | "failed" | "cancelled" | "dead_letter";
+export interface JobRead {
+  attempts: number;
+  created_at: string;
+  error_code: string | null;
+  finished_at: string | null;
+  id: string;
+  job_type: string;
+  max_attempts: number;
+  next_run_at: string;
+  state: JobState;
+}
+
+export interface BackupStatus {
+  key_configured: boolean;
+  key_error: string | null;
+  last_backup_at: string | null;
+  last_backup_file: string | null;
+  last_job: JobRead | null;
+  location_ok: boolean;
+  pg_exec_configured: boolean;
+}
+
+export interface ConnectorFreshness {
+  connector: string;
+  label: string;
+  last_success_at: string | null;
+  latest_data_date: string | null;
+  records: number;
+  /** private (this workspace) or public (shared reference data) */
+  scope: string;
+}
+
+export interface LocalOnlyStatus {
+  allowed_origins: string[];
+  api_docs_enabled: boolean;
+  environment: string;
+  outbound_providers: string[];
+  secure_cookies: boolean;
+  telemetry_enabled?: boolean;
+}
+
+export interface PurgeInfo {
+  confirmation_phrase: string;
+  remnants: string[];
+}
+
+export interface RetentionStatus {
+  files_expired: number;
+  files_with_raw: number;
+  keep_forever: boolean;
+  last_job: JobRead | null;
+  next_expiry: string | null;
+  raw_retention_days: number;
+  warning: string;
+}
+
+export interface SecretStatus {
+  configured: boolean;
+  env_vars: string[];
+  guidance: string;
+  name: string;
+  required_for: string;
+}
+
+export interface SettingsOverview {
+  backup: BackupStatus;
+  connectors: ConnectorFreshness[];
+  local_only: LocalOnlyStatus;
+  purge: PurgeInfo;
+  retention: RetentionStatus;
+  secrets: SecretStatus[];
+}
+
+export interface PurgeRequest {
+  /** @maxLength 200 */
+  confirmation: string;
+  delete_backups?: boolean;
+  /** @maxLength 1024 */
+  password: string;
+}
+
+export interface PurgeResponse {
+  backups_deleted: number;
+  blobs_deleted: number;
+  cache_files_deleted: number;
+  jobs_deleted: number;
+  model_files_deleted: number;
+  purged: boolean;
+  remnants: string[];
+  rows_deleted: number;
+}
+
 export interface WorkspaceUpdate {
   /**
    * IANA time zone that decides "today".
