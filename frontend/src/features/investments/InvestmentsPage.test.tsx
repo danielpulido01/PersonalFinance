@@ -331,6 +331,9 @@ describe("InvestmentsPage", () => {
     ).toBeInTheDocument();
     await screen.findByRole("table", { name: "Holdings" });
     expect(urlsFor(fetchMock, "/portfolio/performance")).toHaveLength(0);
+    expect(
+      screen.getAllByText(/could not be loaded: Choose a start date before the end date\.$/),
+    ).toHaveLength(4);
   });
 
   it("changes the period with a preset and keeps it in the URL", async () => {

@@ -261,6 +261,9 @@ describe("OverviewPage", () => {
     expect(
       await screen.findByText("The start date must not be after the end date."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(/could not be loaded: Choose a start date on or before the end date\.$/),
+    ).toBeInTheDocument();
     expect(urlsFor(fetchMock, "/finance/cash-flow")).toHaveLength(0);
   });
 
