@@ -2,8 +2,8 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
-import { createQueryClient } from "../../api/queryClient";
 import { json, stubApi } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 import type { ResearchAnswer, ResearchEvidence, ResearchRun, WatchlistItem } from "./api";
 import { AskResearch } from "./AskResearch";
 
@@ -126,7 +126,7 @@ function run(a: ResearchAnswer): ResearchRun {
 function renderAsk(response: () => Response) {
   const fetchMock = stubApi({ "POST /api/v1/research/ask": response });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <AskResearch issuers={ISSUERS} />
     </QueryClientProvider>,
   );

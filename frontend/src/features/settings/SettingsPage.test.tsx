@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { App } from "../../App";
-import { createQueryClient } from "../../api/queryClient";
 import { routes } from "../../routes";
 import { AUTHED, HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 import type { ImportProfile, JobRead, SettingsOverview } from "./api";
 
 // All data below is SYNTHETIC.
@@ -111,7 +111,7 @@ function renderSettings(extra: Record<string, Handler> = {}, keyConfigured = tru
     ...extra,
   });
   const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
-  render(<App router={router} queryClient={createQueryClient()} />);
+  render(<App router={router} queryClient={createTestQueryClient()} />);
   return { fetchMock, router };
 }
 
@@ -191,8 +191,26 @@ describe("SettingsPage", () => {
     });
   });
 
-  it("shows the server error when the password is wrong", async () => {
+  it("updates the last successful backup when the job finishes", async () => {
+    let finished = false;
     renderSettings({
+      "POST /api/v1/settings/backup": () => json(JOB, 202),
+      [`GET /api/v1/jobs/${JOB.id}`]: () => {
+        finished = true;
+        return json({ ...JOB, state: "succeeded" });
+      },
+      "GET /api/v1/settings": () => {
+        const body = overview();
+        if (finished) body.backup.last_backup_at = "2026-01-02T00:05:00Z";
+        return json(body);
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Create encrypted backup" }));
+    expect(await screen.findByText("Last successful backup: 2026-01-02 00:05")).toBeInTheDocument();
+  });
+
+  it("shows the server error and its code when the password is wrong, without a new session check", async () => {
+    const { fetchMock, router } = renderSettings({
       "POST /api/v1/settings/purge": () =>
         json(
           { code: "invalid_credentials", message: "The password is incorrect.", field: "password" },
@@ -203,6 +221,11 @@ describe("SettingsPage", () => {
     await userEvent.type(phraseInput, PHRASE);
     await userEvent.type(screen.getByLabelText(/Password/), "wrong");
     await userEvent.click(screen.getByRole("button", { name: "Permanently delete private data" }));
-    expect(await screen.findByText(/The password is incorrect/)).toBeInTheDocument();
+    expect(
+      await screen.findByText("The password is incorrect. (invalid_credentials)"),
+    ).toBeInTheDocument();
+    // A wrong password is a 401 too, but it says nothing about the session.
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/v1/auth/status")).toHaveLength(1);
   });
 });

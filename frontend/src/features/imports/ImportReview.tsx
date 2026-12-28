@@ -224,7 +224,7 @@ function filterRows(rows: StagedRow[], filter: Filter): StagedRow[] {
 
 function Review({ detail }: { detail: ImportDetail }) {
   const editable = REVIEWABLE.has(detail.status);
-  const rowsQuery = useImportRows(detail.id, detail.revision, true);
+  const rowsQuery = useImportRows(detail.id, detail.revision);
   const approve = useApproveImport(detail.id);
   // Choices belong to one review revision: when the review changes, the owner decides again.
   const [picked, setPicked] = useState<{ revision: number; map: Record<number, DecisionAction> }>({

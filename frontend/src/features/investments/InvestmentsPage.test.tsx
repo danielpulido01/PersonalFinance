@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createQueryClient } from "../../api/queryClient";
 import { CurrencySwitch } from "../../components/CurrencySwitch";
 import { json, stubApi, type Handler } from "../../test/fetchStub";
+import { createTestQueryClient } from "../../test/queryClient";
 import { WORKSPACE } from "../overview/fixtures";
 import {
   CASH_CRC,
@@ -46,7 +46,7 @@ function renderPage(path = `/?${PERIOD}`) {
     { initialEntries: [path] },
   );
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={createTestQueryClient()}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );

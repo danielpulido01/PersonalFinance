@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { api } from "../../api/client";
+import { accountsQuery, type Account } from "../../api/queries/accounts";
+import { cashFlowQuery, netWorthQuery, reconciliationQuery } from "../../api/queries/finance";
 import type { components } from "../../api/schema";
-import { useAccounts, type Account } from "../imports/api";
 
 type S = components["schemas"];
 export type CashFlowReport = S["CashFlowReport"];
@@ -12,26 +12,12 @@ export type Total = S["Total"];
 export type Quality = S["Quality"];
 export type AccountReconciliation = S["AccountReconciliationRead"];
 
-const KEY = "finance";
-
 export function useCashFlow(start: string, end: string, currency: string | null, ready = true) {
-  return useQuery({
-    queryKey: [KEY, "cash-flow", start, end, currency],
-    queryFn: () =>
-      api.get<CashFlowReport>("/finance/cash-flow", { query: { start, end, currency } }),
-    enabled: ready && start <= end,
-    retry: false,
-  });
+  return useQuery({ ...cashFlowQuery(start, end, currency), enabled: ready && start <= end });
 }
 
-export function useNetWorth(currency: string | null, ready = true, asOf?: string) {
-  return useQuery({
-    queryKey: [KEY, "net-worth", asOf ?? null, currency],
-    queryFn: () =>
-      api.get<NetWorthReport>("/finance/net-worth", { query: { as_of: asOf, currency } }),
-    enabled: ready,
-    retry: false,
-  });
+export function useNetWorth(currency: string | null, ready = true) {
+  return useQuery({ ...netWorthQuery(currency), enabled: ready });
 }
 
 /** Single-currency cash and card accounts are the ones the reconciliation API can check. */
@@ -59,14 +45,10 @@ export function useReconciliations(): {
   failed: boolean;
   results: ReconciliationResult[];
 } {
-  const accounts = useAccounts();
+  const accounts = useQuery(accountsQuery("active"));
   const reconcilable = (accounts.data ?? []).filter(isReconcilable);
   const queries = useQueries({
-    queries: reconcilable.map((account) => ({
-      queryKey: ["reconciliation", account.id],
-      queryFn: () => api.get<AccountReconciliation>(`/accounts/${account.id}/reconciliation`),
-      retry: false,
-    })),
+    queries: reconcilable.map((account) => reconciliationQuery(account.id)),
   });
   return {
     pending: accounts.isPending,

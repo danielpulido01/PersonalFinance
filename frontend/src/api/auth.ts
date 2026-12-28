@@ -17,8 +17,8 @@ export function useAuthStatus() {
   });
 }
 
-/** After login/setup/logout, drop every cached (private) query and re-check the session. */
-function useResetOnAuthChange() {
+/** After login, setup, logout or a purge, drop every cached (private) query and re-check the session. */
+export function useResetOnAuthChange() {
   const queryClient = useQueryClient();
   return async () => {
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
