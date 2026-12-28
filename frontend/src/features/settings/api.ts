@@ -13,14 +13,13 @@ import { importProfilesQuery } from "../../api/queries/imports";
 import { isFinished, jobQuery } from "../../api/queries/jobs";
 import { SETTINGS_KEY } from "../../api/queries/settings";
 import { workspaceQuery } from "../../api/queries/workspace";
-import type { components } from "../../api/schema";
 
 export type {
   ConnectorFreshness,
+  ImportProfileRead as ImportProfile,
   JobRead,
   SettingsOverview,
 } from "../../api/generated/api.schemas";
-export type ImportProfile = components["schemas"]["ImportProfileRead"];
 
 export function useSettingsOverview() {
   return useQuery(getGetSettingsOverviewQueryOptions());

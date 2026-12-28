@@ -29,7 +29,7 @@ const PROFILES: ImportProfile[] = [
     name: "Synthetic USD card",
     version: 2,
     format: "csv",
-    configuration: {} as ImportProfile["configuration"],
+    configuration: {},
     created_at: "2026-01-01T00:00:00Z",
   },
 ];

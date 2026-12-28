@@ -403,6 +403,155 @@ export interface HealthResponse {
   version: string;
 }
 
+export type ImportProfileReadFormat = "csv" | "xlsx" | "ibkr_flex_xml";
+export type ImportProfileConfigAmountMode = "single" | "debit_credit";
+/**
+ * Header names (exact match after trimming) of the columns the adapter reads.
+ */
+export interface ColumnMap {
+  amount?: string | null;
+  balance?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  booked_date: string;
+  credit?: string | null;
+  currency?: string | null;
+  debit?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  description: string;
+  external_id?: string | null;
+  reference?: string | null;
+  value_date?: string | null;
+}
+
+export type ImportProfileConfigDelimiter = "," | ";" | "	" | "|";
+export type ImportProfileConfigEncoding = "utf-8" | "utf-8-sig" | "latin-1" | "cp1252";
+export type ImportProfileConfigFormat = "csv" | "xlsx";
+export type NumberFormatDecimalSeparator = "." | ",";
+export type NumberFormatThousandsSeparator = "," | "." | " " | "'" | " " | " " | null;
+/**
+ * Locale number format. ``thousands_separator=None`` means no grouping is accepted.
+ */
+export interface NumberFormat {
+  currency_symbols?: string[];
+  decimal_separator: NumberFormatDecimalSeparator;
+  parentheses_negative?: boolean;
+  thousands_separator?: NumberFormatThousandsSeparator;
+}
+
+export type ImportProfileConfigSignRule = "positive_is_inflow" | "positive_is_outflow";
+/**
+ * Labels of key/value lines in the rows *above* the header (the statement preamble).
+ *
+ * A preamble row matches when its first non-empty cell equals the label (trimmed,
+ * case-insensitive); the value is the next non-empty cell in that row.
+ */
+export interface StatementLabels {
+  closing_balance?: string | null;
+  opening_balance?: string | null;
+  period_end?: string | null;
+  period_start?: string | null;
+}
+
+/**
+ * Immutable parsing configuration stored in ``private.import_profile.configuration``.
+ */
+export interface ImportProfileConfig {
+  amount_mode: ImportProfileConfigAmountMode;
+  columns: ColumnMap;
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  date_formats: string[];
+  delimiter?: ImportProfileConfigDelimiter;
+  encoding?: ImportProfileConfigEncoding;
+  fixed_currency?: string | null;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  footer_skip_rows?: number;
+  format: ImportProfileConfigFormat;
+  /**
+   * @minimum 0
+   * @maximum 50
+   */
+  header_skip_rows?: number;
+  number_format: NumberFormat;
+  schema_version?: 1;
+  sheet_name?: string | null;
+  sign_rule?: ImportProfileConfigSignRule;
+  statement_labels?: StatementLabels | null;
+  timezone?: string;
+}
+
+export type IbkrFlexProfileConfigRequiredSectionsItem =
+  | "AccountInformation"
+  | "Trades"
+  | "CashTransactions"
+  | "OpenPositions"
+  | "CashReport"
+  | "CorporateActions";
+/**
+ * How to read an IBKR Activity Flex Query XML report (blueprint section 5.1).
+ *
+ * Exact Flex columns depend on how the owner set the query up, so the section/attribute
+ * mapping is versioned (``mapping_version``; the mapping itself lives in
+ * :mod:`app.ingestion.adapters.ibkr_xml`) and the sections the import relies on are
+ * validated up front (``required_sections``). ``CorporateActions`` is optional by default:
+ * an absent section means "none reported", which the adapter records as a coverage gap.
+ */
+export interface IbkrFlexProfileConfig {
+  format?: "ibkr_flex_xml";
+  mapping_version?: "flex-v1";
+  /** @minItems 1 */
+  required_sections?: IbkrFlexProfileConfigRequiredSectionsItem[];
+  schema_version?: 1;
+}
+
+export interface ImportProfileRead {
+  configuration: ImportProfileConfig | IbkrFlexProfileConfig;
+  created_at: string;
+  format: ImportProfileReadFormat;
+  id: string;
+  name: string;
+  /** @minimum 1 */
+  version: number;
+}
+
+export interface ImportProfileCreate {
+  configuration: ImportProfileConfig | IbkrFlexProfileConfig;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+}
+
+export interface ImportCounters {
+  /** Set once approved. */
+  accepted?: number | null;
+  balances_reported?: number | null;
+  duplicate_candidates?: number | null;
+  duplicates?: number | null;
+  invalid?: number | null;
+  /** Broker report issues (WI-13). */
+  issues?: number | null;
+  /** Broker events kept for review instead of being posted. */
+  needs_review?: number | null;
+  positions_reported?: number | null;
+  rejected?: number | null;
+  rows?: number | null;
+  skipped?: number | null;
+  valid?: number | null;
+}
+
 /**
  * ``queued -> running -> succeeded | failed | dead_letter``.
  *
@@ -422,6 +571,269 @@ export interface JobRead {
   max_attempts: number;
   next_run_at: string;
   state: JobState;
+}
+
+/**
+ * One import in the history list (no per-row detail).
+ */
+export interface ImportSummary {
+  account_id: string | null;
+  counters: ImportCounters;
+  created_at: string;
+  file_error: string | null;
+  id: string;
+  job: JobRead | null;
+  period_end: string | null;
+  period_start: string | null;
+  profile_id: string | null;
+  reconciliation_status: ReconciliationStatus;
+  status: ImportStage;
+}
+
+export interface BodyCreateImport {
+  /** Statement account; omit for IBKR reports (accounts per alias). */
+  account_id?: string | null;
+  /** CSV/XLSX statement or IBKR Flex XML report (max size enforced). */
+  file: Blob | File;
+  /** A stored import profile version. */
+  profile_id: string;
+}
+
+/**
+ * Candidate status of a staged row (no DB CHECK).
+ *
+ * After parsing: ``valid`` (new event), ``invalid`` (row error), ``duplicate`` (provider stable
+ * ID already imported), ``duplicate_candidate`` (fingerprint/occurrence matches an existing
+ * event; needs an explicit decision). After approval: ``posted``, ``skipped`` (kept visible as
+ * a duplicate of an existing event) or ``rejected``; ``invalid`` rows stay ``invalid``.
+ */
+export type StagedRowStatus =
+  | "pending"
+  | "valid"
+  | "invalid"
+  | "duplicate"
+  | "duplicate_candidate"
+  | "needs_review"
+  | "approved"
+  | "rejected"
+  | "posted"
+  | "skipped";
+export interface DuplicateRead {
+  matched_source_event_id: string | null;
+  reason: string;
+  row_number: number;
+  status: StagedRowStatus;
+}
+
+export type ReconciliationItemReadKind = "position" | "cash";
+export type ReconciliationItemReadStatus = "matched" | "discrepancy" | "unverified" | "blocked";
+/**
+ * One broker snapshot check: computed (ledger/executions) vs reported.
+ */
+export interface ReconciliationItemRead {
+  account_id: string;
+  as_of: string | null;
+  computed: string | null;
+  currency: string;
+  /** reported - computed. */
+  difference: string | null;
+  instrument_id: string | null;
+  kind: ReconciliationItemReadKind;
+  /** Cash effect of events kept for review. */
+  pending: string | null;
+  reasons: string[];
+  /** Reported quantity (position) or cash. */
+  reported: string | null;
+  status: ReconciliationItemReadStatus;
+}
+
+/**
+ * Statement reconciliation (WI-08) plus broker snapshot checks (WI-15).
+ */
+export interface ImportReconciliationRead {
+  /** `booked` once approved (ledger rows); `statement_preview` before approval. */
+  basis: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  booked_movement: string;
+  closing_balance: string | null;
+  /** closing - expected_closing */
+  difference: string | null;
+  /** opening + booked movements */
+  expected_closing: string | null;
+  /** Broker position and cash checks (WI-15). */
+  items?: ReconciliationItemRead[];
+  /** Ledger balance at period_end (when the ledger is anchored). */
+  ledger_closing: string | null;
+  ledger_difference: string | null;
+  missing_inputs: string[];
+  opening_balance: string | null;
+  period_end: string | null;
+  period_start: string | null;
+  /** Sum of every statement row (null if a row has no readable amount). */
+  statement_movement: string | null;
+  status: ReconciliationStatus;
+  unmatched_rows: UnmatchedRowRead[];
+}
+
+export interface ImportCreated {
+  account_id: string | null;
+  counters: ImportCounters;
+  created_at: string;
+  duplicate_candidates: DuplicateRead[];
+  file_error: string | null;
+  /** Text for `file_error`, naming the missing or repeated columns when known. */
+  file_error_message?: string | null;
+  id: string;
+  job: JobRead | null;
+  parser_version: string;
+  period_end: string | null;
+  period_start: string | null;
+  profile_id: string | null;
+  /** Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
+  reconciliation: ImportReconciliationRead;
+  /** True when these exact bytes were already uploaded. */
+  reimport: boolean;
+  /** Send back with approve (optimistic concurrency). */
+  revision: number;
+  status: ImportStage;
+}
+
+export interface BodyUploadIbkrFlexXml {
+  /** IBKR Activity Flex Query XML statement. */
+  file: Blob | File;
+}
+
+export interface ImportRead {
+  account_id: string | null;
+  counters: ImportCounters;
+  created_at: string;
+  duplicate_candidates: DuplicateRead[];
+  file_error: string | null;
+  /** Text for `file_error`, naming the missing or repeated columns when known. */
+  file_error_message?: string | null;
+  id: string;
+  job: JobRead | null;
+  parser_version: string;
+  period_end: string | null;
+  period_start: string | null;
+  profile_id: string | null;
+  /** Computed live against the current ledger on every read. `status` and the stored `counters` reflect the outcome at approval and can differ after later ledger changes (e.g. an older statement imported afterwards). */
+  reconciliation: ImportReconciliationRead;
+  /** Send back with approve (optimistic concurrency). */
+  revision: number;
+  status: ImportStage;
+}
+
+export type DecisionInAction = "accept" | "skip" | "reject";
+export interface DecisionIn {
+  action: DecisionInAction;
+  /** Confirmed category for an accepted row (books its income/expense leg). No effect on broker reports, whose events have no category. */
+  category_id?: string | null;
+  /** @minimum 1 */
+  row_number: number;
+}
+
+export interface ApproveIn {
+  /** Confirm the stored rule/keyword suggestion of accepted rows without an explicit category (otherwise they stay in review/suspense). No effect on broker reports. */
+  accept_suggestions?: boolean;
+  /**
+   * Overrides per row. Defaults: valid=accept, duplicate=skip, invalid=reject; duplicate candidates require a decision.
+   * @maxItems 20000
+   */
+  decisions?: DecisionIn[];
+  /** Recorded rate for accounts outside the book currency (required there). */
+  fx_rate_id?: string | null;
+  /**
+   * The `revision` the review was based on.
+   * @minimum 1
+   */
+  revision: number;
+}
+
+export interface ApprovalRead {
+  accepted: number;
+  entry_ids: string[];
+  import_id: string;
+  rejected: number;
+  /** True when this exact approval was already applied. */
+  replayed: boolean;
+  revision: number;
+  skipped: number;
+  status: ImportStage;
+}
+
+/**
+ * A deterministic suggestion and the reason it was made (rule + version, or keyword).
+ */
+export interface CategorySuggestionRead {
+  category_id: string;
+  category_path: string | null;
+  /** `rule` (user rule) or `keyword` (built-in keyword map). */
+  method: string;
+  reason: string;
+  rule_id?: string | null;
+  rule_version?: number | null;
+}
+
+/**
+ * The already-imported event a duplicate (candidate) row matched, for side-by-side review.
+ */
+export interface MatchedEventRead {
+  amount: string | null;
+  booked_date: string;
+  currency: string | null;
+  description: string | null;
+  external_id: string | null;
+  id: string;
+  import_batch_id: string | null;
+  occurrence: number;
+  reference: string | null;
+  value_date: string | null;
+}
+
+export interface DuplicateInfo {
+  /** The existing event, when it is still present. */
+  matched_event?: MatchedEventRead | null;
+  matched_source_event_id: string | null;
+  reason: string;
+}
+
+export interface RowError {
+  code: string;
+  column: string | null;
+}
+
+export interface StagedRowRead {
+  amount: string | null;
+  booked_date: string | null;
+  /** Category confirmed at approval, if any. */
+  category_id?: string | null;
+  category_suggestion?: CategorySuggestionRead | null;
+  currency: string | null;
+  description: string | null;
+  duplicate: DuplicateInfo | null;
+  entry_id: string | null;
+  error_code: string | null;
+  errors: RowError[];
+  /** cash_transaction, broker_trade, broker_cash, corporate_action. */
+  event_type?: string | null;
+  external_id: string | null;
+  id: string;
+  occurrence_in_file: number | null;
+  original_description: string | null;
+  reference: string | null;
+  /** Why an approved broker event was kept for review. */
+  review_reason?: string | null;
+  row_number: number;
+  source_event_id: string | null;
+  status: StagedRowStatus;
+  value_date: string | null;
+}
+
+export interface StagedRowPage {
+  items: StagedRowRead[];
+  /** Opaque; pass as `cursor` for the next page. */
+  next_cursor: string | null;
 }
 
 export interface AskRequest {
@@ -960,6 +1372,30 @@ export type GetNetWorthReportParams = {
   as_of?: string | null;
   /** Report currency (USD or CRC); default home. */
   currency?: string | null;
+};
+
+export type ListImportProfilesParams = {
+  name?: string | null;
+  latest_only?: boolean;
+};
+
+export type ListImportsParams = {
+  account_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+};
+
+export type ListImportRowsParams = {
+  status?: StagedRowStatus | null;
+  cursor?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 500
+   */
+  limit?: number;
 };
 
 export type GetResearchIssuerFactsParams = {
