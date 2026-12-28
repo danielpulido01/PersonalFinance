@@ -146,7 +146,6 @@ How the evaluation works: [docs/evaluation/README.md](docs/evaluation/README.md)
 
 | Doc | Contents |
 |---|---|
-| [docs/blueprint.md](docs/blueprint.md) | Product spec and backlog (WI-01..WI-24) |
 | [docs/adr](docs/adr/README.md) | Architecture decisions 001-007 |
 | [docs/architecture](docs/architecture/README.md) | Module map, schemas, data flow diagrams |
 | [docs/calculations](docs/calculations/README.md) | Every metric formula, rounding, FX and as-of policies, approximations |
@@ -162,7 +161,7 @@ How the evaluation works: [docs/evaluation/README.md](docs/evaluation/README.md)
 backend/    FastAPI API + worker (one Python package `app`, uv project, Alembic in migrations/)
 frontend/   React + TypeScript (Vite, TanStack Query, React Router)
 scripts/    repo-level scripts (compose smoke, E2E stack, backup/restore drill)
-docs/       blueprint, ADRs, architecture, calculations, runbook, threat model, evaluation, screenshots
+docs/       ADRs, architecture, calculations, runbook, threat model, evaluation, screenshots
 demo/       generated synthetic dataset + offline public replay
 compose.yaml, compose.demo.yaml, .env.example, .github/workflows/ci.yml, CHANGELOG.md
 ```
