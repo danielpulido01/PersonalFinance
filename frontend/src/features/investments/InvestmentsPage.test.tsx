@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CurrencySwitch } from "../../components/CurrencySwitch";
+import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
 import { json, stubApi, type Handler } from "../../test/fetchStub";
 import { createTestQueryClient } from "../../test/queryClient";
-import { WORKSPACE } from "../overview/fixtures";
+import { WORKSPACE } from "../../test/fixtures";
 import {
   CASH_CRC,
   CASH_USD,

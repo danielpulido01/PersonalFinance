@@ -1,4 +1,5 @@
-import { errorText, useAccounts, useImportHistory } from "./api";
+import { errorText } from "../../shared/errors";
+import { useAccounts, useImportHistory } from "./api";
 import { JobStatus, ReconciliationBadge, StageBadge } from "./badges";
 
 function day(iso: string): string {

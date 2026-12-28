@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
-import { useReportCurrency } from "../../lib/reportCurrency";
-import { isIsoDate } from "../overview/format";
+import { InputError } from "../../shared/errors";
+import { useReportCurrency } from "../../shared/reportCurrency";
+import { isIsoDate } from "../../shared/format/dates";
 import { AllocationCard } from "./AllocationCard";
 import { useHoldings, usePerformance } from "./api";
 import { periodPresets, type Period } from "./format";
@@ -46,7 +47,7 @@ export function InvestmentsPage() {
   const hPending = waiting || holdings.isPending;
   const pPending = !invalid && (waiting || performance.isPending);
   const pError = invalid
-    ? new Error("Choose a start date before the end date.")
+    ? new InputError("Choose a start date before the end date.")
     : performance.error;
   const symbols = useMemo(
     () =>

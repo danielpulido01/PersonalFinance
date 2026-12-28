@@ -1,6 +1,6 @@
 import { useMemo, useState, type SyntheticEvent } from "react";
-import { formatMoney } from "../../lib/money";
-import { errorText } from "../research/format";
+import { formatMoney } from "../../shared/format/money";
+import { errorText } from "../../shared/errors";
 import {
   useAccounts,
   useApplySuggestions,

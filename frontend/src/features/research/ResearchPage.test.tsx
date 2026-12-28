@@ -11,7 +11,8 @@ import type {
   SearchResponse,
   WatchlistItem,
 } from "./api";
-import { formatDecimal, segments, toPoints } from "./format";
+import { formatDecimal } from "../../shared/format/money";
+import { segments, toPoints } from "./format";
 import { ResearchPage } from "./ResearchPage";
 
 // All data below is SYNTHETIC (fictional issuers, values and filing text).

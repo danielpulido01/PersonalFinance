@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { Icon } from "../../components/Icon";
-import { errorText } from "../research/format";
+import { Icon } from "../../shared/ui/Icon";
+import { errorText } from "../../shared/errors";
 import { useLineage, type CategoryRead } from "./api";
 
 interface Props {

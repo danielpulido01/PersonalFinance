@@ -1,9 +1,11 @@
-import { CoverageFloor } from "../../components/Mosaic";
-import type { CoverageTile } from "../../components/mosaicTiles";
-import { errorText } from "./errors";
+import { CoverageFloor } from "../../shared/ui/Mosaic";
+import type { CoverageTile } from "../../shared/ui/mosaicTiles";
+import { errorText } from "../../shared/errors";
 import { accountLabels, describeMissing } from "./missing";
-import { reasonLabel } from "./format";
-import { ReasonBadge, Skeleton, TotalValue } from "./parts";
+import { reasonLabel } from "../../shared/format/reasons";
+import { ReasonBadge } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
+import { TotalValue } from "./parts";
 import type { NetWorthItem, NetWorthReport } from "./api";
 
 const MISSING_QUALITY: ReadonlySet<string> = new Set([

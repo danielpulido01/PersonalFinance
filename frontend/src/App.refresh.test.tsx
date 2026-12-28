@@ -14,7 +14,8 @@ import {
   summary,
 } from "./features/imports/fixtures";
 import { holdings, performance } from "./features/investments/fixtures";
-import { WORKSPACE, cashFlow, netWorth, reconciliation } from "./features/overview/fixtures";
+import { WORKSPACE } from "./test/fixtures";
+import { cashFlow, netWorth, reconciliation } from "./features/overview/fixtures";
 import { routes } from "./routes";
 import { AUTHED, HEALTH, json, stubApi, type Handler } from "./test/fetchStub";
 import { createTestQueryClient } from "./test/queryClient";

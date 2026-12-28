@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CurrencySwitch } from "../../components/CurrencySwitch";
+import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
 import { HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
 import { createTestQueryClient } from "../../test/queryClient";
 import { buildAlerts } from "./alerts";
@@ -13,7 +13,6 @@ import {
   CHECKING_ID,
   SAVINGS_ID,
   SUSPENSE_ID,
-  WORKSPACE,
   cashFlow,
   netWorth,
   nwItem,
@@ -21,7 +20,10 @@ import {
   reconciliation,
   total,
 } from "./fixtures";
-import { defaultRange, formatPercent, isIsoDate, monthsBetween } from "./format";
+import { WORKSPACE } from "../../test/fixtures";
+import { defaultRange, monthsBetween } from "./format";
+import { formatPercent } from "../../shared/format/money";
+import { isIsoDate } from "../../shared/format/dates";
 import { accountLabels, describeMissing } from "./missing";
 import { OverviewPage } from "./OverviewPage";
 import { trendRows } from "./trend";

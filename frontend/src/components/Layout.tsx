@@ -1,9 +1,9 @@
 import { NavLink, Outlet, useNavigate, useSearchParams } from "react-router";
 import { useLogout } from "../api/auth";
-import { CURRENCY_PARAM, parseReportCurrency } from "../lib/reportCurrency";
-import { BrandMark } from "./Mosaic";
-import { CurrencySwitch } from "./CurrencySwitch";
-import { Icon } from "./Icon";
+import { CURRENCY_PARAM, parseReportCurrency } from "../shared/reportCurrency";
+import { BrandMark } from "../shared/ui/Mosaic";
+import { CurrencySwitch } from "../shared/ui/CurrencySwitch";
+import { Icon } from "../shared/ui/Icon";
 import { NAV_ITEMS } from "./nav";
 
 export function Layout() {

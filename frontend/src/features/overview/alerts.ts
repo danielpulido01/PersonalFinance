@@ -1,5 +1,5 @@
 import type { CashFlowReport, MissingInput, NetWorthReport, ReconciliationResult } from "./api";
-import { reasonLabel } from "./format";
+import { reasonLabel } from "../../shared/format/reasons";
 
 export type AlertSeverity = "warning" | "critical";
 

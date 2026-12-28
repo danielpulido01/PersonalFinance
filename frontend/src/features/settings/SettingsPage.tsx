@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate } from "react-router";
 import { useResetOnAuthChange } from "../../api/auth";
-import { ApiError } from "../../api/client";
+import { errorText } from "../../shared/errors";
 import {
   useImportProfiles,
   useJob,
@@ -13,11 +13,6 @@ import {
   type JobRead,
   type SettingsOverview,
 } from "./api";
-
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return `${error.message} (${error.code})`;
-  return "Something went wrong.";
-}
 
 function when(value: string | null | undefined): string {
   return value ? value.replace("T", " ").slice(0, 16) : "Never";
@@ -41,7 +36,7 @@ function ImportProfiles() {
       {profiles.isPending && <p>Loading…</p>}
       {profiles.isError && (
         <p role="alert" className="error">
-          {errorText(profiles.error)}
+          {errorText(profiles.error, { showCode: true })}
         </p>
       )}
       {profiles.data?.length === 0 && <p className="muted">No import profiles yet.</p>}
@@ -200,7 +195,7 @@ function Backups({ overview }: { overview: SettingsOverview }) {
       </button>
       {backup.isError && (
         <p role="alert" className="error">
-          {errorText(backup.error)}
+          {errorText(backup.error, { showCode: true })}
         </p>
       )}
       {job && <JobStatus job={job} />}
@@ -230,7 +225,7 @@ function Backups({ overview }: { overview: SettingsOverview }) {
       </button>
       {retention.isError && (
         <p role="alert" className="error">
-          {errorText(retention.error)}
+          {errorText(retention.error, { showCode: true })}
         </p>
       )}
       {retention.data && <JobStatus job={retention.data} />}
@@ -315,7 +310,7 @@ function Purge({ overview }: { overview: SettingsOverview }) {
       </form>
       {purge.isError && (
         <p role="alert" className="error">
-          {errorText(purge.error)}
+          {errorText(purge.error, { showCode: true })}
         </p>
       )}
     </section>
@@ -332,7 +327,7 @@ export function SettingsPage() {
       {overview.isPending && <p>Loading…</p>}
       {overview.isError && (
         <p role="alert" className="error">
-          {errorText(overview.error)}
+          {errorText(overview.error, { showCode: true })}
         </p>
       )}
       <ImportProfiles />

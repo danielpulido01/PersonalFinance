@@ -6,7 +6,7 @@ import {
   useWatchlist,
   type WatchlistItem,
 } from "./api";
-import { errorText } from "./format";
+import { errorText } from "../../shared/errors";
 
 function IssuerRow({ item }: { item: WatchlistItem }) {
   const sync = useSyncIssuer();
