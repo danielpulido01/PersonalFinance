@@ -1,10 +1,10 @@
+import type { AsyncState } from "../../shared/asyncState";
+import { QuerySection } from "../../shared/ui/QuerySection";
 import { CoverageFloor } from "../../shared/ui/Mosaic";
 import type { CoverageTile } from "../../shared/ui/mosaicTiles";
-import { errorText } from "../../shared/errors";
 import { accountLabels, describeMissing } from "./missing";
 import { reasonLabel } from "../../shared/format/reasons";
 import { ReasonBadge } from "../../shared/ui/values";
-import { Skeleton } from "../../shared/ui/Skeleton";
 import { TotalValue } from "./parts";
 import type { NetWorthItem, NetWorthReport } from "./api";
 
@@ -32,48 +32,35 @@ function toTile(item: NetWorthItem): CoverageTile {
  * Net worth as of a date. A partial report is labeled "Partial" with its missing inputs and is
  * never styled as a complete figure.
  */
-export function NetWorthCard({
-  report,
-  isPending,
-  error,
-}: {
-  report: NetWorthReport | undefined;
-  isPending: boolean;
-  error: unknown;
-}) {
-  if (isPending) {
-    return (
-      <section className="card card-lead" aria-labelledby="nw-title">
-        <h2 id="nw-title">Net worth</h2>
-        <Skeleton label="Loading net worth" />
-      </section>
-    );
-  }
-  if (error || !report) {
-    return (
-      <section className="card card-lead" aria-labelledby="nw-title">
-        <h2 id="nw-title">Net worth</h2>
-        <p role="alert" className="error">
-          Net worth could not be loaded: {errorText(error)}
-        </p>
-      </section>
-    );
-  }
-  const total = report.totals.net_worth;
-  const partial = report.status === "partial" || total?.status !== "complete";
+export function NetWorthCard({ state }: { state: AsyncState<NetWorthReport> }) {
+  const report = state.status === "ready" ? state.data : null;
+  const partial = report !== null && isPartial(report);
+  return (
+    <QuerySection
+      title={<>Net worth {partial && <span className="badge badge-partial">Partial</span>}</>}
+      className={`card card-lead${report ? (partial ? " card-partial" : " card-complete") : ""}`}
+      dataStatus={report ? (partial ? "partial" : "complete") : undefined}
+      state={state}
+      loadingLabel="Loading net worth"
+      errorPrefix="Net worth could not be loaded"
+    >
+      {(loaded) => <NetWorthBody report={loaded} />}
+    </QuerySection>
+  );
+}
+
+function isPartial(report: NetWorthReport): boolean {
+  return report.status === "partial" || report.totals.net_worth?.status !== "complete";
+}
+
+function NetWorthBody({ report }: { report: NetWorthReport }) {
+  const partial = isPartial(report);
   const currency = report.report_currency;
   const labels = accountLabels(report);
   return (
-    <section
-      className={`card card-lead ${partial ? "card-partial" : "card-complete"}`}
-      aria-labelledby="nw-title"
-      data-status={partial ? "partial" : "complete"}
-    >
-      <h2 id="nw-title">
-        Net worth {partial && <span className="badge badge-partial">Partial</span>}
-      </h2>
+    <>
       <p className="headline-value">
-        <TotalValue total={total} currency={currency} />
+        <TotalValue total={report.totals.net_worth} currency={currency} />
       </p>
       <p className="muted">
         As of {report.as_of} in {currency}
@@ -113,6 +100,6 @@ export function NetWorthCard({
           </ul>
         </details>
       )}
-    </section>
+    </>
   );
 }
