@@ -249,8 +249,10 @@ def test_statement_approval_validates_categories(
         "unknown_category",
         "decisions.0.category_id",
     )
+    assert body["message"] == "The category does not exist or is inactive."
     code, body = _approve(api, batch, decisions=[{**unknown, "action": "reject"}])
     assert (code, body["code"], body["field"]) == (422, "invalid_decision", "decisions.0")
+    assert body["message"] == "Only accepted rows can be given a category."
     assert api.get(f"{V1}/imports/{batch['id']}").json()["status"] == "validated"
 
 
