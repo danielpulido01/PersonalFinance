@@ -1,27 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
-import { holdingsQuery, performanceQuery } from "../../api/queries/portfolio";
-import type { components } from "../../api/schema";
+import type { HoldingsRead } from "../../api/generated/api.schemas";
+import {
+  getGetHoldingsQueryOptions,
+  getGetPortfolioPerformanceQueryOptions,
+} from "../../api/generated/portfolio";
 
-type S = components["schemas"];
-export type HoldingsReport = S["HoldingsRead"];
-export type Holding = S["HoldingRead"];
-export type HoldingsMissingInput = HoldingsReport["missing_inputs"][number];
-export type PerformanceReport = S["PerformanceRead"];
-export type PerformanceMetric = S["PerformanceMetricRead"];
-export type TwrMetric = S["TwrRead"];
-export type DietzMetric = S["DietzRead"];
-export type Allocation = S["AllocationRead"];
-export type AllocationItem = S["AllocationItemRead"];
-export type Flows = S["FlowsRead"];
-export type Pnl = S["PnlRead"];
+export type {
+  AllocationItemRead as AllocationItem,
+  AllocationRead as Allocation,
+  HoldingRead as Holding,
+  HoldingsRead as HoldingsReport,
+  PerformanceMetricRead as PerformanceMetric,
+  PerformanceRead as PerformanceReport,
+  TwrRead as TwrMetric,
+} from "../../api/generated/api.schemas";
+export type HoldingsMissingInput = HoldingsRead["missing_inputs"][number];
 
+// These reports need a currency. Without one the query is off, so the empty text is never sent.
+
+/** Dated market values of every position and broker cash account. */
 export function useHoldings(asOf: string, currency: string | null, ready = true) {
-  return useQuery({ ...holdingsQuery(asOf, currency), enabled: ready && currency !== null });
+  return useQuery(
+    getGetHoldingsQueryOptions(
+      { as_of: asOf, currency: currency ?? "" },
+      { query: { enabled: ready && currency !== null } },
+    ),
+  );
 }
 
+/** Performance over (start, end]: flows, gain, TWR / Modified Dietz, allocation, P&L. */
 export function usePerformance(start: string, end: string, currency: string | null, ready = true) {
-  return useQuery({
-    ...performanceQuery(start, end, currency),
-    enabled: ready && currency !== null && start < end,
-  });
+  return useQuery(
+    getGetPortfolioPerformanceQueryOptions(
+      { start, end, currency: currency ?? "" },
+      { query: { enabled: ready && currency !== null && start < end } },
+    ),
+  );
 }

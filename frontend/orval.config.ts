@@ -19,6 +19,7 @@ export default defineConfig({
           "import-profiles",
           "imports",
           "jobs",
+          "portfolio",
           "reconciliation",
           "research",
           "settings",

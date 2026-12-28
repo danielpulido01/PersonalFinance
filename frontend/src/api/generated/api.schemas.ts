@@ -952,6 +952,468 @@ export interface StagedRowPage {
   next_cursor: string | null;
 }
 
+export type HoldingsReadStatus = "complete" | "partial";
+export interface FlaggedLine {
+  account_id: string;
+  flag: string;
+  instrument_id: string | null;
+}
+
+export interface MissingPrice {
+  instrument_id: string;
+  kind: "price";
+  reason: string;
+}
+
+export interface MissingFxRate {
+  /** e.g. CRC/USD (from/to) */
+  currency_pair: string;
+  /** The day the rate was needed for */
+  date: string;
+  kind: "fx_rate";
+  reason: string;
+}
+
+export type ValuationCoverageStatus = "complete" | "partial";
+export interface ValuationCoverage {
+  discrepancies: FlaggedLine[];
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_cash: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_holdings: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_total: string;
+  lines_missing: number;
+  lines_stale: number;
+  lines_total: number;
+  lines_valued: number;
+  missing_inputs: (MissingPrice | MissingFxRate)[];
+  policy_version: string;
+  stale_inputs: FlaggedLine[];
+  status: ValuationCoverageStatus;
+  /** Null unless every line is valued */
+  total: string | null;
+}
+
+export type HoldingReadKind = "security" | "cash";
+export type ComparisonReadStatus = "matched" | "discrepancy" | "unverified";
+export interface ComparisonRead {
+  as_of_date: string;
+  computed: string | null;
+  difference: string | null;
+  reason?: string | null;
+  reported: string | null;
+  status: ComparisonReadStatus;
+}
+
+export type HoldingReadQuantitySource = "snapshot" | "snapshot_rollforward" | "ledger" | null;
+export type HoldingReadStatus = "valued" | "stale" | "missing";
+export interface HoldingRead {
+  account_id: string;
+  account_label: string | null;
+  fx_derivation: string | null;
+  fx_observation_ids: string[];
+  /** Report currency units per native unit */
+  fx_rate: string | null;
+  fx_rate_date: string | null;
+  fx_source: string | null;
+  instrument_id: string | null;
+  kind: HoldingReadKind;
+  /** In the report currency; null if missing */
+  market_value: string | null;
+  native_currency: string;
+  native_value: string | null;
+  price: string | null;
+  price_age_days: number | null;
+  price_currency: string | null;
+  price_date: string | null;
+  price_id: string | null;
+  /** Imported source name, or 'broker_snapshot' for a broker-reported price */
+  price_source: string | null;
+  quality: string[];
+  quality_reason: string | null;
+  quantity: string | null;
+  quantity_check: ComparisonRead | null;
+  quantity_source: HoldingReadQuantitySource;
+  status: HoldingReadStatus;
+  symbol: string | null;
+  value_check: ComparisonRead | null;
+}
+
+export interface HoldingsRead {
+  as_of: string;
+  calculation_version: string;
+  data_coverage: ValuationCoverage;
+  input_manifest_hash: string;
+  items: HoldingRead[];
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_cash: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_holdings: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_total: string;
+  missing_inputs: (MissingPrice | MissingFxRate)[];
+  report_currency: string;
+  run_id?: string | null;
+  status: HoldingsReadStatus;
+  /** Null unless every line is valued */
+  total: string | null;
+}
+
+export type PerformanceReadStatus = "complete" | "partial";
+export type PerformanceMetricReadStatus = "available" | "unavailable";
+export interface PerformanceMetricRead {
+  method: string;
+  reason?: string | null;
+  status: PerformanceMetricReadStatus;
+  value: string | null;
+}
+
+export type AllocationReadCoverage = "complete" | "partial";
+export type ExcludedLineReadKind = "security" | "cash";
+export interface ExcludedLineRead {
+  account_id: string;
+  instrument_id: string | null;
+  kind: ExcludedLineReadKind;
+  reason: string | null;
+}
+
+export type AllocationItemReadKind = "security" | "cash";
+export interface AllocationItemRead {
+  account_id: string;
+  instrument_id: string | null;
+  kind: AllocationItemReadKind;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  market_value: string;
+  native_currency: string;
+  symbol: string | null;
+  /**
+   * Fraction of the known positive value (0.25 = 25%)
+   * @pattern ^-?\d+(\.\d+)?$
+   */
+  weight: string;
+}
+
+export type AllocationReadStatus = "available" | "unavailable";
+export interface AllocationRead {
+  as_of: string;
+  cash_weight: string | null;
+  coverage: AllocationReadCoverage;
+  denominator: string | null;
+  excluded: ExcludedLineRead[];
+  items: AllocationItemRead[];
+  method: string;
+  reason: string | null;
+  securities_weight: string | null;
+  status: AllocationReadStatus;
+}
+
+export type PerformanceCoverageAllocationCoverage = "complete" | "partial";
+export type PerformanceCoverageEndValuation = "complete" | "partial";
+export type PerformanceCoverageStartValuation = "complete" | "partial";
+export type PerformanceCoverageStatus = "complete" | "partial";
+export type PerformanceCoverageTwr = "available" | "unavailable";
+export interface PerformanceCoverage {
+  allocation_coverage: PerformanceCoverageAllocationCoverage;
+  allocation_excluded_lines: number;
+  disposals: number;
+  disposals_known: number;
+  end_valuation: PerformanceCoverageEndValuation;
+  end_value_reason: string | null;
+  external_flows: number;
+  external_flows_unknown: number;
+  flow_dates: number;
+  positions: number;
+  positions_with_known_unrealized: number;
+  start_valuation: PerformanceCoverageStartValuation;
+  start_value_reason: string | null;
+  status: PerformanceCoverageStatus;
+  twr: PerformanceCoverageTwr;
+  twr_missing_dates: string[];
+}
+
+export interface DenominatorRead {
+  description: string;
+  metric: string;
+  value: string | null;
+}
+
+export type ValuePointReadStatus = "complete" | "partial";
+export interface ValuePointRead {
+  date: string;
+  input_manifest_hash: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_value: string;
+  reason: string | null;
+  status: ValuePointReadStatus;
+  /** Null unless the valuation is complete */
+  value: string | null;
+}
+
+export type FlowReadDirection = "contribution" | "withdrawal" | "unknown";
+export type FlowReadNativeItem = { [key: string]: string };
+
+export interface FlowRead {
+  /** Report currency at the flow-date rate */
+  amount: string | null;
+  date: string;
+  direction: FlowReadDirection;
+  entry_id: string;
+  fx_stale: boolean;
+  native: FlowReadNativeItem[];
+  reason: string | null;
+}
+
+export interface FlowsRead {
+  contributions: string | null;
+  count: number;
+  items: FlowRead[];
+  net_external_flows: string | null;
+  unknown: number;
+  withdrawals: string | null;
+}
+
+export type PerformanceMissingPriceValuation = "start" | "end";
+export interface PerformanceMissingPrice {
+  /** Date of that valuation */
+  as_of: string;
+  instrument_id: string;
+  kind: "price";
+  reason: string;
+  valuation: PerformanceMissingPriceValuation;
+}
+
+export type PerformanceMissingFxRateValuation = "start" | "end";
+export interface PerformanceMissingFxRate {
+  /** e.g. CRC/USD (from/to) */
+  currency_pair: string;
+  /** The day the rate was needed for */
+  date: string;
+  kind: "fx_rate";
+  reason: string;
+  valuation: PerformanceMissingFxRateValuation;
+}
+
+export interface MissingFlowAmount {
+  date: string;
+  entry_id: string;
+  /** Why the rate is missing; only present when a rate is what is missing */
+  fx_reason?: string | null;
+  kind: "external_flow";
+  reason: string | null;
+}
+
+export interface MissingTradeFxRate {
+  date: string;
+  kind: "trade_fx";
+  pair: string;
+  reason: string;
+}
+
+export type DietzReadStatus = "available" | "unavailable";
+export interface DietzRead {
+  denominator: string | null;
+  disclosure: string;
+  is_approximation: boolean;
+  method: string;
+  numerator: string | null;
+  reason?: string | null;
+  status: DietzReadStatus;
+  value: string | null;
+}
+
+export interface DisposalRead {
+  account_id: string;
+  allocated_cost: string | null;
+  instrument_id: string;
+  net_proceeds: string | null;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  quantity: string;
+  realized: string | null;
+  reason: string | null;
+  trade_date: string;
+  trade_id: string;
+}
+
+export type RealizedReadStatus = "available" | "unavailable";
+export interface RealizedRead {
+  disposals_known: number;
+  disposals_total: number;
+  items: DisposalRead[];
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_value: string;
+  method: string;
+  reason?: string | null;
+  status: RealizedReadStatus;
+  value: string | null;
+}
+
+export interface UnrealizedItemRead {
+  account_id: string;
+  basis: string | null;
+  instrument_id: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  lot_quantity: string;
+  market_value: string | null;
+  quantity: string | null;
+  reason: string | null;
+  symbol: string | null;
+  unrealized: string | null;
+}
+
+export type UnrealizedReadStatus = "available" | "unavailable";
+export interface UnrealizedRead {
+  items: UnrealizedItemRead[];
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  known_value: string;
+  method: string;
+  reason?: string | null;
+  status: UnrealizedReadStatus;
+  value: string | null;
+}
+
+export interface PnlRead {
+  disclosure: string;
+  realized: RealizedRead;
+  unrealized: UnrealizedRead;
+}
+
+export type TwrReadStatus = "available" | "unavailable";
+export interface SubPeriodRead {
+  /** Exact TWR from the period start to `end`; null when `period_return` is */
+  cumulative_return: string | null;
+  end: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  end_value: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  flow_at_end: string;
+  /** Null when nothing was invested in the sub-period */
+  period_return: string | null;
+  start: string;
+  /** @pattern ^-?\d+(\.\d+)?$ */
+  start_value: string;
+}
+
+export interface TwrRead {
+  method: string;
+  missing_dates: string[];
+  reason?: string | null;
+  status: TwrReadStatus;
+  subperiods: SubPeriodRead[];
+  value: string | null;
+}
+
+export interface PerformanceRead {
+  absolute_gain: PerformanceMetricRead;
+  allocation: AllocationRead;
+  as_of: string;
+  calculation_version: string;
+  data_coverage: PerformanceCoverage;
+  denominators: DenominatorRead[];
+  end: string;
+  end_value: ValuePointRead;
+  flows: FlowsRead;
+  input_manifest_hash: string;
+  missing_inputs: (
+    PerformanceMissingPrice | PerformanceMissingFxRate | MissingFlowAmount | MissingTradeFxRate
+  )[];
+  modified_dietz: DietzRead;
+  pnl: PnlRead;
+  report_currency: string;
+  start: string;
+  start_value: ValuePointRead;
+  status: PerformanceReadStatus;
+  twr: TwrRead;
+}
+
+export interface ValuationCreate {
+  as_of: string;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  fx_stale_after_days?: number | null;
+  price_stale_after_days?: number | null;
+}
+
+export type ValuationLineDetailKind = "security" | "cash";
+export type ValuationLineDetailQuantitySource =
+  "snapshot" | "snapshot_rollforward" | "ledger" | null;
+/**
+ * The inputs one line of a stored run was valued with.
+ */
+export interface ValuationLineDetail {
+  account_id: string;
+  flags: string[];
+  fx_observation_ids: string[];
+  fx_rate: string | null;
+  fx_rate_date: string | null;
+  instrument_id: string | null;
+  kind: ValuationLineDetailKind;
+  price: string | null;
+  price_date: string | null;
+  price_id: string | null;
+  price_source: string | null;
+  quantity: string | null;
+  quantity_check: ComparisonRead | null;
+  quantity_source: ValuationLineDetailQuantitySource;
+  snapshot_id: string | null;
+  value_check: ComparisonRead | null;
+}
+
+export interface StoredMissingFxRate {
+  /** e.g. CRC/USD (from/to) */
+  currency_pair: string;
+  /** The day the rate was needed for */
+  date: string;
+  kind: "fx_rate";
+  /** Absent in runs that did not record it */
+  reason?: string | null;
+}
+
+export type StoredValuationCoverageStatus = "complete" | "partial" | null;
+/**
+ * The coverage stored with a run. What an old run did not store is absent (unknown, not 0).
+ */
+export interface StoredValuationCoverage {
+  discrepancies?: FlaggedLine[] | null;
+  known_cash?: string | null;
+  known_holdings?: string | null;
+  known_total?: string | null;
+  lines?: ValuationLineDetail[] | null;
+  lines_missing?: number | null;
+  lines_stale?: number | null;
+  lines_total?: number | null;
+  lines_valued?: number | null;
+  missing_inputs?: (MissingPrice | StoredMissingFxRate)[] | null;
+  policy_version?: string | null;
+  stale_inputs?: FlaggedLine[] | null;
+  status?: StoredValuationCoverageStatus;
+  total?: string | null;
+}
+
+export interface ValuationItemRead {
+  account_id: string;
+  id: string;
+  instrument_id: string | null;
+  native_currency: string;
+  native_value: string | null;
+  price_id: string | null;
+  quality_reason: string | null;
+  rate_id: string | null;
+  reporting_value: string | null;
+}
+
+export interface ValuationRunRead {
+  as_of: string;
+  computed_at: string | null;
+  coverage: StoredValuationCoverage;
+  id: string;
+  input_manifest_hash: string;
+  items: ValuationItemRead[];
+  policy_version: string;
+  report_currency: string;
+  status: string;
+}
+
 export interface AskRequest {
   /** Point-in-time date (default: today, UTC) */
   as_of?: string | null;
@@ -1733,6 +2195,23 @@ export type ListImportRowsParams = {
    * @maximum 500
    */
   limit?: number;
+};
+
+export type GetHoldingsParams = {
+  as_of: string;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  price_stale_after_days?: number | null;
+  fx_stale_after_days?: number | null;
+};
+
+export type GetPortfolioPerformanceParams = {
+  start: string;
+  end: string;
+  /** @pattern ^[A-Z]{3}$ */
+  currency: string;
+  price_stale_after_days?: number | null;
+  fx_stale_after_days?: number | null;
 };
 
 export type GetResearchIssuerFactsParams = {
