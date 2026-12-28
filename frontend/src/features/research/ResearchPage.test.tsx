@@ -1,10 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { json, stubApi } from "../../test/fetchStub";
 import { WORKSPACE } from "../../test/fixtures";
-import { createTestQueryClient } from "../../test/queryClient";
 import type {
   ChunkDetail,
   IssuerFacts,
@@ -13,6 +11,9 @@ import type {
   WatchlistItem,
 } from "./api";
 import { formatDecimal } from "../../shared/format/money";
+import { createTestQueryClient } from "../../test/queryClient";
+import { renderRoute } from "../../test/render";
+import { apiError, bodiesTo, mockApi, queriesTo } from "../../test/server";
 import { segments, toPoints } from "./format";
 import { ResearchPage } from "./ResearchPage";
 
@@ -194,28 +195,25 @@ const CHUNK: ChunkDetail = {
   content_notice: "untrusted",
 };
 
-function renderPage(
-  overrides: Record<string, () => Response> = {},
-  client = createTestQueryClient(),
-) {
-  const fetchMock = stubApi({
-    "GET /api/v1/workspace": () => json(WORKSPACE),
-    "GET /api/v1/research/watchlist": () => json(WATCHLIST),
-    "GET /api/v1/research/issuers/0000990001/facts": () => json(FACTS),
-    "GET /api/v1/research/macro/CPIAUCSL": () => json(macro("CPIAUCSL", ["300.1", null, "301.5"])),
-    "GET /api/v1/research/macro/FEDFUNDS": () => json(macro("FEDFUNDS", ["5.33", "5.33"])),
-    "GET /api/v1/research/macro/DGS10": () =>
-      json({ code: "not_found", message: "not found", field: null, request_id: null }, 404),
-    "GET /api/v1/research/search": () => json(SEARCH),
-    [`GET /api/v1/research/chunks/${CHUNK.chunk_id}`]: () => json(CHUNK),
-    ...overrides,
-  });
-  render(
-    <QueryClientProvider client={client}>
-      <ResearchPage />
-    </QueryClientProvider>,
+function renderPage(...extra: HttpHandler[]) {
+  mockApi(
+    ...extra,
+    http.get("/api/v1/workspace", () => HttpResponse.json(WORKSPACE)),
+    http.get("/api/v1/research/watchlist", () => HttpResponse.json(WATCHLIST)),
+    http.get("/api/v1/research/issuers/0000990001/facts", () => HttpResponse.json(FACTS)),
+    http.get("/api/v1/research/macro/CPIAUCSL", () =>
+      HttpResponse.json(macro("CPIAUCSL", ["300.1", null, "301.5"])),
+    ),
+    http.get("/api/v1/research/macro/FEDFUNDS", () =>
+      HttpResponse.json(macro("FEDFUNDS", ["5.33", "5.33"])),
+    ),
+    http.get("/api/v1/research/macro/DGS10", () => apiError(404, "not_found", "not found")),
+    http.get("/api/v1/research/search", () => HttpResponse.json(SEARCH)),
+    http.get(`/api/v1/research/chunks/${CHUNK.chunk_id}`, () => HttpResponse.json(CHUNK)),
   );
-  return fetchMock;
+  const client = createTestQueryClient();
+  renderRoute(<ResearchPage />, "/", client);
+  return client;
 }
 
 describe("Research page", () => {
@@ -233,18 +231,18 @@ describe("Research page", () => {
   });
 
   it("adds issuers by ticker or CIK", async () => {
-    const fetchMock = renderPage({
-      "POST /api/v1/research/watchlist": () => json(WATCHLIST[0], 201),
-    });
+    renderPage(
+      http.post("/api/v1/research/watchlist", () =>
+        HttpResponse.json(WATCHLIST[0], { status: 201 }),
+      ),
+    );
     const input = screen.getByLabelText("CIK or ticker");
     await userEvent.type(input, "synw");
     await userEvent.click(screen.getByRole("button", { name: "Add issuer" }));
     await userEvent.type(input, "990002");
     await userEvent.click(screen.getByRole("button", { name: "Add issuer" }));
-    await waitFor(() => {
-      const bodies = fetchMock.mock.calls
-        .filter(([, init]) => init?.method === "POST")
-        .map(([, init]) => JSON.parse(init?.body as string) as unknown);
+    await waitFor(async () => {
+      const bodies = await bodiesTo("POST /api/v1/research/watchlist");
       expect(bodies).toEqual([{ ticker: "synw" }, { cik: "990002" }]);
     });
   });
@@ -264,12 +262,14 @@ describe("Research page", () => {
   });
 
   it("compares the issuers that loaded when another one fails", async () => {
-    renderPage({
-      "GET /api/v1/research/watchlist": () =>
-        json([WATCHLIST[0], { ...WATCHLIST[0], cik: "0000990009" }]),
-      "GET /api/v1/research/issuers/0000990009/facts": () =>
-        json({ code: "boom", message: "Synthetic failure.", field: null, request_id: null }, 500),
-    });
+    renderPage(
+      http.get("/api/v1/research/watchlist", () =>
+        HttpResponse.json([WATCHLIST[0], { ...WATCHLIST[0], cik: "0000990009" }]),
+      ),
+      http.get("/api/v1/research/issuers/0000990009/facts", () =>
+        apiError(500, "boom", "Synthetic failure."),
+      ),
+    );
     expect(await screen.findByText("0000990009: Synthetic failure.")).toBeInTheDocument();
     expect(await screen.findByRole("table", { name: "Revenue" })).toHaveTextContent(
       "1,250,000,000",
@@ -293,12 +293,11 @@ describe("Research page", () => {
   });
 
   it("keeps a macro chart when its refresh fails, and says so", async () => {
-    let response = () => json(macro("CPIAUCSL", ["300.1"]));
-    const client = createTestQueryClient();
-    renderPage({ "GET /api/v1/research/macro/CPIAUCSL": () => response() }, client);
+    let response = () => HttpResponse.json(macro("CPIAUCSL", ["300.1"]));
+    const client = renderPage(http.get("/api/v1/research/macro/CPIAUCSL", () => response()));
     await screen.findByRole("figure", { name: /CPIAUCSL/ });
 
-    response = () => json({ code: "internal", message: "Synthetic failure.", field: null }, 500);
+    response = () => apiError(500, "internal", "Synthetic failure.");
     await client.invalidateQueries({ queryKey: ["research", "macro"] });
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "CPIAUCSL: Synthetic failure. The last data loaded is still shown.",
@@ -306,7 +305,7 @@ describe("Research page", () => {
     expect(screen.getByRole("figure", { name: /CPIAUCSL/ })).toBeInTheDocument();
 
     // A series that is no longer stored has no data to keep.
-    response = () => json({ code: "not_found", message: "not found", field: null }, 404);
+    response = () => apiError(404, "not_found", "not found");
     await client.invalidateQueries({ queryKey: ["research", "macro"] });
     expect(await screen.findByText(/CPIAUCSL: not synced yet/)).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -338,9 +337,11 @@ describe("Research page", () => {
   });
 
   it("sends search filters and paginates with the cursor", async () => {
-    const fetchMock = renderPage({
-      "GET /api/v1/research/search": () => json({ ...SEARCH, next_cursor: "CUR1" }),
-    });
+    renderPage(
+      http.get("/api/v1/research/search", () =>
+        HttpResponse.json({ ...SEARCH, next_cursor: "CUR1" }),
+      ),
+    );
     await screen.findByText("Synthetic Widgets Corp", { selector: "td" });
     await userEvent.type(screen.getByLabelText("Search text"), "tungsten supply");
     await userEvent.selectOptions(screen.getByLabelText("Form"), "10-Q");
@@ -350,17 +351,14 @@ describe("Research page", () => {
     await screen.findByRole("list", { name: "Search results" });
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => {
-      const urls = fetchMock.mock.calls
-        .map(([input]) => input as string)
-        .filter((u) => u.includes("/research/search"));
-      expect(urls.length).toBe(2);
-      const first = new URL(urls[0] ?? "", "http://x").searchParams;
-      expect(first.get("q")).toBe("tungsten supply");
-      expect(first.get("form")).toBe("10-Q");
-      expect(first.get("cik")).toBe("0000990001");
-      expect(first.get("as_of")).toBe("2024-03-01");
-      expect(first.get("cursor")).toBeNull();
-      expect(new URL(urls[1] ?? "", "http://x").searchParams.get("cursor")).toBe("CUR1");
+      const [first, second, ...more] = queriesTo("GET /api/v1/research/search");
+      expect(more).toHaveLength(0);
+      expect(first?.get("q")).toBe("tungsten supply");
+      expect(first?.get("form")).toBe("10-Q");
+      expect(first?.get("cik")).toBe("0000990001");
+      expect(first?.get("as_of")).toBe("2024-03-01");
+      expect(first?.get("cursor")).toBeNull();
+      expect(second?.get("cursor")).toBe("CUR1");
     });
   });
 });

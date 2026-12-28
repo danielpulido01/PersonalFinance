@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { json, stubApi } from "../../test/fetchStub";
-import { createTestQueryClient } from "../../test/queryClient";
 import type { ResearchAnswer, ResearchEvidence, ResearchRun, WatchlistItem } from "./api";
 import { AskResearch } from "./AskResearch";
+import { renderRoute } from "../../test/render";
+import { apiError, bodiesTo, mockApi } from "../../test/server";
 
 // All data below is SYNTHETIC (fictional issuers, values, filings and series).
 
@@ -124,13 +124,8 @@ function run(a: ResearchAnswer): ResearchRun {
 }
 
 function renderAsk(response: () => Response) {
-  const fetchMock = stubApi({ "POST /api/v1/research/ask": response });
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <AskResearch issuers={ISSUERS} />
-    </QueryClientProvider>,
-  );
-  return fetchMock;
+  mockApi(http.post("/api/v1/research/ask", response));
+  renderRoute(<AskResearch issuers={ISSUERS} />);
 }
 
 async function ask(text: string) {
@@ -140,24 +135,25 @@ async function ask(text: string) {
 
 describe("Ask research", () => {
   it("sends the question with public scope, issuer and as-of date", async () => {
-    const fetchMock = renderAsk(() => json(run(answer({})), 201));
+    renderAsk(() => HttpResponse.json(run(answer({})), { status: 201 }));
     await userEvent.selectOptions(screen.getByLabelText("About issuer"), "0000990001");
     await userEvent.type(screen.getByLabelText("Answer as of"), "2024-03-01");
     await ask("How did net income change?");
     await screen.findByLabelText("Research answer");
-    const init = fetchMock.mock.calls[0]?.[1];
-    expect(JSON.parse(init?.body as string)).toEqual({
-      question: "How did net income change?",
-      scope: "public_research",
-      use_model: true,
-      cik: "0000990001",
-      as_of: "2024-03-01",
-    });
+    expect(await bodiesTo("POST /api/v1/research/ask")).toEqual([
+      {
+        question: "How did net income change?",
+        scope: "public_research",
+        use_model: true,
+        cik: "0000990001",
+        as_of: "2024-03-01",
+      },
+    ]);
   });
 
   it("renders claims with expandable citations, calculations and limitations", async () => {
     renderAsk(() =>
-      json(
+      HttpResponse.json(
         run(
           answer({
             claims: [
@@ -192,7 +188,7 @@ describe("Ask research", () => {
             limitations: ["Annual facts only; unknown values are never zero."],
           }),
         ),
-        201,
+        { status: 201 },
       ),
     );
     await ask("How did SYNW net income change?");
@@ -235,7 +231,7 @@ describe("Ask research", () => {
       source_url: "https://fred.stlouisfed.org/series/SYNCPI",
     });
     renderAsk(() =>
-      json(
+      HttpResponse.json(
         run(
           answer({
             claims: [
@@ -249,7 +245,7 @@ describe("Ask research", () => {
             evidence: [obs],
           }),
         ),
-        201,
+        { status: 201 },
       ),
     );
     await ask("Latest SYNCPI value");
@@ -261,7 +257,7 @@ describe("Ask research", () => {
 
   it("shows abstentions clearly", async () => {
     renderAsk(() =>
-      json(
+      HttpResponse.json(
         run(
           answer({
             status: "abstained",
@@ -271,7 +267,7 @@ describe("Ask research", () => {
               "Questions about your private finances are not answered by public research.",
           }),
         ),
-        201,
+        { status: 201 },
       ),
     );
     await ask("What is my net worth?");
@@ -298,7 +294,7 @@ describe("Ask research", () => {
       source_url: "https://attacker.invalid/phish",
     });
     renderAsk(() =>
-      json(
+      HttpResponse.json(
         run(
           answer({
             status: "evidence_only",
@@ -314,7 +310,7 @@ describe("Ask research", () => {
             },
           }),
         ),
-        201,
+        { status: 201 },
       ),
     );
     await ask("What does SYNW say about risk?");
@@ -328,17 +324,7 @@ describe("Ask research", () => {
   });
 
   it("shows API errors", async () => {
-    renderAsk(() =>
-      json(
-        {
-          code: "validation_error",
-          message: "The question is too short.",
-          field: "question",
-          request_id: null,
-        },
-        422,
-      ),
-    );
+    renderAsk(() => apiError(422, "validation_error", "The question is too short.", "question"));
     await ask("abc");
     expect(await screen.findByRole("alert")).toHaveTextContent("The question is too short.");
   });

@@ -1,17 +1,16 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { json, stubApi } from "../../test/fetchStub";
-import { createTestQueryClient } from "../../test/queryClient";
+import { renderRoute } from "../../test/render";
+import { apiError, mockApi, queriesTo } from "../../test/server";
 import type { CategoryRead, LineageRead, ReviewItem, ReviewPage } from "./api";
+import { ACCOUNT_ID as ACCOUNT, GROCERIES, reviewItem as item } from "./fixtures";
 import { TransactionsPage } from "./TransactionsPage";
 
 // All data below is SYNTHETIC (fictional merchants, accounts and amounts).
 
-const GROCERIES = "11111111-1111-4111-8111-111111111111";
 const DINING = "22222222-2222-4222-8222-222222222222";
-const ACCOUNT = "33333333-3333-4333-8333-333333333333";
 
 const CATEGORIES: CategoryRead[] = [
   {
@@ -31,43 +30,6 @@ const CATEGORIES: CategoryRead[] = [
     active: true,
   },
 ];
-
-function item(overrides: Partial<ReviewItem>): ReviewItem {
-  return {
-    event_id: "ev-1",
-    booked_date: "2026-04-02",
-    account_id: ACCOUNT,
-    account_label: "Synthetic card",
-    account_subtype: "credit_card",
-    description: "SYNTHETIC GROCERY #12",
-    amount: "-84.17000000",
-    currency: "USD",
-    entry_id: "entry-1",
-    category_id: null,
-    category_path: null,
-    flow_group: null,
-    review_status: "suggested",
-    can_categorize: true,
-    cannot_categorize_reason: null,
-    feedback_method: null,
-    suggestion: {
-      category_id: GROCERIES,
-      category_path: "Living / Groceries",
-      method: "rule",
-      reason: 'Rule "Synthetic grocer" (v2, priority 10) matched "GROCERY"',
-      rule_id: "rule-1",
-      rule_version: 2,
-    },
-    transfer_status: null,
-    lineage: {
-      import_batch_id: "batch-1",
-      staged_row_id: "row-1",
-      row_number: 2,
-      source_namespace: "statement",
-    },
-    ...overrides,
-  };
-}
 
 const MANUAL = item({
   event_id: "ev-2",
@@ -121,24 +83,16 @@ const LINEAGE: LineageRead = {
   ],
 };
 
-function page(items: ReviewItem[]): ReviewPage {
-  return { items, next_cursor: null };
-}
-
-function renderPage() {
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <TransactionsPage />
-    </QueryClientProvider>,
-  );
-}
-
-function baseHandlers(list: () => ReviewPage) {
-  return {
-    "GET /api/v1/transactions/review": () => json(list()),
-    "GET /api/v1/categories": () => json(CATEGORIES),
-    "GET /api/v1/accounts": () =>
-      json([
+/** Render the page over an API whose review list is `list()`; `extra` handlers win. */
+function renderPage(list: () => ReviewItem[], ...extra: HttpHandler[]) {
+  mockApi(
+    ...extra,
+    http.get("/api/v1/transactions/review", () =>
+      HttpResponse.json<ReviewPage>({ items: list(), next_cursor: null }),
+    ),
+    http.get("/api/v1/categories", () => HttpResponse.json(CATEGORIES)),
+    http.get("/api/v1/accounts", () =>
+      HttpResponse.json([
         {
           id: ACCOUNT,
           label: "Synthetic card",
@@ -150,13 +104,14 @@ function baseHandlers(list: () => ReviewPage) {
           created_at: "2026-01-01T00:00:00Z",
         },
       ]),
-  };
+    ),
+  );
+  renderRoute(<TransactionsPage />);
 }
 
 describe("TransactionsPage", () => {
   it("lists transactions with category, suggestion reason and status", async () => {
-    stubApi(baseHandlers(() => page([item({}), MANUAL])));
-    renderPage();
+    renderPage(() => [item({}), MANUAL]);
     const table = await screen.findByRole("table", { name: "Transactions for review" });
     const [, first, second] = within(table).getAllByRole("row");
     if (!first || !second) throw new Error("expected two data rows");
@@ -172,24 +127,18 @@ describe("TransactionsPage", () => {
   });
 
   it("shows amounts like the other pages", async () => {
-    stubApi(
-      baseHandlers(() =>
-        page([
-          item({ event_id: "ev-1", amount: "-72.3" }),
-          item({ event_id: "ev-2", amount: "10.23456" }),
-          item({ event_id: "ev-3", amount: null }),
-        ]),
-      ),
-    );
-    renderPage();
+    renderPage(() => [
+      item({ event_id: "ev-1", amount: "-72.3" }),
+      item({ event_id: "ev-2", amount: "10.23456" }),
+      item({ event_id: "ev-3", amount: null }),
+    ]);
     expect(await screen.findByText("-72.30 USD")).toHaveClass("amount-negative");
     expect(screen.getByText("10.23 USD")).toHaveAttribute("title", "Exact: 10.23456 USD");
     expect(screen.getByText("Input unknown")).toBeInTheDocument();
   });
 
   it("sends filters to the API", async () => {
-    const fetchMock = stubApi(baseHandlers(() => page([item({})])));
-    renderPage();
+    renderPage(() => [item({})]);
     await screen.findByRole("table");
     const user = userEvent.setup();
     const form = screen.getByRole("form", { name: "Transaction filters" });
@@ -198,21 +147,20 @@ describe("TransactionsPage", () => {
     await user.click(within(form).getByLabelText("Uncategorized only"));
     await user.click(within(form).getByRole("button", { name: "Apply filters" }));
     await waitFor(() => {
-      const urls = fetchMock.mock.calls.map(([input]) => (typeof input === "string" ? input : ""));
-      const last = urls.filter((u) => u.includes("/transactions/review")).pop() ?? "";
-      expect(last).toContain("start_date=2026-04-01");
-      expect(last).toContain(`account_id=${ACCOUNT}`);
-      expect(last).toContain("uncategorized=true");
+      const last = queriesTo("GET /api/v1/transactions/review").at(-1);
+      expect(last?.get("start_date")).toBe("2026-04-01");
+      expect(last?.get("account_id")).toBe(ACCOUNT);
+      expect(last?.get("uncategorized")).toBe("true");
     });
   });
 
   it("accepts a suggestion and overrides with the expected entry id", async () => {
     const posted: unknown[] = [];
-    stubApi({
-      ...baseHandlers(() => page([item({})])),
-      "POST /api/v1/transactions/review/ev-1/category": (init) => {
-        posted.push(JSON.parse(typeof init.body === "string" ? init.body : "null"));
-        return json({
+    renderPage(
+      () => [item({})],
+      http.post("/api/v1/transactions/review/ev-1/category", async ({ request }) => {
+        posted.push(await request.json());
+        return HttpResponse.json({
           event_id: "ev-1",
           entry_id: "entry-9",
           previous_entry_id: "entry-1",
@@ -220,9 +168,8 @@ describe("TransactionsPage", () => {
           method: "rule_accepted",
           changed: true,
         });
-      },
-    });
-    renderPage();
+      }),
+    );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Accept" }));
     await waitFor(() => {
@@ -251,8 +198,7 @@ describe("TransactionsPage", () => {
       cannot_categorize_reason: "Synthetic reason why it is locked.",
       ...overrides,
     });
-    stubApi(baseHandlers(() => page([locked])));
-    renderPage();
+    renderPage(() => [locked]);
     expect(await screen.findByText("Synthetic reason why it is locked.")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Override category/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Set" })).toBeNull();
@@ -271,20 +217,14 @@ describe("TransactionsPage", () => {
   it("reloads the list when a change is refused, so that trying again can work", async () => {
     const sent: unknown[] = [];
     let entry = "entry-1";
-    stubApi({
-      ...baseHandlers(() => page([item({ entry_id: entry })])),
-      "POST /api/v1/transactions/review/ev-1/category": (init) => {
-        sent.push(
-          (JSON.parse(init.body as string) as { expected_entry_id: string }).expected_entry_id,
-        );
+    renderPage(
+      () => [item({ entry_id: entry })],
+      http.post("/api/v1/transactions/review/ev-1/category", async ({ request }) => {
+        sent.push(((await request.json()) as { expected_entry_id: string }).expected_entry_id);
         entry = "entry-2"; // changed elsewhere since the list was loaded
-        return json(
-          { code: "revision_conflict", message: "Synthetic.", field: null, request_id: null },
-          409,
-        );
-      },
-    });
-    renderPage();
+        return apiError(409, "revision_conflict", "Synthetic.");
+      }),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Accept" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This transaction changed. The list was reloaded; check it and try again.",
@@ -296,11 +236,10 @@ describe("TransactionsPage", () => {
   });
 
   it("shows the source lineage drawer", async () => {
-    stubApi({
-      ...baseHandlers(() => page([item({})])),
-      "GET /api/v1/transactions/review/ev-1/lineage": () => json(LINEAGE),
-    });
-    renderPage();
+    renderPage(
+      () => [item({})],
+      http.get("/api/v1/transactions/review/ev-1/lineage", () => HttpResponse.json(LINEAGE)),
+    );
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Lineage" }));
     const drawer = await screen.findByRole("dialog", { name: "Source lineage" });
@@ -318,8 +257,7 @@ describe("TransactionsPage", () => {
   });
 
   it("shows an empty state", async () => {
-    stubApi(baseHandlers(() => page([])));
-    renderPage();
+    renderPage(() => []);
     expect(await screen.findByText(/No transactions match these filters/)).toBeInTheDocument();
   });
 });
