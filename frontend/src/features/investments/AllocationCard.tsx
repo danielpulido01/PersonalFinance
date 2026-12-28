@@ -1,9 +1,10 @@
-import { AXIS, CATEGORY_TICK, GRID_COLOR, HOVER_FILL, SERIES } from "../../lib/chartTheme";
-import { formatMoney, roundForDisplay } from "../../lib/money";
+import { AXIS, CATEGORY_TICK, GRID_COLOR, HOVER_FILL, SERIES } from "../../shared/ui/chartTheme";
+import { formatMoney, roundForDisplay } from "../../shared/format/money";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { errorText } from "../overview/errors";
-import { formatPercent, toChartNumber } from "../overview/format";
-import { Amount, Skeleton } from "../overview/parts";
+import { errorText } from "../../shared/errors";
+import { formatPercent, toChartNumber } from "../../shared/format/money";
+import { Amount } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Allocation, AllocationItem } from "./api";
 import { methodLabel, portfolioReason, str } from "./format";
 import { CoverageLabel, NotAvailable } from "./parts";

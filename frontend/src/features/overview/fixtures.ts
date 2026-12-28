@@ -8,19 +8,10 @@ import type {
   Total,
 } from "./api";
 
-export const WS_ID = "00000000-0000-4000-8000-000000000001";
 export const CHECKING_ID = "00000000-0000-4000-8000-0000000000a1";
 export const CARD_ID = "00000000-0000-4000-8000-0000000000a2";
 export const SAVINGS_ID = "00000000-0000-4000-8000-0000000000a3";
 export const SUSPENSE_ID = "00000000-0000-4000-8000-0000000000a4";
-
-export const WORKSPACE = {
-  id: WS_ID,
-  name: "Synthetic workspace",
-  home_currency: "USD",
-  book_currency: "USD",
-  timezone: "America/Costa_Rica",
-};
 
 export function total(
   value: string | null,

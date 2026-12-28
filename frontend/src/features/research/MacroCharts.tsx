@@ -7,10 +7,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AXIS, CHART_MARGIN, GRID_COLOR } from "../../lib/chartTheme";
+import { AXIS, CHART_MARGIN, GRID_COLOR } from "../../shared/ui/chartTheme";
 import { ApiError } from "../../api/client";
 import { MACRO_SERIES, useMacroSeries, type MacroObservations } from "./api";
-import { errorText, SERIES_COLORS, toPoints, type Point } from "./format";
+import { errorText } from "../../shared/errors";
+import { SERIES_COLORS, toPoints, type Point } from "./format";
 
 function SeriesChart({ id, data }: { id: (typeof MACRO_SERIES)[number]; data: MacroObservations }) {
   const points = toPoints(data);

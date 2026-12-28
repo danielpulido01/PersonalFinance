@@ -1,4 +1,8 @@
-import type { DecimalString } from "../types/money";
+/**
+ * Decimal values travel as JSON strings (e.g. "1234.50000000") and stay strings in the client.
+ * Never convert them with Number()/parseFloat for arithmetic: money math happens server-side.
+ */
+export type DecimalString = string;
 
 /**
  * Shared decimal/money helpers. Values arrive from the API as decimal strings and are formatted
@@ -94,4 +98,24 @@ export function sumDecimals(values: readonly DecimalString[]): DecimalString | n
   let total = 0n;
   for (const s of parsed) total += s.units * 10n ** BigInt(scale - s.scale);
   return fromScaled({ units: total, scale });
+}
+
+/**
+ * A ratio decimal string as a percentage, by moving the decimal point (no float):
+ * "0.2534" -> "25.34%", "-0.5" -> "-50%".
+ */
+export function formatPercent(ratio: DecimalString): string {
+  const match = DECIMAL_RE.exec(ratio.trim());
+  if (!match) return ratio;
+  const [, sign = "", int = "0", frac = ""] = match;
+  const padded = frac.padEnd(2, "0");
+  const shifted = `${sign}${int}${padded.slice(0, 2)}.${padded.slice(2) || "0"}`;
+  return `${formatDecimal(shifted)}%`;
+}
+
+/** For plotting only (the chart scale needs numbers); exact strings are shown in text. */
+export function toChartNumber(value: DecimalString | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }

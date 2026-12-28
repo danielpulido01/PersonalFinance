@@ -1,6 +1,6 @@
 import { useState, type SyntheticEvent } from "react";
+import { errorText } from "../../shared/errors";
 import {
-  errorText,
   useAccounts,
   useCreateAccount,
   useImportProfiles,

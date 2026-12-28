@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CurrencySwitch } from "../../components/CurrencySwitch";
+import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
 import { json, stubApi, type Handler } from "../../test/fetchStub";
 import { createTestQueryClient } from "../../test/queryClient";
-import { WORKSPACE } from "../overview/fixtures";
+import { WORKSPACE } from "../../test/fixtures";
 import {
   CASH_CRC,
   CASH_USD,
@@ -331,6 +331,9 @@ describe("InvestmentsPage", () => {
     ).toBeInTheDocument();
     await screen.findByRole("table", { name: "Holdings" });
     expect(urlsFor(fetchMock, "/portfolio/performance")).toHaveLength(0);
+    expect(
+      screen.getAllByText(/could not be loaded: Choose a start date before the end date\.$/),
+    ).toHaveLength(4);
   });
 
   it("changes the period with a preset and keeps it in the URL", async () => {

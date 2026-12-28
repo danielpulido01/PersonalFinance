@@ -99,6 +99,29 @@ describe("login", () => {
       "The username or password is incorrect.",
     );
   });
+
+  it("has its own text for too many attempts", async () => {
+    stubApi({
+      "GET /api/v1/auth/status": () => json({ setup_required: false, authenticated: false }),
+      "POST /api/v1/auth/login": () =>
+        json(
+          {
+            code: "rate_limited",
+            message: "Synthetic server text.",
+            field: null,
+            request_id: null,
+          },
+          429,
+        ),
+    });
+    renderAt("/login");
+    await userEvent.type(await screen.findByLabelText("Username"), "owner");
+    await userEvent.type(screen.getByLabelText("Password"), "synthetic-passphrase");
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Too many attempts. Wait a few minutes and retry.$/,
+    );
+  });
 });
 
 describe("setup", () => {

@@ -1,14 +1,5 @@
-import { SERIES } from "../../lib/chartTheme";
-import { ApiError } from "../../api/client";
+import { SERIES } from "../../shared/ui/chartTheme";
 import type { MacroObservations } from "./api";
-
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  return "Something went wrong.";
-}
-
-/** Shared decimal formatting (string-only; see src/lib/money.ts). */
-export { formatDecimal } from "../../lib/money";
 
 /** Split text into plain and highlighted segments from [start, end) ranges. */
 export function segments(

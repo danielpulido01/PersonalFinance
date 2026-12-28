@@ -8,10 +8,17 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AXIS, CHART_MARGIN, GRID_COLOR, SERIES, ZERO_LINE_COLOR } from "../../lib/chartTheme";
-import { errorText } from "../overview/errors";
-import { formatPercent } from "../overview/format";
-import { Amount, Skeleton } from "../overview/parts";
+import {
+  AXIS,
+  CHART_MARGIN,
+  GRID_COLOR,
+  SERIES,
+  ZERO_LINE_COLOR,
+} from "../../shared/ui/chartTheme";
+import { errorText } from "../../shared/errors";
+import { formatPercent } from "../../shared/format/money";
+import { Amount } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
 import type { PerformanceReport } from "./api";
 import { growthPoints, methodLabel, portfolioReason, type GrowthPoint } from "./format";
 import { CoverageLabel, MetricValue, NotAvailable } from "./parts";

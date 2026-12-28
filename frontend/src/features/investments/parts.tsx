@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { roundForDisplay } from "../../lib/money";
-import { formatPercent } from "../overview/format";
-import { Amount } from "../overview/parts";
+import { roundForDisplay } from "../../shared/format/money";
+import { formatPercent } from "../../shared/format/money";
+import { Amount } from "../../shared/ui/values";
 import type { PerformanceMetric } from "./api";
 import { portfolioReason } from "./format";
 

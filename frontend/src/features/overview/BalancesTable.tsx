@@ -1,6 +1,8 @@
 import type { NetWorthItem, NetWorthReport, ReconciliationResult } from "./api";
-import { errorText } from "./errors";
-import { Amount, QualityBadge, Skeleton } from "./parts";
+import { errorText } from "../../shared/errors";
+import { Amount } from "../../shared/ui/values";
+import { QualityBadge } from "./parts";
+import { Skeleton } from "../../shared/ui/Skeleton";
 
 const GROUPS = [
   { title: "Cash balances", sections: ["cash"] },

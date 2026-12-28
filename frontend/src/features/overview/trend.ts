@@ -1,6 +1,7 @@
-import { SERIES } from "../../lib/chartTheme";
+import { SERIES } from "../../shared/ui/chartTheme";
 import type { CashFlowReport, Total } from "./api";
-import { monthsBetween, toChartNumber } from "./format";
+import { monthsBetween } from "./format";
+import { toChartNumber } from "../../shared/format/money";
 
 /**
  * Trend series in the validated categorical order of the chart theme. Every value is also

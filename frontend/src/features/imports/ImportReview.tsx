@@ -1,9 +1,7 @@
 import { Fragment, useState } from "react";
-import { formatMoney, isNegative } from "../../lib/money";
+import { formatMoney, isNegative } from "../../shared/format/money";
 import {
   REVIEWABLE,
-  errorCode,
-  errorText,
   useApproveImport,
   useImportDetail,
   useImportRows,
@@ -12,6 +10,7 @@ import {
   type MatchedEvent,
   type StagedRow,
 } from "./api";
+import { errorCode, errorText } from "../../shared/errors";
 import { JobStatus, ReconciliationBadge, StageBadge } from "./badges";
 import {
   ACTION_LABEL,

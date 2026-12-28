@@ -1,4 +1,4 @@
-import { REPORT_CURRENCIES, useReportCurrency } from "../lib/reportCurrency";
+import { REPORT_CURRENCIES, useReportCurrency } from "../reportCurrency";
 
 /** Global USD/CRC report-currency switch (state kept in the URL, never in localStorage). */
 export function CurrencySwitch() {

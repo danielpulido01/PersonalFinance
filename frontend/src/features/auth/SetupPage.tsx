@@ -1,7 +1,7 @@
 import { useState, type SyntheticEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuthStatus, useSetup } from "../../api/auth";
-import { ApiError } from "../../api/client";
+import { errorText } from "../../shared/errors";
 import { AuthShell } from "./AuthShell";
 
 export const MIN_PASSWORD_LENGTH = 12;
@@ -40,8 +40,7 @@ export function SetupPage() {
     );
   }
 
-  const serverError =
-    setup.error instanceof ApiError ? setup.error.message : setup.isError ? "Setup failed." : null;
+  const serverError = setup.isError ? errorText(setup.error, { fallback: "Setup failed." }) : null;
 
   return (
     <AuthShell

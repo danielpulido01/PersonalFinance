@@ -10,13 +10,21 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AXIS, CHART_MARGIN, GRID_COLOR, ZERO_LINE_COLOR, formatTick } from "../../lib/chartTheme";
-import { formatMoney, roundForDisplay } from "../../lib/money";
+import {
+  AXIS,
+  CHART_MARGIN,
+  GRID_COLOR,
+  ZERO_LINE_COLOR,
+  formatTick,
+} from "../../shared/ui/chartTheme";
+import { formatMoney, roundForDisplay } from "../../shared/format/money";
 import type { CashFlowReport, Total } from "./api";
 import { TREND_SERIES, trendRows, type TrendRow } from "./trend";
-import { errorText } from "./errors";
-import { formatPercent } from "./format";
-import { MissingValue, ReasonBadge, Skeleton, TotalValue } from "./parts";
+import { errorText } from "../../shared/errors";
+import { formatPercent } from "../../shared/format/money";
+import { MissingValue, ReasonBadge } from "../../shared/ui/values";
+import { Skeleton } from "../../shared/ui/Skeleton";
+import { TotalValue } from "./parts";
 
 function TrendTooltip({
   active,
