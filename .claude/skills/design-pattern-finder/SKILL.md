@@ -88,7 +88,7 @@ A pattern has to earn its extra indirection. Stop here if one of these solves it
 If two still fit, take the one that adds fewer types. If the problem really has two parts, solve the main one first and add a second pattern only if a need remains.
 
 ## 5. Check the codebase
-Search for an existing solution to the same kind of problem and extend it, because consistency is worth more than a textbook version. Look for `Protocol`, `ABC`, `Registry`, `Provider`, `Adapter` and `can_transition`, and read the project's CLAUDE.md for rules that limit the design.
+Search for an existing solution to the same kind of problem and extend it, because consistency is worth more than a textbook version. Look for `Protocol`, `ABC`, `Registry`, `Provider`, `Adapter` and `can_transition`.
 
 ## 6. Decide and hand over
 Report briefly:
@@ -106,5 +106,3 @@ If a pattern was chosen, load that skill with the Skill tool and implement it. I
 - *"Each new bank adds an `elif` to `parse_statement()`, and each branch turns that bank's file into our rows."* Incompatible sources, one target interface: `pattern-adapter`, selected by a factory function.
 - *"`Order.pay()`, `ship()` and `cancel()` all start with `if self.status == ...`."* `pattern-state`. If only the legal transitions differ, use an enum and a transition table.
 - *"Should we put an interface over our only email sender?"* No pattern, unless tests need a seam.
-
-The catalog behind these skills: https://refactoring.guru/design-patterns/catalog
