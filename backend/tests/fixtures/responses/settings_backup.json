@@ -1,0 +1,19 @@
+{
+  "key_configured": true,
+  "key_error": null,
+  "location_ok": true,
+  "pg_exec_configured": true,
+  "last_backup_at": "<time>",
+  "last_backup_file": "<random>",
+  "last_job": {
+    "id": "<id 1>",
+    "job_type": "settings.backup",
+    "state": "succeeded",
+    "attempts": 1,
+    "max_attempts": 1,
+    "next_run_at": "<time>",
+    "error_code": null,
+    "created_at": "<time>",
+    "finished_at": "<time>"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "job": {
+    "id": "<id 1>",
+    "job_type": "ibkr.flex_sync",
+    "state": "succeeded",
+    "attempts": 1,
+    "max_attempts": 3,
+    "next_run_at": "<time>",
+    "error_code": null,
+    "created_at": "<time>",
+    "finished_at": "<time>"
+  },
+  "requested_from": "2026-04-01",
+  "requested_to": "2026-04-30",
+  "reused": false,
+  "import_id": "<id 2>",
+  "coverage": {
+    "requested_from": "2026-04-01",
+    "requested_to": "2026-04-30",
+    "actual_from": "2026-04-01",
+    "actual_to": "2026-04-30",
+    "coverage": "complete",
+    "missing_inputs": []
+  }
+}

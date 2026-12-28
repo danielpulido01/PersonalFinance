@@ -25,6 +25,7 @@ from app.ledger.enums import AccountType
 from app.ledger.models import Account
 from app.ledger.service import post_entry
 from tests.support.api import api_client, error_of
+from tests.support.golden import assert_body
 from tests.support.ledger_db import Chart, build_chart
 
 pytestmark = pytest.mark.integration
@@ -130,6 +131,12 @@ def test_entry_description_with_a_nul_character_is_422(
     )
 
 
+def _sort_postings(*entries: dict[str, Any]) -> None:
+    """The API orders them by their random ids."""
+    for entry in entries:
+        entry["postings"].sort(key=lambda p: Decimal(p["signed_amount_native"]))
+
+
 def test_create_and_list_accounts_with_opening_balance(api: TestClient) -> None:
     body = {
         "label": "Synthetic checking",
@@ -142,17 +149,21 @@ def test_create_and_list_accounts_with_opening_balance(api: TestClient) -> None:
     assert created.status_code == 201, created.text
     account = created.json()
     assert account["currency"] == "USD" and account["opening_entry_id"]
+    assert_body("account_created", account)
 
     dup = api.post(f"{V1}/accounts", json=body)
     assert error_of(dup) == LABEL_EXISTS
 
     listed = api.get(f"{V1}/accounts").json()
     by_label = {a["label"]: a for a in listed}
+    assert_body("accounts", listed)
     assert by_label["Opening balance equity"]["type"] == "equity"
     assert not any(a["type"] == "income" for a in listed)
 
     txns = api.get(f"{V1}/transactions", params={"account_id": account["id"]}).json()
     (entry,) = txns["items"]
+    _sort_postings(entry)
+    assert_body("transactions", txns)
     assert entry["type"] == "opening_balance"
     amounts = {p["account_id"]: p["signed_amount_book"] for p in entry["postings"]}
     assert amounts[account["id"]] == "1500.25000000"
@@ -279,6 +290,8 @@ def test_correction_endpoint_is_idempotent_and_audited(
     first = api.post(url, json=body, headers=headers)
     assert first.status_code == 201, first.text
     data = first.json()
+    _sort_postings(data["reversal"], data["replacement"])
+    assert_body("entry_correction", data)
     assert data["reversal"]["reversal_of"] == entry_id and not data["replayed"]
     assert {p["signed_amount_book"] for p in data["reversal"]["postings"]} == {
         "-70.00000000",

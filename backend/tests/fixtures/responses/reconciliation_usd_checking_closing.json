@@ -1,0 +1,50 @@
+{
+  "account_id": "<id 1>",
+  "currency": "USD",
+  "status": "reconciled",
+  "ledger_balance": "9136.91000000",
+  "last_reconciled_date": "2026-03-31",
+  "checkpoints": [
+    {
+      "snapshot_id": "<id 2>",
+      "as_of_date": "2026-01-01",
+      "kind": "opening",
+      "source_file_id": "<id 3>",
+      "statement_balance": "8000.00000000",
+      "ledger_balance": "8000.00000000",
+      "difference": "0.00000000",
+      "status": "reconciled"
+    },
+    {
+      "snapshot_id": "<id 4>",
+      "as_of_date": "2026-03-31",
+      "kind": "closing",
+      "source_file_id": "<id 3>",
+      "statement_balance": "9136.91000000",
+      "ledger_balance": "9136.91000000",
+      "difference": "0.00000000",
+      "status": "reconciled"
+    }
+  ],
+  "statements": [
+    {
+      "status": "reconciled",
+      "basis": "booked",
+      "period_start": "2026-01-01",
+      "period_end": "2026-03-31",
+      "opening_balance": "8000.00",
+      "closing_balance": "9136.91",
+      "statement_movement": "1136.91",
+      "booked_movement": "1136.91",
+      "expected_closing": "9136.91",
+      "difference": "0.00",
+      "ledger_closing": "9136.91000000",
+      "ledger_difference": "0.00000000",
+      "unmatched_rows": [],
+      "missing_inputs": [],
+      "import_id": "<id 5>",
+      "import_status": "reconciled"
+    }
+  ],
+  "missing_inputs": []
+}

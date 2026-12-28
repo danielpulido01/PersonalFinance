@@ -1,0 +1,8 @@
+{
+  "event_id": "<id 1>",
+  "entry_id": "<id 2>",
+  "previous_entry_id": "<id 3>",
+  "category_id": "<id 4>",
+  "method": "manual",
+  "changed": true
+}

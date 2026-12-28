@@ -27,6 +27,7 @@ from app.jobs.models import Job
 from app.ledger.models import EntrySource, JournalEntry, Posting
 from app.market_data.models import FxRate, PriceKind
 from tests.support.api import api_client
+from tests.support.golden import assert_body
 from tests.support.imports import (
     USD_NO_ID,
     card_csv,
@@ -95,11 +96,13 @@ def test_upload_parse_preview_and_job_status(
     drain(session_factory, settings_db)
     job = api.get(f"{V1}/jobs/{body['job']['id']}").json()
     assert job["state"] == "succeeded" and job["attempts"] == 1
+    assert_body("job", job)
 
     batch = api.get(f"{V1}/imports/{body['id']}").json()
     assert batch["status"] == "validated"
     assert batch["counters"]["rows"] == 3 and batch["counters"]["valid"] == 3
     assert batch["reconciliation"]["status"] == "unverified"  # no balances in a card file
+    assert_body("import", batch)
     rows = _rows(api, body["id"])
     assert [r["external_id"] for r in rows] == ["TXN-SYN-0001", "TXN-SYN-0002", "TXN-SYN-0003"]
     assert Decimal(rows[0]["amount"]) == Decimal("-84.17")

@@ -22,6 +22,7 @@ from app.ingestion.examples import USD_CARD
 from app.intelligence.models import CategoryFeedback
 from app.ledger.models import Account, JournalEntry, Posting
 from tests.support.api import api_client, error_of
+from tests.support.golden import assert_body
 from tests.support.imports import (
     card_csv,
     card_rows,
@@ -131,6 +132,7 @@ def test_default_tree_and_rule_crud_with_versions(api: TestClient) -> None:
     body = {"name": "Fresh market", "category_id": groceries, "keywords": ["fresh"], "version": 1}
     updated = api.put(f"{V1}/category-rules/{rule['id']}", json={**body, "priority": 5})
     assert updated.status_code == 200 and updated.json()["version"] == 2
+    assert_body("category_rule", updated.json())
     stale = api.put(f"{V1}/category-rules/{rule['id']}", json=body)
     assert error_of(stale) == (
         409,
@@ -142,6 +144,7 @@ def test_default_tree_and_rule_crud_with_versions(api: TestClient) -> None:
     assert gone.status_code == 200
     assert gone.json()["active"] is False and gone.json()["version"] == 3
     assert [r["id"] for r in api.get(f"{V1}/category-rules").json()] == [rule["id"]]
+    assert_body("category_rules", api.get(f"{V1}/category-rules").json())
 
 
 def test_category_and_rule_errors(api: TestClient) -> None:
@@ -314,6 +317,7 @@ def test_review_list_filters_override_and_rules_never_overwrite_manual(
     )
     assert resp.status_code == 200, resp.json()
     out = resp.json()
+    assert_body("transaction_categorized", out)
     assert out["method"] == "manual" and out["changed"] is True
     assert out["previous_entry_id"] == grocery["entry_id"] != out["entry_id"]
     stale = api.post(
@@ -379,6 +383,7 @@ def test_review_list_filters_override_and_rules_never_overwrite_manual(
     assert lin.status_code == 200, lin.json()
     body = lin.json()
     assert body["import_batch_id"] == batch["id"] and body["row_number"] == 2
+    assert_body("transaction_lineage", body, random=[body["account_label"]])
     assert body["source_type"] is not None and body["staged_row_status"] == "posted"
     kinds = sorted((e["type"], e["active"]) for e in body["entries"])
     assert kinds == [("reversal", False), ("standard", False), ("standard", True)]

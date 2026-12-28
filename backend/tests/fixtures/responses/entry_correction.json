@@ -1,0 +1,82 @@
+{
+  "original_id": "<id 1>",
+  "reversal": {
+    "id": "<id 2>",
+    "effective_date": "2026-02-02",
+    "type": "reversal",
+    "status": "posted",
+    "description": "Synthetic entry",
+    "reversal_of": "<id 1>",
+    "reversed_by": null,
+    "policy_version": "ledger-2026.1",
+    "posted_at": "<time>",
+    "postings": [
+      {
+        "id": "<id 3>",
+        "account_id": "<id 4>",
+        "category_id": null,
+        "signed_amount_native": "-70.00000000",
+        "currency": "USD",
+        "signed_amount_book": "-70.00000000",
+        "book_currency": "USD",
+        "rate_used": "1.000000000000",
+        "fx_rate_id": null,
+        "instrument_id": null,
+        "signed_quantity": null
+      },
+      {
+        "id": "<id 5>",
+        "account_id": "<id 6>",
+        "category_id": null,
+        "signed_amount_native": "70.00000000",
+        "currency": "USD",
+        "signed_amount_book": "70.00000000",
+        "book_currency": "USD",
+        "rate_used": "1.000000000000",
+        "fx_rate_id": null,
+        "instrument_id": null,
+        "signed_quantity": null
+      }
+    ]
+  },
+  "replacement": {
+    "id": "<id 7>",
+    "effective_date": "2026-02-02",
+    "type": "standard",
+    "status": "posted",
+    "description": "Synthetic corrected purchase",
+    "reversal_of": null,
+    "reversed_by": null,
+    "policy_version": "ledger-2026.1",
+    "posted_at": "<time>",
+    "postings": [
+      {
+        "id": "<id 8>",
+        "account_id": "<id 6>",
+        "category_id": null,
+        "signed_amount_native": "-7.00000000",
+        "currency": "USD",
+        "signed_amount_book": "-7.00000000",
+        "book_currency": "USD",
+        "rate_used": "1.000000000000",
+        "fx_rate_id": null,
+        "instrument_id": null,
+        "signed_quantity": null
+      },
+      {
+        "id": "<id 9>",
+        "account_id": "<id 4>",
+        "category_id": null,
+        "signed_amount_native": "7.00000000",
+        "currency": "USD",
+        "signed_amount_book": "7.00000000",
+        "book_currency": "USD",
+        "rate_used": "1.000000000000",
+        "fx_rate_id": null,
+        "instrument_id": null,
+        "signed_quantity": null
+      }
+    ]
+  },
+  "replayed": false
+}
