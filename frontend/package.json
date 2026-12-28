@@ -16,7 +16,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
-    "gen:api": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts && orval",
+    "gen:api": "orval",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -45,7 +45,6 @@
     "globals": "17.15.1",
     "jsdom": "31.3.0",
     "msw": "3.0.13",
-    "openapi-typescript": "7.13.0",
     "orval": "8.56.0",
     "prettier": "3.10.3",
     "typescript": "5.9.3",

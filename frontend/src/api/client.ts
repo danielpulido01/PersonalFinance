@@ -42,16 +42,7 @@ export class ApiError extends Error {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Orval passes the body type.
 export type ErrorType<_Body> = Error;
 
-export type QueryValue = string | number | boolean | null | undefined;
-
-export interface RequestOptions {
-  method?: "GET" | "POST" | "DELETE";
-  /** Serialized as JSON (decimal amounts must already be strings); FormData is sent as multipart. */
-  body?: unknown;
-  query?: Record<string, QueryValue>;
-  headers?: Record<string, string>;
-  signal?: AbortSignal;
-}
+type QueryValue = string | number | boolean | null | undefined;
 
 function isErrorBody(value: unknown): value is ApiErrorBody {
   if (typeof value !== "object" || value === null) return false;
@@ -133,28 +124,3 @@ export async function apiRequest<T>(path: string, init: RequestInit): Promise<T>
   }
   return parsed as T;
 }
-
-/** {@link apiRequest} for the features whose client is not generated yet. */
-export function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, query, headers, signal } = options;
-  // The browser sets the multipart Content-Type (with its boundary) for FormData bodies.
-  const isForm = body instanceof FormData;
-  const init: RequestInit = {
-    method,
-    headers: {
-      ...(body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
-      ...headers,
-    },
-  };
-  if (body !== undefined) init.body = isForm ? body : JSON.stringify(body);
-  if (signal) init.signal = signal;
-  const qs = toQueryString(query);
-  return apiRequest<T>(qs ? `${path}?${qs}` : path, init);
-}
-
-export const api = {
-  get: <T>(path: string, options?: Omit<RequestOptions, "method" | "body">) =>
-    apiFetch<T>(path, { ...options, method: "GET" }),
-  post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, "method" | "body">) =>
-    apiFetch<T>(path, { ...options, method: "POST", body }),
-};

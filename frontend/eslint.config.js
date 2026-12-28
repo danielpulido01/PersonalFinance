@@ -41,14 +41,7 @@ const boundaries = [
 
 export default tseslint.config(
   {
-    ignores: [
-      "dist",
-      "coverage",
-      "node_modules",
-      ".worktrees",
-      "src/api/schema.d.ts",
-      "src/api/generated",
-    ],
+    ignores: ["dist", "coverage", "node_modules", ".worktrees", "src/api/generated"],
   },
   {
     files: ["**/*.{ts,tsx}"],
