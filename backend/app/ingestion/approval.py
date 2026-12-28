@@ -56,7 +56,6 @@ from app.ingestion.batch_source import (
     ApprovalContext,
     BatchSource,
     RowDecision,
-    approval_error,
     batch_source_for,
 )
 from app.ingestion.enums import ImportStage, StagedRowStatus
@@ -136,21 +135,26 @@ def resolve_actions(rows: Sequence[StagedRow], decisions: Sequence[RowDecision])
     explicit: dict[int, str] = {}
     for i, d in enumerate(decisions):
         if d.row_number in explicit:
-            raise approval_error(
-                "duplicate_decision", "A row has more than one decision.", field=f"decisions.{i}"
+            raise AppError(
+                "duplicate_decision",
+                "A row has more than one decision.",
+                status_code=422,
+                field=f"decisions.{i}",
             )
         row = by_number.get(d.row_number)
         if row is None:
-            raise approval_error(
+            raise AppError(
                 "unknown_row",
                 "A decision names a row that is not in this import.",
+                status_code=422,
                 field=f"decisions.{i}",
             )
         allowed = ALLOWED_ACTIONS.get(StagedRowStatus(row.status), frozenset())
         if d.action not in allowed:
-            raise approval_error(
+            raise AppError(
                 "invalid_decision",
                 "This decision is not allowed for the row's status.",
+                status_code=422,
                 field=f"decisions.{i}",
             )
         explicit[d.row_number] = d.action
@@ -163,9 +167,10 @@ def resolve_actions(rows: Sequence[StagedRow], decisions: Sequence[RowDecision])
         else:
             actions[row.row_number] = action
     if missing:
-        raise approval_error(
+        raise AppError(
             "decision_required",
             "Every duplicate candidate needs an explicit accept/skip/reject decision.",
+            status_code=422,
             field="decisions",
         )
     return actions
@@ -235,16 +240,18 @@ def approve_import(
     if batch.status in DONE:
         if batch.counters.get("approval", {}).get("digest") == digest:
             return _stored_result(batch, replayed=True)
-        raise approval_error("already_approved", "This import was already approved.", status=409)
+        raise AppError("already_approved", "This import was already approved.", status_code=409)
     if batch.status not in APPROVABLE:
-        raise approval_error(
-            "import_not_ready", "This import cannot be approved in its current state.", status=409
+        raise AppError(
+            "import_not_ready",
+            "This import cannot be approved in its current state.",
+            status_code=409,
         )
     if revision != batch.revision:
-        raise approval_error(
+        raise AppError(
             "revision_conflict",
             "The import changed since it was loaded; reload it.",
-            status=409,
+            status_code=409,
             field="revision",
         )
     source = batch_source_for(session, batch)

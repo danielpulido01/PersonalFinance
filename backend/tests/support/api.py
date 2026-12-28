@@ -19,6 +19,7 @@ from pydantic import SecretStr
 from app.auth.deps import AuthContext, require_auth
 from app.auth.service import utcnow
 from app.core.config import Settings
+from app.core.errors import AppError
 from app.main import create_app
 
 #: Same origin as the app under ``TestClient``, so unsafe methods pass ``verify_origin``.
@@ -69,6 +70,12 @@ def api_client(settings: Settings, workspace_id: uuid.UUID | None = None) -> Tes
     app = create_app(settings)
     login_as(app, workspace_id)
     return client_for(app)
+
+
+def assert_app_error(
+    exc: AppError, status: int, code: str, message: str, field: str | None = None
+) -> None:
+    assert (exc.status_code, exc.code, exc.message, exc.field) == (status, code, message, field)
 
 
 def error_of(response: Response) -> tuple[int, str, str, str | None]:

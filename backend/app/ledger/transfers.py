@@ -41,10 +41,6 @@ from app.market_data.fx import USD_CRC
 from app.market_data.models import FxRate, PriceKind
 
 
-def _err(code: str, message: str, status: int) -> AppError:
-    return AppError(code, message, status_code=status)
-
-
 @dataclass(frozen=True)
 class ConfirmResult:
     match: TransferMatch
@@ -66,7 +62,9 @@ def _lock_match(session: Session, workspace_id: uuid.UUID, match_id: uuid.UUID) 
 def _booked_entry(session: Session, workspace_id: uuid.UUID, event_id: uuid.UUID) -> JournalEntry:
     entry = active_entry(session, workspace_id, event_id)
     if entry is None:
-        raise _err("event_not_booked", "A transfer leg is not booked in the ledger.", 409)
+        raise AppError(
+            "event_not_booked", "A transfer leg is not booked in the ledger.", status_code=409
+        )
     return entry
 
 
@@ -92,8 +90,10 @@ def _executed_rate(
     """Record the executed USD/CRC rate implied by both legs (``actual``; never invented)."""
     rate = implied_usd_crc_rate(outflow, inflow)
     if rate is None:
-        raise _err(
-            "unsupported_currency_pair", "Cross-currency transfers support USD/CRC only.", 422
+        raise AppError(
+            "unsupported_currency_pair",
+            "Cross-currency transfers support USD/CRC only.",
+            status_code=422,
         )
     source = f"transfer:{match.id}"
     existing = session.scalars(
@@ -130,7 +130,9 @@ def confirm_transfer(
         ids = tuple(uuid.UUID(x) for x in match.evidence.get("entry_ids", []))
         return ConfirmResult(match, ids, replayed=True)
     if match.status != TransferMatchStatus.PROPOSED:
-        raise _err("transfer_match_rejected", "This transfer candidate was rejected.", 409)
+        raise AppError(
+            "transfer_match_rejected", "This transfer candidate was rejected.", status_code=409
+        )
     taken = session.scalar(
         select(func.count())
         .select_from(TransferMatch)
@@ -144,7 +146,11 @@ def confirm_transfer(
         )
     )
     if taken:
-        raise _err("event_already_matched", "A leg already belongs to a confirmed transfer.", 409)
+        raise AppError(
+            "event_already_matched",
+            "A leg already belongs to a confirmed transfer.",
+            status_code=409,
+        )
     workspace = session.get(Workspace, workspace_id)
     out_event = session.get(SourceEvent, match.event_a)
     in_event = session.get(SourceEvent, match.event_b)
@@ -248,8 +254,10 @@ def reject_transfer(
         return match
     if match.status == TransferMatchStatus.CONFIRMED:
         # TODO(WI-09): undo a confirmed transfer through the transaction corrections flow.
-        raise _err(
-            "transfer_already_confirmed", "A confirmed transfer cannot be rejected here.", 409
+        raise AppError(
+            "transfer_already_confirmed",
+            "A confirmed transfer cannot be rejected here.",
+            status_code=409,
         )
     match.status = TransferMatchStatus.REJECTED
     match.evidence = {**match.evidence, "rejected_reason": "owner"}
