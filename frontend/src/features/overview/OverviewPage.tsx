@@ -1,4 +1,5 @@
-import { useHealth } from "../../api/health";
+import { useQuery } from "@tanstack/react-query";
+import { getGetHealthQueryOptions } from "../../api/generated/health";
 import { useDateRangeParams, type RangePreset } from "../../shared/dateRange";
 import { queryState } from "../../shared/asyncState";
 import { useReportCurrency } from "../../shared/reportCurrency";
@@ -43,7 +44,7 @@ export function OverviewPage() {
   const cashFlow = useCashFlow(range.start, range.end, currency, ready);
   const netWorth = useNetWorth(currency, ready);
   const recon = useReconciliations();
-  const health = useHealth();
+  const health = useQuery(getGetHealthQueryOptions());
   const alerts = buildAlerts(cashFlow.data, netWorth.data, recon.results);
   const cashFlowState = queryState(
     cashFlow,

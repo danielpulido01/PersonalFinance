@@ -72,8 +72,8 @@ an egress network (TODO in `compose.yaml`).
 Frontend (`frontend/src`): `features/{auth,overview,transactions,imports,investments,research,settings}`,
 `components/` (the app shell: layout, navigation), `shared/` (code that several features use:
 `format/`, `ui/` with the currency switch, URL state, error texts), `api/` (fetch client with CSRF,
-shared queries, generated `schema.d.ts`). Decimal strings are formatted by `shared/format/money.ts`
-and never converted to `number` for arithmetic.
+shared queries, the generated client in `generated/` and `schema.d.ts`). Decimal strings are
+formatted by `shared/format/money.ts` and never converted to `number` for arithmetic.
 
 ## Database schemas
 
