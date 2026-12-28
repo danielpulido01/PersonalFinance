@@ -1,7 +1,8 @@
+import type { DateRange } from "../../shared/dateRange";
 import { isoDate } from "../../shared/format/dates";
 
 /** Default trend range: the first day of the month 11 months back through today (12 months). */
-export function defaultRange(today: Date): { start: string; end: string } {
+export function defaultRange(today: Date): DateRange {
   const start = new Date(today.getFullYear(), today.getMonth() - 11, 1);
   return { start: isoDate(start), end: isoDate(today) };
 }

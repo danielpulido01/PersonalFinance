@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { usePatchSearchParams } from "../../shared/searchParams";
 import { ImportHistory } from "./ImportHistory";
 import { ImportReview } from "./ImportReview";
 import { NewImportForm } from "./NewImportForm";
@@ -9,13 +10,14 @@ import { NewImportForm } from "./NewImportForm";
  * explicit approval) and the import history. The open import lives in `?import=<id>`.
  */
 export function ImportsPage() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const patchParams = usePatchSearchParams();
   const importId = params.get("import");
   const [reimportOf, setReimportOf] = useState<string | null>(null);
 
   function open(id: string, reimport = false) {
     setReimportOf(reimport ? id : null);
-    setParams({ import: id });
+    patchParams({ import: id });
   }
 
   return (
@@ -27,7 +29,7 @@ export function ImportsPage() {
             type="button"
             className="page-action"
             onClick={() => {
-              setParams({});
+              patchParams({ import: null });
             }}
           >
             Start a new import

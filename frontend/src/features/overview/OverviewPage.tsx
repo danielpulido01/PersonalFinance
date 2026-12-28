@@ -1,18 +1,18 @@
 import { useMemo } from "react";
-import { useSearchParams } from "react-router";
 import { useHealth } from "../../api/health";
+import { useDateRangeParams, type RangePreset } from "../../shared/dateRange";
 import { InputError } from "../../shared/errors";
 import { useReportCurrency } from "../../shared/reportCurrency";
 import { buildAlerts } from "./alerts";
 import { useCashFlow, useNetWorth, useReconciliations } from "./api";
 import { BalancesTable } from "./BalancesTable";
-import { CashFlowTrend, SavingsRateCard, type DateRange } from "./CashFlowTrend";
+import { CashFlowTrend, SavingsRateCard } from "./CashFlowTrend";
 import { DataQualityAlerts } from "./DataQualityAlerts";
 import { defaultRange } from "./format";
-import { isIsoDate, isoDate } from "../../shared/format/dates";
+import { isoDate } from "../../shared/format/dates";
 import { NetWorthCard } from "./NetWorthCard";
 
-function presetsFor(today: Date): { label: string; range: DateRange }[] {
+function presetsFor(today: Date): RangePreset[] {
   const end = isoDate(today);
   const back = (months: number) => ({
     start: isoDate(new Date(today.getFullYear(), today.getMonth() - (months - 1), 1)),
@@ -32,39 +32,23 @@ function presetsFor(today: Date): { label: string; range: DateRange }[] {
  * currency live in the URL (`?start=&end=&currency=`), never in localStorage.
  */
 export function OverviewPage() {
-  const [params, setParams] = useSearchParams();
   const { currency, ready } = useReportCurrency();
   const today = useMemo(() => new Date(), []);
-  const fallback = defaultRange(today);
-  const startParam = params.get("start");
-  const endParam = params.get("end");
-  const range: DateRange = {
-    start: isIsoDate(startParam) ? startParam : fallback.start,
-    end: isIsoDate(endParam) ? endParam : fallback.end,
-  };
-
-  function setRange(next: DateRange) {
-    setParams(
-      (prev) => {
-        const out = new URLSearchParams(prev);
-        out.set("start", next.start);
-        out.set("end", next.end);
-        return out;
-      },
-      { replace: true },
-    );
-  }
+  const { range, valid, setRange } = useDateRangeParams({
+    fallback: defaultRange(today),
+    // Both ends are included, so one day is a range.
+    isValid: (r) => r.start <= r.end,
+  });
 
   const cashFlow = useCashFlow(range.start, range.end, currency, ready);
   const netWorth = useNetWorth(currency, ready);
   const recon = useReconciliations();
   const health = useHealth();
   const alerts = buildAlerts(cashFlow.data, netWorth.data, recon.results);
-  const invalidRange = range.start > range.end;
-  const cfPending = !invalidRange && (!ready || cashFlow.isPending);
-  const cfError = invalidRange
-    ? new InputError("Choose a start date on or before the end date.")
-    : cashFlow.error;
+  const cfPending = valid && (!ready || cashFlow.isPending);
+  const cfError = valid
+    ? cashFlow.error
+    : new InputError("Choose a start date on or before the end date.");
   let apiStatus: string;
   if (health.isPending) apiStatus = "Checking API...";
   else if (health.isError) apiStatus = "API unavailable";
@@ -87,6 +71,7 @@ export function OverviewPage() {
           isPending={cfPending}
           error={cashFlow.error}
           range={range}
+          validRange={valid}
           onRangeChange={setRange}
           presets={presetsFor(today)}
         />

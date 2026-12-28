@@ -1,5 +1,6 @@
 import { sumDecimals } from "../../shared/format/money";
 import type { DecimalString } from "../../shared/format/money";
+import type { RangePreset } from "../../shared/dateRange";
 import { isoDate } from "../../shared/format/dates";
 import { reasonLabel } from "../../shared/format/reasons";
 import type { Holding, TwrMetric } from "./api";
@@ -141,13 +142,8 @@ export function growthPoints(twr: TwrMetric): GrowthPoint[] | null {
   return points;
 }
 
-export interface Period {
-  start: string;
-  end: string;
-}
-
 /** Performance periods are (start, end]: 3M/6M/12M back from today, YTD from the prior year-end. */
-export function periodPresets(today: Date): { label: string; period: Period }[] {
+export function periodPresets(today: Date): RangePreset[] {
   const end = isoDate(today);
   const back = (months: number) => {
     const d = new Date(today.getFullYear(), today.getMonth() - months, 1);
@@ -156,10 +152,10 @@ export function periodPresets(today: Date): { label: string; period: Period }[] 
     return { start: isoDate(d), end };
   };
   return [
-    { label: "3M", period: back(3) },
-    { label: "6M", period: back(6) },
-    { label: "12M", period: back(12) },
-    { label: "YTD", period: { start: isoDate(new Date(today.getFullYear() - 1, 11, 31)), end } },
+    { label: "3M", range: back(3) },
+    { label: "6M", range: back(6) },
+    { label: "12M", range: back(12) },
+    { label: "YTD", range: { start: isoDate(new Date(today.getFullYear() - 1, 11, 31)), end } },
   ];
 }
 
