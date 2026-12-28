@@ -218,6 +218,7 @@ def apply_suggestions(
         end_date=filters.end_date,
         account_id=filters.account_id,
         uncategorized=True,
+        include_split=True,  # to report them as skipped
         event_ids=filters.event_ids,
     )
     items, _ = review_items(

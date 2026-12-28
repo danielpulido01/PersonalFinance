@@ -8992,7 +8992,7 @@ export interface operations {
                 account_id?: string | null;
                 /** @description Includes the category's subcategories. */
                 category_id?: string | null;
-                /** @description Only booked events that still need a category. Events that cannot have one are left out, except entries with more than two legs. */
+                /** @description Only booked events that still need a category. Events that cannot be categorized are left out. */
                 uncategorized?: boolean;
                 cursor?: string | null;
                 limit?: number;

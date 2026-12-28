@@ -5,7 +5,10 @@ SYNTHETIC data only (``tests/support`` statement and IBKR fixtures).
 
 from __future__ import annotations
 
+import time
 import uuid
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -26,6 +29,7 @@ from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType
 from app.ledger.models import Account, EntrySource, JournalEntry, Posting
 from app.ledger.service import correct_entry, reverse_entry
+from app.ledger.transfers import confirm_transfer
 from app.portfolio.models import CostLot
 from tests.support import ibkr_fixtures as ibkr
 from tests.support import reconciliation_fixtures as fx
@@ -257,6 +261,42 @@ def test_proposed_transfer_can_still_be_categorized_and_then_confirmed(h: Harnes
     assert h.ledger_checks() == []
 
 
+def test_categorizing_waits_for_a_transfer_that_is_being_confirmed(h: Harness) -> None:
+    """The refusal must be decided after the row lock, not from what was there before it."""
+    h.load_card_payment(confirm=False)
+    item = h.items()[BANK_PAYMENT]
+    assert item["can_categorize"] is True
+    category = h.category("Living / Dining")
+    (match,) = h.api.get(f"{V1}/transfers").json()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with transaction(h.factory) as s:
+            confirm_transfer(s, h.ws, uuid.UUID(match["id"]))
+            pid = s.scalar(select(func.pg_backend_pid()))
+            request = pool.submit(
+                h.api.post,
+                f"{REVIEW}/{item['event_id']}/category",
+                json={"category_id": category},
+            )
+            deadline = time.monotonic() + 30
+            blocked = text(
+                "SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))"
+            )
+            while True:
+                with h.factory() as watcher:  # pg_stat_activity is frozen inside a transaction
+                    if watcher.scalar(blocked, {"pid": pid}):
+                        break
+                assert not request.done() and time.monotonic() < deadline, "it did not wait"
+                time.sleep(0.02)
+        resp = request.result(timeout=30)
+
+    assert resp.status_code == 409, resp.json()
+    after = h.items()[BANK_PAYMENT]
+    assert after["category_id"] is None and after["can_categorize"] is False
+    assert h.balance(AccountSubtype.TRANSFER_CLEARING)[0] == 0
+    assert h.feedback_count() == 0
+
+
 # --------------------------------------------------------------------------- broker events
 
 
@@ -332,10 +372,10 @@ def test_bulk_apply_skips_and_counts_a_multi_leg_entry(h: Harness) -> None:
     with transaction(h.factory) as s:
         suspense = suspense_account(s, h.ws, "USD").id
     _correct(h, grocery, (suspense, "100.00"), (suspense, "20.50"))
-    split = h.items(uncategorized="true")[GROCERY]  # still needs a reviewer
-    without_suggestion = sum(
-        1 for i in h.items(uncategorized="true").values() if i["suggestion"] is None
-    )
+    split = h.items()[GROCERY]
+    pending = h.items(uncategorized="true")
+    assert GROCERY not in pending  # nobody can categorize it there
+    without_suggestion = sum(1 for i in pending.values() if i["suggestion"] is None)
 
     result = h.apply()
 
@@ -394,25 +434,23 @@ def test_the_list_says_what_the_api_refuses_and_why(h: Harness) -> None:
             currency="USD",
             actor="test",
         ).id
-        reverse_entry(
-            s,
-            h.ws,
-            uuid.UUID(reversed_row["entry_id"]),
-        )
+        reverse_entry(s, h.ws, uuid.UUID(reversed_row["entry_id"]))
     _correct(h, h.items()[GROCERY], (suspense, "100.00"), (suspense, "20.50"))
     _correct(h, to_savings, (savings, str(-Decimal(to_savings["amount"]))))
 
-    seen: dict[str, int] = {}
+    seen: Counter[str] = Counter()
+    pending = {i["event_id"] for i in h.items(uncategorized="true", limit=200).values()}
     for item in h.items(limit=200).values():
         needs_review = item["review_status"] in ("uncategorized", "suggested")
         code, body = h.categorize(item, "Living / Shopping")
         assert item["can_categorize"] is (code == 200), item
+        assert (item["event_id"] in pending) is (code == 200), item
         if code == 200:
             assert item["cannot_categorize_reason"] is None and needs_review
         else:
             assert code == 409 and item["cannot_categorize_reason"] == body["message"]
             assert not needs_review
-        seen[body.get("code", "categorized")] = seen.get(body.get("code", "categorized"), 0) + 1
+        seen[body.get("code", "categorized")] += 1
 
     assert seen.pop("categorized") > 0
     assert seen == {

@@ -152,8 +152,8 @@ def list_review(
     uncategorized: Annotated[
         bool,
         Query(
-            description="Only booked events that still need a category. Events that cannot have "
-            "one are left out, except entries with more than two legs."
+            description="Only booked events that still need a category. Events that cannot be "
+            "categorized are left out."
         ),
     ] = False,
     cursor: Annotated[str | None, Query(max_length=200)] = None,

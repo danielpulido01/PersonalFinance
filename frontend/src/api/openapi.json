@@ -16744,13 +16744,13 @@
             }
           },
           {
-            "description": "Only booked events that still need a category. Events that cannot have one are left out, except entries with more than two legs.",
+            "description": "Only booked events that still need a category. Events that cannot be categorized are left out.",
             "in": "query",
             "name": "uncategorized",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Only booked events that still need a category. Events that cannot have one are left out, except entries with more than two legs.",
+              "description": "Only booked events that still need a category. Events that cannot be categorized are left out.",
               "title": "Uncategorized",
               "type": "boolean"
             }

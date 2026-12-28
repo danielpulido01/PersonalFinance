@@ -98,6 +98,8 @@ class ReviewFilters:
     account_id: uuid.UUID | None = None
     category_id: uuid.UUID | None = None
     uncategorized: bool = False
+    #: With ``uncategorized``: also entries split over several legs, although they are refused.
+    include_split: bool = False
     event_ids: tuple[uuid.UUID, ...] | None = None
 
 
@@ -197,7 +199,7 @@ def _refusal_expr(workspace_id: uuid.UUID) -> ColumnElement[str | None]:
 
 def refusal_of(session: Session, workspace_id: uuid.UUID, link: EntrySource) -> Refusal | None:
     """Why the event booked by ``link`` cannot be categorized, if it cannot."""
-    value = session.scalar(
+    value = session.scalars(
         select(_refusal_expr(workspace_id))
         .select_from(EntrySource)
         .join(SourceEvent, SourceEvent.id == EntrySource.source_event_id)
@@ -206,7 +208,7 @@ def refusal_of(session: Session, workspace_id: uuid.UUID, link: EntrySource) -> 
             EntrySource.entry_id == link.entry_id,
             EntrySource.source_event_id == link.source_event_id,
         )
-    )
+    ).one()  # no row must not read as "can be categorized"
     return Refusal(value) if value is not None else None
 
 
@@ -303,10 +305,10 @@ def _review_query(
     if filters.event_ids is not None:
         stmt = stmt.where(SourceEvent.id.in_(list(filters.event_ids)))
     if filters.uncategorized:
-        # Split entries stay in: part of them may still sit in suspense for the owner to sort out.
-        stmt = stmt.where(
-            cat.is_(None), func.coalesce(refusal, Refusal.SEVERAL_LEGS) == Refusal.SEVERAL_LEGS
-        )
+        allowed: ColumnElement[bool] = refusal.is_(None)
+        if filters.include_split:
+            allowed = or_(allowed, refusal == Refusal.SEVERAL_LEGS.value)
+        stmt = stmt.where(cat.is_(None), allowed)
     if filters.category_id:
         ids = _descendants(suggester.categories, filters.category_id)
         stmt = stmt.where(cat.in_(sorted(ids)))
