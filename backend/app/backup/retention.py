@@ -22,7 +22,7 @@ from pathlib import Path
 from sqlalchemy import Date, cast, exists, func, literal, select
 from sqlalchemy.orm import Session
 
-from app.core.models import AuditEvent
+from app.core.audit import audit
 from app.core.storage import InvalidBlobIdError, blob_path
 from app.ingestion.enums import ImportStage
 from app.ingestion.models import ImportBatch, SourceFile
@@ -90,15 +90,14 @@ def expire_raw_sources(
     for row in rows:
         blob_id = row.encrypted_blob_ref
         row.encrypted_blob_ref = RAW_EXPIRED_REF
-        session.add(
-            AuditEvent(
-                workspace_id=workspace_id,
-                action="source_file.raw_expired",
-                entity_type="source_file",
-                entity_id=row.id,
-                actor=actor,
-                reason_code="retention",
-            )
+        audit(
+            session,
+            workspace_id,
+            "source_file.raw_expired",
+            "source_file",
+            row.id,
+            actor=actor,
+            reason_code="retention",
         )
         session.flush()
         if _delete_blob_file(blob_dir, blob_id):

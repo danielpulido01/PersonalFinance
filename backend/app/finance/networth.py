@@ -52,25 +52,12 @@ from app.finance.envelope import (
     manifest_hash,
 )
 from app.finance.inputs import AccountRef, FinanceSnapshot
-from app.ledger.enums import AccountSubtype, AccountType, EntryType
-
-ANCHORED_SUBTYPES = frozenset(
-    {
-        AccountSubtype.CHECKING,
-        AccountSubtype.SAVINGS,
-        AccountSubtype.CASH,
-        AccountSubtype.CREDIT_CARD,
-        AccountSubtype.LOAN,
-        AccountSubtype.BROKER_CASH,
-    }
-)
-CASH_SUBTYPES = frozenset(
-    {
-        AccountSubtype.CHECKING,
-        AccountSubtype.SAVINGS,
-        AccountSubtype.CASH,
-        AccountSubtype.BROKER_CASH,
-    }
+from app.ledger.enums import (
+    ANCHORED_SUBTYPES,
+    NET_WORTH_CASH_SUBTYPES,
+    AccountSubtype,
+    AccountType,
+    EntryType,
 )
 
 
@@ -166,7 +153,7 @@ def _section(account: AccountRef) -> str:
         return "liabilities"
     if account.subtype == AccountSubtype.BROKER_SECURITY:
         return "investments"
-    if account.subtype in CASH_SUBTYPES:
+    if account.subtype in NET_WORTH_CASH_SUBTYPES:
         return "cash"
     return "other_assets"
 

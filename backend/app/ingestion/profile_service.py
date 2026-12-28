@@ -13,8 +13,8 @@ from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.db import advisory_xact_lock
-from app.core.models import AuditEvent
 from app.core.scoped import find_scoped
 from app.ingestion.models import ImportProfile
 from app.ingestion.profiles import ImportProfileRef, ProfileConfiguration
@@ -54,14 +54,13 @@ def create_profile_version(
     session.add(profile)
     session.flush()
     # Audit metadata only: never the configuration contents.
-    session.add(
-        AuditEvent(
-            workspace_id=workspace_id,
-            action="import_profile.version_created",
-            entity_type="import_profile",
-            entity_id=profile.id,
-            actor=actor,
-        )
+    audit(
+        session,
+        workspace_id,
+        "import_profile.version_created",
+        "import_profile",
+        profile.id,
+        actor=actor,
     )
     session.flush()
     return profile

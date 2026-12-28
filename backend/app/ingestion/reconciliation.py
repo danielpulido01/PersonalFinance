@@ -26,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.models import Workspace
 from app.ingestion.contracts import ImportResult
 from app.ingestion.enums import ImportStage, ReconciliationStatus, can_transition
@@ -37,7 +38,6 @@ from app.ingestion.reconciliation_math import (
     reconcile_statement,
 )
 from app.ledger import queries
-from app.ledger.common import audit
 from app.ledger.domain import LedgerError
 from app.ledger.enums import AccountType, EntryStatus, EntryType
 from app.ledger.models import Account, BalanceSnapshot, JournalEntry, Posting

@@ -25,12 +25,12 @@ from decimal import Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.errors import AppError
 from app.core.models import Workspace
 from app.core.scoped import get_scoped
 from app.ingestion.models import SourceEvent
 from app.ledger.accounts import transfer_clearing_account
-from app.ledger.common import audit
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.enums import EntryType, TransferMatchStatus
 from app.ledger.models import Account, JournalEntry, TransferMatch

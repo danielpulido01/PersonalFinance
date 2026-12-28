@@ -59,7 +59,7 @@ from app.core.http import (
     exponential_backoff,
     read_capped,
 )
-from app.core.redaction import RedactionFilter, redact_text, register_secret
+from app.core.redaction import RedactionFilter, register_secret
 
 logger = logging.getLogger("app.ingestion.ibkr_flex")
 
@@ -602,10 +602,3 @@ def build_flex_client(
         sleep=sleep,
         transport=transport,
     )
-
-
-def sanitize_error(exc: BaseException) -> str:
-    """Fixed-text, redacted description of an error for logs/API (never a URL)."""
-    if isinstance(exc, FlexError):
-        return redact_text(str(exc))
-    return type(exc).__name__
