@@ -25,16 +25,16 @@ from app.backup.retention import expire_raw_sources
 from app.core.config import Settings
 from app.core.db import transaction
 from app.ingestion import ibkr_sync
-from app.ingestion.enums import SourceType
 from app.ingestion.examples import IBKR_FLEX
 from app.ingestion.file_validation import DEFAULT_MAX_FILE_BYTES
 from app.ingestion.ibkr_flex_client import FlexRateLimiter, IbkrFlexClient, build_flex_client
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.ledger.models import JournalEntry
+from app.sources.enums import SourceType
+from app.sources.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from tests.support import ibkr_fixtures as statements
 from tests.support.api import api_client
 from tests.support.golden import assert_body

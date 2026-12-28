@@ -30,7 +30,6 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ingestion.models import SourceEvent
 from app.ledger.enums import PORTFOLIO_SUBTYPES, AccountSubtype, AccountType
 from app.ledger.models import Account, JournalEntry, Posting
 from app.ledger.queries import counted_postings
@@ -45,6 +44,7 @@ from app.portfolio.analytics.performance import (
 )
 from app.portfolio.models import BrokerEvent
 from app.portfolio.valuation_service import compute_valuations
+from app.sources.models import SourceEvent
 
 MAX_FLOW_VALUATIONS = 120
 FX_LOOKBACK_DAYS = 30

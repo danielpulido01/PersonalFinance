@@ -41,16 +41,9 @@ from app.ingestion import broker_staging
 from app.ingestion.adapters import adapter_for
 from app.ingestion.contracts import CashTransactionEvent, ImportResult, TypedEvent
 from app.ingestion.dedup import ExistingEvent, RowIdentity, classify_rows
-from app.ingestion.enums import (
-    ImportStage,
-    ReconciliationStatus,
-    SourceType,
-    StagedRowStatus,
-)
 from app.ingestion.examples import ibkr_flex_ref
 from app.ingestion.file_validation import ValidatedFile, validate_upload
 from app.ingestion.fingerprint import row_fingerprint
-from app.ingestion.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.ingestion.profile_service import to_ref
 from app.ingestion.profiles import IbkrFlexProfileConfig, ImportProfileConfig, ProfileConfiguration
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
@@ -74,6 +67,13 @@ from app.jobs.queue import enqueue, job_by_key, jobs_by_key
 from app.jobs.registry import JobContext, PermanentJobError, RetryableJobError
 from app.ledger.enums import SINGLE_CURRENCY_SUBTYPES, AccountStatus, AccountSubtype
 from app.ledger.models import Account
+from app.sources.enums import (
+    ImportStage,
+    ReconciliationStatus,
+    SourceType,
+    StagedRowStatus,
+)
+from app.sources.models import ImportBatch, ImportProfile, SourceEvent, SourceFile, StagedRow
 from app.tabular.errors import ImportFileError
 
 PARSE_JOB_TYPE = "import.parse"

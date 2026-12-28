@@ -1,4 +1,4 @@
-"""Ingestion enumerations and the import stage state machine (blueprint section 4)."""
+"""Enumerations of the source tables and the import stage state machine (blueprint section 4)."""
 
 from __future__ import annotations
 

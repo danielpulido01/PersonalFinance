@@ -19,7 +19,6 @@ from app.ingestion.broker_staging import (
     classify_broker_rows,
 )
 from app.ingestion.contracts import CASH_NAMESPACE, TRADE_NAMESPACE, BrokerCashEvent
-from app.ingestion.enums import StagedRowStatus
 from app.portfolio.broker_journal import (
     TradeAccounts,
     buy_postings,
@@ -33,6 +32,7 @@ from app.portfolio.reconcile import (
     reconcile_cash,
     reconcile_position,
 )
+from app.sources.enums import StagedRowStatus
 
 D = Decimal
 ACC = TradeAccounts(

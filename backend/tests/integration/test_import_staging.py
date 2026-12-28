@@ -21,12 +21,13 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.ingestion.approval import ApprovalResult, RowDecision, approve_import
 from app.ingestion.examples import CRC_CHECKING, USD_CARD
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.models import Job
 from app.ledger.models import EntrySource, JournalEntry, Posting
 from app.main import create_app
 from app.market_data.models import FxRate, PriceKind
+from app.portfolio.batch_sources import batch_source_for
+from app.sources.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from tests.support.api import api_client, client_for, login_as
 from tests.support.db import recorded_statements
 from tests.support.golden import assert_body
@@ -471,7 +472,14 @@ def test_concurrent_approvals_commit_once(
             barrier.wait(timeout=10)
             with transaction(session_factory) as s:
                 results.append(
-                    approve_import(s, ws, batch_id, revision=batch["revision"], decisions=[])
+                    approve_import(
+                        s,
+                        ws,
+                        batch_id,
+                        source_for=batch_source_for,
+                        revision=batch["revision"],
+                        decisions=[],
+                    )
                 )
         except BaseException as exc:  # collected for the assertion below
             errors.append(exc)

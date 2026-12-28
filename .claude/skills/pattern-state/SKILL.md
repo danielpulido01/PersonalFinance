@@ -106,6 +106,6 @@ else:
 - A parametrised test covers every state and event pair, legal and illegal.
 
 ## In this repo
-Import stages use the table approach: `can_transition` in `backend/app/ingestion/enums.py`. Extend it unless per-state behaviour really diverges.
+Import stages use the table approach: `can_transition` in `backend/app/sources/enums.py`. Extend it unless per-state behaviour really diverges.
 
 Reference: https://refactoring.guru/design-patterns/state

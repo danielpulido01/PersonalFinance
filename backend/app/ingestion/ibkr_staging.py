@@ -29,9 +29,9 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import BlobStore
 from app.ingestion.adapters.ibkr_xml import ADAPTER_NAME, ADAPTER_VERSION
-from app.ingestion.enums import SourceType
 from app.ingestion.file_validation import ValidatedFile, read_bounded, unsupported_extension
 from app.ingestion.staging import CreatedImport, stage_validated
+from app.sources.enums import SourceType
 from app.tabular.errors import FileErrorCode, ImportFileError
 
 IBKR_PARSER_VERSION = f"{ADAPTER_NAME}/{ADAPTER_VERSION}"[:32]

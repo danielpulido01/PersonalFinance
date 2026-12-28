@@ -7,7 +7,6 @@ import re
 
 from sqlalchemy import CheckConstraint
 
-from app.ingestion.enums import IMPORT_STAGE_TRANSITIONS, ImportStage, can_transition
 from app.jobs.enums import TERMINAL_JOB_STATES, JobState
 from app.ledger.enums import (
     ANCHORED_SUBTYPES,
@@ -19,6 +18,7 @@ from app.ledger.enums import (
     AccountType,
 )
 from app.ledger.models import Account
+from app.sources.enums import IMPORT_STAGE_TRANSITIONS, ImportStage, can_transition
 
 
 def test_import_happy_path_is_allowed() -> None:

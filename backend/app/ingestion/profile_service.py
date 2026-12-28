@@ -16,8 +16,8 @@ from sqlalchemy.orm import Session
 from app.core.audit import audit
 from app.core.db import advisory_xact_lock
 from app.core.scoped import find_scoped
-from app.ingestion.models import ImportProfile
 from app.ingestion.profiles import ImportProfileRef, ProfileConfiguration
+from app.sources.models import ImportProfile
 
 _CONFIG: TypeAdapter[ProfileConfiguration] = TypeAdapter(ProfileConfiguration)
 

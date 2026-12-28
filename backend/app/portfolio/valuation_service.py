@@ -29,7 +29,6 @@ from sqlalchemy.orm import Session
 
 from app.core.days import as_of_each_day, day_index
 from app.core.models import Instrument
-from app.ingestion.models import SourceFile
 from app.ledger import queries
 from app.ledger.enums import AccountSubtype
 from app.ledger.models import Account, BalanceSnapshot
@@ -47,6 +46,7 @@ from app.portfolio.valuation import (
     ValuationResult,
     value_portfolio,
 )
+from app.sources.models import SourceFile
 
 
 def _accounts(session: Session, ws: uuid.UUID, subtype: AccountSubtype) -> dict[uuid.UUID, Account]:

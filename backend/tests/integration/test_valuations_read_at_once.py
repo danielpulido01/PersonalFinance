@@ -27,7 +27,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.models import Currency, Instrument
 from app.core.workspaces import create_workspace
-from app.ingestion.models import SourceFile
 from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountSubtype, AccountType, EntryStatus, EntryType
@@ -40,6 +39,7 @@ from app.portfolio.analytics.service import MAX_FLOW_VALUATIONS, gather_performa
 from app.portfolio.models import PositionSnapshot
 from app.portfolio.valuation import ValuationInputs, ValuationResult, value_portfolio
 from app.portfolio.valuation_service import gather_inputs, gather_inputs_by_day
+from app.sources.models import SourceFile
 from tests.support import per_day_valuation
 
 pytestmark = pytest.mark.integration

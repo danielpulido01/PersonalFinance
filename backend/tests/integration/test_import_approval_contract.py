@@ -20,11 +20,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings
 from app.core.models import AuditEvent
 from app.ingestion.examples import IBKR_FLEX, USD_CARD
-from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.profile_service import create_profile_version
 from app.ledger.models import JournalEntry
 from app.ledger.service import entry_id_for_key
 from app.portfolio import broker_import
+from app.sources.models import ImportBatch, SourceEvent, StagedRow
 from tests.support import ibkr_fixtures as fx
 from tests.support.imports import card_csv, card_rows, drain, make_account, make_profile, upload
 

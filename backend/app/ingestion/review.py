@@ -17,13 +17,13 @@ from sqlalchemy.orm import Session
 from app.core.audit import audit
 from app.core.errors import AppError
 from app.ingestion.contracts import ImportResult, RowError, TypedEvent
-from app.ingestion.enums import (
+from app.sources.enums import (
     ImportStage,
     ReconciliationStatus,
     StagedRowStatus,
     can_transition,
 )
-from app.ingestion.models import ImportBatch, StagedRow
+from app.sources.models import ImportBatch, StagedRow
 
 #: Row statuses whose duplicate classification is (re)computed against the database.
 CLASSIFIABLE = frozenset(

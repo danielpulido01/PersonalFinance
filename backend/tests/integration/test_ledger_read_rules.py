@@ -33,8 +33,6 @@ from app.core.workspaces import create_workspace
 from app.finance.networth import net_worth_report
 from app.finance.repository import load_snapshot
 from app.ingestion.account_reconciliation import account_reconciliation
-from app.ingestion.enums import ImportStage
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
 from app.ingestion.reconciliation import compute_batch_reconciliation, current_opening_anchor
 from app.intelligence.categorization.categories import create_category
 from app.intelligence.categorization.categorizing import categorize_event
@@ -59,6 +57,8 @@ from app.portfolio.analytics.flows import EntryLeg, EntryLegs
 from app.portfolio.analytics.service import load_entries
 from app.portfolio.broker_import import approve_broker_batch
 from app.portfolio.valuation_service import gather_inputs
+from app.sources.enums import ImportStage
+from app.sources.models import ImportBatch, SourceEvent, SourceFile
 from tests.support.api import assert_app_error
 from tests.support.ledger_db import Chart, build_chart
 

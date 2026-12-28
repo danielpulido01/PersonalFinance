@@ -33,7 +33,7 @@ Runs in the caller's transaction (blueprint section 4, step 6; section 7 ``POST
 
 The procedure is the same for every import. The steps that depend on the kind of import (lock,
 duplicate check, posting, reconciliation) come from a
-:class:`~app.ingestion.batch_source.BatchSource`.
+:class:`~app.ingestion.batch_source.BatchSource`, which ``source_for`` picks.
 
 Any error (e.g. ``fx_rate_required`` for a non-book-currency account without ``fx_rate_id``)
 raises, so the caller's transaction rolls back and nothing is written.
@@ -55,11 +55,9 @@ from app.core.errors import AppError
 from app.ingestion.batch_source import (
     ApprovalContext,
     BatchSource,
+    ChooseSource,
     RowDecision,
-    batch_source_for,
 )
-from app.ingestion.enums import ImportStage, StagedRowStatus
-from app.ingestion.models import ImportBatch, StagedRow
 from app.ingestion.review import (
     RowClassification,
     advance_stage,
@@ -72,6 +70,8 @@ from app.ingestion.review import (
 from app.ingestion.staging import lock_batch
 from app.ledger.transfer_matching import DEFAULT_WINDOW_BUSINESS_DAYS
 from app.ledger.transfer_proposals import propose_transfers
+from app.sources.enums import ImportStage, StagedRowStatus
+from app.sources.models import ImportBatch, StagedRow
 
 ALLOWED_ACTIONS: dict[StagedRowStatus, frozenset[str]] = {
     StagedRowStatus.VALID: frozenset({"accept", "reject"}),
@@ -188,12 +188,14 @@ def _stored_result(batch: ImportBatch, *, replayed: bool) -> ApprovalResult:
     )
 
 
-def refresh_review(session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> ImportBatch:
+def refresh_review(
+    session: Session, workspace_id: uuid.UUID, batch_id: uuid.UUID, *, source_for: ChooseSource
+) -> ImportBatch:
     """Re-run duplicate classification of an unapproved batch; bump the revision if it changed."""
     batch = lock_batch(session, workspace_id, batch_id)
     if batch.status not in APPROVABLE:
         return batch
-    rows, fresh = _classify_again(session, batch, batch_source_for(session, batch))
+    rows, fresh = _classify_again(session, batch, source_for(session, batch))
     if apply_classification(rows, fresh):
         counts = counters_for(rows)
         batch.counters = {**batch.counters, **counts}
@@ -227,6 +229,7 @@ def approve_import(
     workspace_id: uuid.UUID,
     batch_id: uuid.UUID,
     *,
+    source_for: ChooseSource,
     revision: int,
     decisions: Sequence[RowDecision],
     fx_rate_id: uuid.UUID | None = None,
@@ -254,7 +257,7 @@ def approve_import(
             status_code=409,
             field="revision",
         )
-    source = batch_source_for(session, batch)
+    source = source_for(session, batch)
     rows, fresh = _classify_again(session, batch, source)
     if review_changed(rows, fresh):
         raise ReviewChangedError

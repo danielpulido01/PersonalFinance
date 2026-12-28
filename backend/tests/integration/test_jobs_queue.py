@@ -18,12 +18,12 @@ from app.core.config import Settings
 from app.core.db import transaction
 from app.core.models import AuditEvent, Workspace
 from app.ingestion.examples import USD_CARD
-from app.ingestion.models import StagedRow
 from app.ingestion.staging import parse_import_job
 from app.jobs import queue, runner
 from app.jobs.enums import JobState
 from app.jobs.models import Job
 from app.jobs.registry import JobContext, JobRegistry, PermanentJobError, RetryableJobError
+from app.sources.models import StagedRow
 from tests.support.api import api_client
 from tests.support.imports import (
     card_csv,

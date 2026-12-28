@@ -4,7 +4,7 @@ Two static (AST) checks:
 
 * every research module imports only allowlisted ``app.*`` modules;
 * the transitive ``app.*`` import closure of the research packages and research API modules
-  (WI-22 assistant included) contains no private module (ledger, ingestion, portfolio,
+  (WI-22 assistant included) contains no private module (ledger, ingestion, sources, portfolio,
   intelligence, auth, private models), and no research source mentions the private schema.
 
 The import-linter contract in ``pyproject.toml`` forbids the same imports; a test here keeps its
@@ -47,6 +47,7 @@ PRIVATE_MODULES = (
     "app.intelligence",
     "app.auth",
     "app.jobs",
+    "app.sources",
     "app.core.models",
     "app.core.workspaces",
     "app.core.storage",

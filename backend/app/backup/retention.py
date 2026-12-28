@@ -24,12 +24,12 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import audit
 from app.core.storage import InvalidBlobIdError, blob_path
-from app.ingestion.enums import ImportStage
-from app.ingestion.models import ImportBatch, SourceFile
 from app.ingestion.raw_retention import RAW_EXPIRED_REF
 from app.jobs.models import Job
 from app.jobs.queue import enqueue
 from app.jobs.registry import JobContext, PermanentJobError
+from app.sources.enums import ImportStage
+from app.sources.models import ImportBatch, SourceFile
 
 RETENTION_JOB_TYPE = "retention.raw_sources"
 AUDITABILITY_WARNING = (

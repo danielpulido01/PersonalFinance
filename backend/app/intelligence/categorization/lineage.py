@@ -9,10 +9,10 @@ from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.core.scoped import find_scoped
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 from app.intelligence.categorization.categorizing import _load_event
 from app.intelligence.models import CategoryFeedback
 from app.ledger.models import Account, EntrySource, JournalEntry
+from app.sources.models import ImportBatch, SourceEvent, SourceFile, StagedRow
 
 
 @dataclass(frozen=True)

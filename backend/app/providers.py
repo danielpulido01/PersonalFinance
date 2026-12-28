@@ -18,16 +18,16 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.ingestion.enums import SourceType
 from app.ingestion.ibkr_flex_client import flex_configured
 from app.ingestion.ibkr_sync import SYNC_JOB_TYPE
-from app.ingestion.models import ImportBatch, SourceEvent, SourceFile
 from app.jobs.queue import latest_job
 from app.market_data.models import FxRate, SecurityPrice
 from app.research.assistant.provider import llm_configured
 from app.research.edgar.cik import ALLOWED_HOSTS as SEC_HOSTS
 from app.research.fred.client import FRED_HOST
 from app.research.models import Issuer, MacroObservation, SourceCache
+from app.sources.enums import SourceType
+from app.sources.models import ImportBatch, SourceEvent, SourceFile
 
 ANTHROPIC_HOST: Final = "api.anthropic.com"
 

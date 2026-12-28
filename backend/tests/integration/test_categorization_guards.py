@@ -20,7 +20,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.db import transaction
-from app.ingestion.models import SourceEvent
 from app.ingestion.profile_service import create_profile_version
 from app.ingestion.profiles import IbkrFlexProfileConfig
 from app.intelligence.models import CategoryFeedback
@@ -31,6 +30,7 @@ from app.ledger.models import Account, EntrySource, JournalEntry, Posting
 from app.ledger.service import correct_entry, reverse_entry
 from app.ledger.transfers import confirm_transfer
 from app.portfolio.models import CostLot
+from app.sources.models import SourceEvent
 from tests.support import ibkr_fixtures as ibkr
 from tests.support import reconciliation_fixtures as fx
 from tests.support.imports import (

@@ -5,18 +5,16 @@
 
 * :class:`StatementSource` - bank and card statements. One account, rows posted in file order,
   categories may be confirmed, statement balances are reconciled afterwards.
-* :class:`BrokerSource` - IBKR reports. Accounts per account alias, events posted in date order
-  by :mod:`app.portfolio.broker_import`, which also reconciles positions and cash. Categories do
-  not apply to broker events: ``accept_suggestions`` and ``category_id`` are accepted and have no
-  effect (they are still part of the request digest).
+* :class:`app.portfolio.batch_sources.BrokerSource` - IBKR reports.
 
-:func:`batch_source_for` picks one. A new kind of import adds a source there.
+:func:`app.portfolio.batch_sources.batch_source_for` picks one. It is above this module because
+broker reports are posted by ``portfolio``, so the route passes it to the approval.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -27,11 +25,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.models import Workspace
-from app.ingestion.broker_staging import classify_broker_staged
-from app.ingestion.enums import StagedRowStatus
-from app.ingestion.models import ImportBatch, SourceEvent, StagedRow
 from app.ingestion.reconciliation import reconcile_import
-from app.ingestion.review import RowClassification, advance_stage
+from app.ingestion.review import RowClassification
 from app.ingestion.staging import (
     CASH_EVENT_TYPE,
     STATEMENT_NAMESPACE,
@@ -44,7 +39,8 @@ from app.ledger.accounts import suspense_account
 from app.ledger.domain import DraftEntry, DraftPosting, SourceLink
 from app.ledger.models import Account, Category
 from app.ledger.service import post_entry
-from app.portfolio import broker_import
+from app.sources.enums import StagedRowStatus
+from app.sources.models import ImportBatch, SourceEvent, StagedRow
 
 Action = Literal["accept", "skip", "reject"]
 
@@ -100,54 +96,8 @@ class BatchSource(Protocol):
         """Reconcile the posted batch: it may advance to ``reconciled`` or ``discrepancy``."""
 
 
-def batch_source_for(session: Session, batch: ImportBatch) -> BatchSource:
-    if broker_import.is_broker_batch(batch):
-        return BrokerSource()
-    account = session.get(Account, batch.account_id) if batch.account_id else None
-    if account is None:  # statement batches always have one
-        raise AppError("import_not_ready", "This import has no account.", status_code=409)
-    return StatementSource(account)
-
-
-# --------------------------------------------------------------------------- broker reports
-
-
-class BrokerSource:
-    def lock(self, session: Session, batch: ImportBatch, rows: Sequence[StagedRow]) -> None:
-        broker_import.lock_broker_aliases(
-            session, batch.workspace_id, broker_import.batch_aliases(batch, rows)
-        )
-
-    def classify(
-        self, session: Session, batch: ImportBatch, rows: Sequence[StagedRow]
-    ) -> dict[int, RowClassification]:
-        return classify_broker_staged(session, batch, rows)
-
-    def post(
-        self, ctx: ApprovalContext, rows: Sequence[StagedRow], actions: dict[int, str]
-    ) -> PostOutcome:
-        outcome = broker_import.approve_broker_batch(
-            ctx.session, ctx.batch, rows, actions, fx_rate_id=ctx.fx_rate_id, actor=ctx.actor
-        )
-        return PostOutcome(
-            accepted=outcome.accepted,
-            skipped=outcome.skipped,
-            rejected=outcome.rejected,
-            entry_ids=outcome.entry_ids,
-            event_ids=tuple(
-                uuid.UUID(row.normalized["source_event_id"])
-                for row in rows
-                if row.status == StagedRowStatus.POSTED
-            ),
-            needs_review=outcome.needs_review,
-            reconciliation=outcome.reconciliation,
-        )
-
-    def finish(self, ctx: ApprovalContext, outcome: PostOutcome) -> None:
-        batch = ctx.batch
-        batch.counters = {**batch.counters, "reconciliation": outcome.reconciliation}
-        advance_stage(batch, broker_import.final_stage(batch.reconciliation_status))
-        ctx.session.flush()
+#: Picks the source of a batch: :func:`app.portfolio.batch_sources.batch_source_for`.
+ChooseSource = Callable[[Session, ImportBatch], BatchSource]
 
 
 # --------------------------------------------------------------------------- statements

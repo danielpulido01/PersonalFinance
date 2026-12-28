@@ -10,9 +10,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.ingestion.batch_source import BrokerSource, StatementSource, batch_source_for
-from app.ingestion.enums import IMPORT_STAGE_TRANSITIONS, ImportStage, StagedRowStatus
-from app.ingestion.models import ImportBatch, StagedRow
+from app.ingestion.batch_source import StatementSource
 from app.ingestion.review import (
     RowClassification,
     advance_stage,
@@ -20,6 +18,9 @@ from app.ingestion.review import (
     review_changed,
 )
 from app.ledger.models import Account
+from app.portfolio.batch_sources import BrokerSource, batch_source_for
+from app.sources.enums import IMPORT_STAGE_TRANSITIONS, ImportStage, StagedRowStatus
+from app.sources.models import ImportBatch, StagedRow
 from tests.support.api import assert_app_error
 
 S = StagedRowStatus
