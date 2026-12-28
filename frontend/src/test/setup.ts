@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, vi } from "vitest";
-import { listen, resetApi, server } from "./server";
+import { resetApi, server } from "./server";
 
 // jsdom has no modal dialogs; these keep the open/closed state that browsers manage.
 HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -11,7 +11,9 @@ HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
   this.open = false;
 };
 
-beforeAll(listen);
+beforeAll(() => {
+  server.listen({ onUnhandledFrame: "error" });
+});
 
 afterEach(async () => {
   cleanup();

@@ -1,7 +1,7 @@
 import { http, HttpResponse } from "msw/http";
 import { describe, expect, it } from "vitest";
 import { api } from "../api/client";
-import { bodiesTo, queriesTo, requestsTo, resetApi, useApi } from "./server";
+import { bodiesTo, queriesTo, requestsTo, resetApi, mockApi } from "./server";
 
 // `setup.ts` fails a test for every problem that `resetApi` returns after it.
 
@@ -19,7 +19,7 @@ describe("the test API", () => {
   });
 
   it("reports an expectation that fails inside a handler", async () => {
-    useApi(
+    mockApi(
       http.get("/api/v1/things", () => {
         expect("this").toBe("that");
         return HttpResponse.json([]);
@@ -32,7 +32,7 @@ describe("the test API", () => {
   });
 
   it("records requests, and forgets them and the handlers after a test", async () => {
-    useApi(http.post("/api/v1/things", () => HttpResponse.json({ ok: true })));
+    mockApi(http.post("/api/v1/things", () => HttpResponse.json({ ok: true })));
     await api.post("/things", { amount: "10.50" }, { query: { page: 2 } });
     expect(requestsTo("GET /api/v1/things")).toHaveLength(0);
     expect(queriesTo("POST /api/v1/things").map(String)).toEqual(["page=2"]);

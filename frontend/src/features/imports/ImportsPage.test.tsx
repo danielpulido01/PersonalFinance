@@ -1,11 +1,8 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { http, HttpResponse, type HttpHandler, type HttpResponseResolver } from "msw/http";
 import { describe, expect, it } from "vitest";
 import { needsPolling } from "../../api/queries/imports";
-import { json, stubApi, type Handler } from "../../test/fetchStub";
-import { createTestQueryClient } from "../../test/queryClient";
 import { buildDecisions, reviewTotals } from "./decisions";
 import {
   ACCOUNT,
@@ -20,76 +17,70 @@ import {
 } from "./fixtures";
 import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
 import { WORKSPACE } from "../../test/fixtures";
+import { renderRoute } from "../../test/render";
+import { apiError, bodiesTo, mockApi, requestsTo } from "../../test/server";
 import { ImportsPage } from "./ImportsPage";
 
-// All data is SYNTHETIC. fetch is stubbed per route; no network is used.
+// All data is SYNTHETIC; no network is used.
 
-function renderPage(path = "/imports") {
-  const element = (
+function renderPage(at = "/imports") {
+  return renderRoute(
     <>
       <CurrencySwitch />
       <ImportsPage />
-    </>
+    </>,
+    at,
   );
-  const router = createMemoryRouter([{ path: "/imports", element }], { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
 }
 
-function baseHandlers(extra: Record<string, Handler> = {}): Record<string, Handler> {
-  return {
-    "GET /api/v1/workspace": () => json(WORKSPACE),
-    "GET /api/v1/accounts": () => json([ACCOUNT]),
-    "GET /api/v1/import-profiles": (init) => {
-      // The server scopes profiles to the session's workspace; no client-sent id.
-      expect((init.headers as Record<string, string>)["X-Workspace-ID"]).toBeUndefined();
-      return json([PROFILE]);
-    },
-    "GET /api/v1/imports": () => json([]),
-    [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () => json({ items: ROWS, next_cursor: null }),
+/** An API with one account and one profile; `extra` handlers win. */
+function mockPage(...extra: HttpHandler[]) {
+  mockApi(
     ...extra,
-  };
+    http.get("/api/v1/workspace", () => HttpResponse.json(WORKSPACE)),
+    http.get("/api/v1/accounts", () => HttpResponse.json([ACCOUNT])),
+    http.get("/api/v1/import-profiles", ({ request }) => {
+      // The server scopes profiles to the session's workspace; no client-sent id.
+      expect(request.headers.has("X-Workspace-ID")).toBe(false);
+      return HttpResponse.json([PROFILE]);
+    }),
+    http.get("/api/v1/imports", () => HttpResponse.json([])),
+    http.get(`/api/v1/imports/${IMPORT_ID}/rows`, () =>
+      HttpResponse.json({ items: ROWS, next_cursor: null }),
+    ),
+  );
 }
 
-function calls(fetchMock: ReturnType<typeof stubApi>, key: string) {
-  return fetchMock.mock.calls.filter(([input, init]) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    return `${init?.method ?? "GET"} ${url.split("?")[0]}` === key;
-  });
-}
+const UPLOAD = "POST /api/v1/imports";
+const APPROVE = `POST /api/v1/imports/${IMPORT_ID}/approve`;
 
 describe("Imports wizard: upload", () => {
   it("uploads the file as multipart, shows retry status, then the preview", async () => {
     const user = userEvent.setup();
     let polls = 0;
-    const fetchMock = stubApi(
-      baseHandlers({
-        "POST /api/v1/imports": () =>
-          json(
-            {
-              ...detail({
-                status: "uploaded",
-                revision: 1,
-                counters: { ...detail().counters, rows: null, valid: null, invalid: null },
-                job: job({
-                  state: "queued",
-                  attempts: 1,
-                  error_code: "storage_busy",
-                  finished_at: null,
-                }),
+    mockPage(
+      http.post("/api/v1/imports", () =>
+        HttpResponse.json(
+          {
+            ...detail({
+              status: "uploaded",
+              revision: 1,
+              counters: { ...detail().counters, rows: null, valid: null, invalid: null },
+              job: job({
+                state: "queued",
+                attempts: 1,
+                error_code: "storage_busy",
+                finished_at: null,
               }),
-              reimport: false,
-            },
-            201,
-          ),
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => {
-          polls += 1;
-          return json(detail());
-        },
+            }),
+            reimport: false,
+          },
+          { status: 201 },
+        ),
+      ),
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => {
+        polls += 1;
+        return HttpResponse.json(detail());
       }),
     );
     renderPage();
@@ -108,12 +99,11 @@ describe("Imports wizard: upload", () => {
     expect(
       await screen.findByText(/Retrying: attempt 1 of 5 failed \(storage_busy\)/),
     ).toHaveTextContent(/next attempt 2026-02-01 04:00$/);
-    const [upload] = calls(fetchMock, "POST /api/v1/imports");
-    const body = (upload?.[1] as RequestInit).body as FormData;
-    expect(body).toBeInstanceOf(FormData);
-    expect(body.get("account_id")).toBe(ACCOUNT_ID);
-    expect(body.get("profile_id")).toBe(PROFILE_ID);
-    expect((body.get("file") as File).name).toBe("synthetic.csv");
+    const [upload] = requestsTo(UPLOAD);
+    const body = await upload?.formData();
+    expect(body?.get("account_id")).toBe(ACCOUNT_ID);
+    expect(body?.get("profile_id")).toBe(PROFILE_ID);
+    expect((body?.get("file") as File).name).toBe("synthetic.csv");
 
     // Polling picks up the parsed batch and loads the staged rows.
     expect(await screen.findByTestId("row-1", {}, { timeout: 4000 })).toBeInTheDocument();
@@ -121,24 +111,15 @@ describe("Imports wizard: upload", () => {
     expect(screen.getByText("Review required")).toBeInTheDocument();
     expect(screen.getByText("Unverified")).toBeInTheDocument();
     // Nothing was approved automatically.
-    expect(calls(fetchMock, `POST /api/v1/imports/${IMPORT_ID}/approve`)).toHaveLength(0);
+    expect(requestsTo(APPROVE)).toHaveLength(0);
   });
 
   it("shows upload errors from the API", async () => {
     const user = userEvent.setup();
-    stubApi(
-      baseHandlers({
-        "POST /api/v1/imports": () =>
-          json(
-            {
-              code: "unsupported_file",
-              message: "Only CSV or XLSX files are accepted.",
-              field: "file",
-              request_id: null,
-            },
-            422,
-          ),
-      }),
+    mockPage(
+      http.post("/api/v1/imports", () =>
+        apiError(422, "unsupported_file", "Only CSV or XLSX files are accepted.", "file"),
+      ),
     );
     renderPage();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
@@ -155,11 +136,9 @@ describe("Imports wizard: upload", () => {
 
   it("tells the owner when the exact file was already uploaded", async () => {
     const user = userEvent.setup();
-    stubApi(
-      baseHandlers({
-        "POST /api/v1/imports": () => json({ ...detail(), reimport: true }),
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-      }),
+    mockPage(
+      http.post("/api/v1/imports", () => HttpResponse.json({ ...detail(), reimport: true })),
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
     );
     renderPage();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
@@ -182,13 +161,11 @@ describe("Imports wizard: upload", () => {
       type: "asset" as const,
       subtype: "checking",
     };
-    const fetchMock = stubApi(
-      baseHandlers({
-        "GET /api/v1/accounts": () => json(accounts),
-        "POST /api/v1/accounts": () => {
-          accounts = [created];
-          return json({ ...created, opening_entry_id: null }, 201);
-        },
+    mockPage(
+      http.get("/api/v1/accounts", () => HttpResponse.json(accounts)),
+      http.post("/api/v1/accounts", () => {
+        accounts = [created];
+        return HttpResponse.json({ ...created, opening_entry_id: null }, { status: 201 });
       }),
     );
     renderPage();
@@ -202,32 +179,36 @@ describe("Imports wizard: upload", () => {
     await waitFor(() => {
       expect(account).toHaveValue(created.id);
     });
-    const [post] = calls(fetchMock, "POST /api/v1/accounts");
-    expect(JSON.parse((post?.[1] as RequestInit).body as string)).toEqual({
-      label: "Synthetic checking",
-      type: "asset",
-      subtype: "checking",
-      currency: "USD",
-    });
+    expect(await bodiesTo("POST /api/v1/accounts")).toEqual([
+      {
+        label: "Synthetic checking",
+        type: "asset",
+        subtype: "checking",
+        currency: "USD",
+      },
+    ]);
   });
 
   it("shows an empty state when no import profile exists", async () => {
-    stubApi(baseHandlers({ "GET /api/v1/import-profiles": () => json([]) }));
+    mockPage(http.get("/api/v1/import-profiles", () => HttpResponse.json([])));
     renderPage();
     expect(await screen.findByText(/No import profiles yet/)).toBeInTheDocument();
   });
 });
 
 describe("Imports wizard: preview and decisions", () => {
-  function reviewHandlers(approve: Handler = () => json({}, 201)) {
-    return baseHandlers({
-      [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-      [`POST /api/v1/imports/${IMPORT_ID}/approve`]: approve,
-    });
+  /** The import waits for review; approving it answers `approve`. */
+  function mockReview(
+    approve: HttpResponseResolver = () => HttpResponse.json({}, { status: 201 }),
+  ) {
+    mockPage(
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
+      http.post(`/api/v1/imports/${IMPORT_ID}/approve`, approve),
+    );
   }
 
   it("previews validation errors and duplicate candidates side by side", async () => {
-    stubApi(reviewHandlers());
+    mockReview();
     renderPage(`/imports?import=${IMPORT_ID}`);
 
     const invalid = await screen.findByTestId("row-3");
@@ -249,24 +230,22 @@ describe("Imports wizard: preview and decisions", () => {
   it("requires a decision for candidates, shows totals and approves only on click", async () => {
     const user = userEvent.setup();
     let approved: unknown = null;
-    const fetchMock = stubApi(
-      reviewHandlers((init) => {
-        approved = JSON.parse(init.body as string);
-        return json(
-          {
-            import_id: IMPORT_ID,
-            status: "posted",
-            revision: 3,
-            accepted: 1,
-            skipped: 1,
-            rejected: 2,
-            entry_ids: [],
-            replayed: false,
-          },
-          201,
-        );
-      }),
-    );
+    mockReview(async ({ request }) => {
+      approved = await request.json();
+      return HttpResponse.json(
+        {
+          import_id: IMPORT_ID,
+          status: "posted",
+          revision: 3,
+          accepted: 1,
+          skipped: 1,
+          rejected: 2,
+          entry_ids: [],
+          replayed: false,
+        },
+        { status: 201 },
+      );
+    });
     renderPage(`/imports?import=${IMPORT_ID}`);
     await screen.findByTestId("row-4");
 
@@ -290,7 +269,7 @@ describe("Imports wizard: preview and decisions", () => {
       within(screen.getByRole("combobox", { name: "Decision for row 3" })).getAllByRole("option"),
     ).toHaveLength(1);
 
-    expect(calls(fetchMock, `POST /api/v1/imports/${IMPORT_ID}/approve`)).toHaveLength(0);
+    expect(requestsTo(APPROVE)).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "Approve and post 1 rows" }));
     await waitFor(() => {
       expect(approved).not.toBeNull();
@@ -303,24 +282,12 @@ describe("Imports wizard: preview and decisions", () => {
         { row_number: 4, action: "skip" },
       ],
     });
-    expect(calls(fetchMock, `POST /api/v1/imports/${IMPORT_ID}/approve`)).toHaveLength(1);
+    expect(requestsTo(APPROVE)).toHaveLength(1);
   });
 
   it("explains a changed review instead of posting", async () => {
     const user = userEvent.setup();
-    stubApi(
-      reviewHandlers(() =>
-        json(
-          {
-            code: "review_changed",
-            message: "Other imports changed the review.",
-            field: null,
-            request_id: null,
-          },
-          409,
-        ),
-      ),
-    );
+    mockReview(() => apiError(409, "review_changed", "Other imports changed the review."));
     renderPage(`/imports?import=${IMPORT_ID}`);
     await user.selectOptions(
       await screen.findByRole("combobox", { name: "Decision for row 4" }),
@@ -333,16 +300,15 @@ describe("Imports wizard: preview and decisions", () => {
   it("keeps the review and its decisions when it cannot be reloaded", async () => {
     const user = userEvent.setup();
     let approved = false;
-    const failure = (code: string, status: number) =>
-      json({ code, message: "Synthetic failure.", field: null, request_id: null }, status);
-    stubApi({
-      ...reviewHandlers(() => {
+    mockPage(
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () =>
+        approved ? apiError(500, "boom") : HttpResponse.json(detail()),
+      ),
+      http.post(`/api/v1/imports/${IMPORT_ID}/approve`, () => {
         approved = true;
-        return failure("fx_rate_required", 422);
+        return apiError(422, "fx_rate_required");
       }),
-      [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
-        approved ? failure("boom", 500) : json(detail()),
-    });
+    );
     renderPage(`/imports?import=${IMPORT_ID}`);
     const decision = () => screen.findByRole("combobox", { name: "Decision for row 4" });
     await user.selectOptions(await decision(), "accept");
@@ -354,18 +320,8 @@ describe("Imports wizard: preview and decisions", () => {
 
   it("asks for a recorded FX rate when the API requires one", async () => {
     const user = userEvent.setup();
-    stubApi(
-      reviewHandlers(() =>
-        json(
-          {
-            code: "fx_rate_required",
-            message: "A recorded FX rate is required.",
-            field: "fx_rate_id",
-            request_id: null,
-          },
-          422,
-        ),
-      ),
+    mockReview(() =>
+      apiError(422, "fx_rate_required", "A recorded FX rate is required.", "fx_rate_id"),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
     await user.selectOptions(
@@ -386,12 +342,11 @@ describe("Imports wizard: preview and decisions", () => {
         ? { ...r, status: "posted" as const }
         : { ...r, status: "rejected" as const },
     );
-    stubApi(
-      baseHandlers({
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(posted),
-        [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () =>
-          json({ items: postedRows, next_cursor: null }),
-      }),
+    mockPage(
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(posted)),
+      http.get(`/api/v1/imports/${IMPORT_ID}/rows`, () =>
+        HttpResponse.json({ items: postedRows, next_cursor: null }),
+      ),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
     expect(await screen.findByText(/Approved and posted/)).toBeInTheDocument();
@@ -402,12 +357,14 @@ describe("Imports wizard: preview and decisions", () => {
 
   it("shows staged amounts exactly and leaves the reason of a missing one to the errors", async () => {
     const [first, , invalid] = ROWS;
-    stubApi(
-      baseHandlers({
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-        [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () =>
-          json({ items: [{ ...first, amount: "-1234.12345" }, invalid], next_cursor: null }),
-      }),
+    mockPage(
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
+      http.get(`/api/v1/imports/${IMPORT_ID}/rows`, () =>
+        HttpResponse.json({
+          items: [{ ...first, amount: "-1234.12345" }, invalid],
+          next_cursor: null,
+        }),
+      ),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
     const exact = await screen.findByText("-1,234.12345 USD");
@@ -419,19 +376,18 @@ describe("Imports wizard: preview and decisions", () => {
   });
 
   it("names the missing columns of a file that could not be processed", async () => {
-    stubApi(
-      baseHandlers({
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
-          json(
-            detail({
-              status: "failed",
-              file_error: "missing_columns",
-              file_error_message:
-                "Columns required by the import profile are missing: Posted Date, Amount.",
-              job: job({ state: "succeeded" }),
-            }),
-          ),
-      }),
+    mockPage(
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () =>
+        HttpResponse.json(
+          detail({
+            status: "failed",
+            file_error: "missing_columns",
+            file_error_message:
+              "Columns required by the import profile are missing: Posted Date, Amount.",
+            job: job({ state: "succeeded" }),
+          }),
+        ),
+      ),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -447,11 +403,9 @@ describe("Imports and the report currency", () => {
 
   it("keeps the currency when an import is opened and left again", async () => {
     const user = userEvent.setup();
-    stubApi(
-      baseHandlers({
-        "GET /api/v1/imports": () => json([summary()]),
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-      }),
+    mockPage(
+      http.get("/api/v1/imports", () => HttpResponse.json([summary()])),
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
     );
     const router = renderPage("/imports?currency=CRC");
     await user.click(await screen.findByRole("button", { name: "Open" }));
@@ -468,14 +422,15 @@ describe("Imports and the report currency", () => {
   it("keeps a currency chosen while the file is uploading", async () => {
     const user = userEvent.setup();
     let finishUpload: (response: Response) => void = () => undefined;
-    stubApi(
-      baseHandlers({
-        "POST /api/v1/imports": () =>
+    mockPage(
+      http.post(
+        "/api/v1/imports",
+        () =>
           new Promise<Response>((resolve) => {
             finishUpload = resolve;
           }),
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-      }),
+      ),
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
     );
     const router = renderPage();
     await user.selectOptions(await screen.findByRole("combobox", { name: "Account" }), ACCOUNT_ID);
@@ -486,7 +441,7 @@ describe("Imports and the report currency", () => {
     await user.upload(screen.getByLabelText("Statement file"), new File(["x"], "synthetic.csv"));
     await user.click(screen.getByRole("button", { name: "Upload" }));
     await user.click(screen.getByRole("button", { name: "CRC" }));
-    finishUpload(json({ ...detail(), reimport: false }, 201));
+    finishUpload(HttpResponse.json({ ...detail(), reimport: false }, { status: 201 }));
     expect(await screen.findByTestId("row-1")).toBeInTheDocument();
     expect(params(router)).toEqual({ currency: "CRC", import: IMPORT_ID });
   });
@@ -494,10 +449,10 @@ describe("Imports and the report currency", () => {
 
 describe("Import history", () => {
   it("dates an evening upload by the workspace's clock, not by UTC", async () => {
-    stubApi(
-      baseHandlers({
-        "GET /api/v1/imports": () => json([summary({ created_at: "2026-04-01T02:15:00Z" })]),
-      }),
+    mockPage(
+      http.get("/api/v1/imports", () =>
+        HttpResponse.json([summary({ created_at: "2026-04-01T02:15:00Z" })]),
+      ),
     );
     renderPage();
     const date = await screen.findByText("2026-03-31");
@@ -507,20 +462,19 @@ describe("Import history", () => {
 
   it("lists imports with status and reconciliation badges and opens one", async () => {
     const user = userEvent.setup();
-    stubApi(
-      baseHandlers({
-        "GET /api/v1/imports": () =>
-          json([
-            summary(),
-            summary({
-              id: "00000000-0000-4000-8000-0000000000c9",
-              status: "uploaded",
-              reconciliation_status: "pending",
-              job: job({ state: "dead_letter", attempts: 5, error_code: "storage_busy" }),
-            }),
-          ]),
-        [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-      }),
+    mockPage(
+      http.get("/api/v1/imports", () =>
+        HttpResponse.json([
+          summary(),
+          summary({
+            id: "00000000-0000-4000-8000-0000000000c9",
+            status: "uploaded",
+            reconciliation_status: "pending",
+            job: job({ state: "dead_letter", attempts: 5, error_code: "storage_busy" }),
+          }),
+        ]),
+      ),
+      http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
     );
     const router = renderPage();
     const table = await screen.findByRole("table");
@@ -538,19 +492,8 @@ describe("Import history", () => {
   });
 
   it("shows empty and error states", async () => {
-    stubApi(
-      baseHandlers({
-        "GET /api/v1/imports": () =>
-          json(
-            {
-              code: "internal_error",
-              message: "Synthetic failure.",
-              field: null,
-              request_id: null,
-            },
-            400,
-          ),
-      }),
+    mockPage(
+      http.get("/api/v1/imports", () => apiError(400, "internal_error", "Synthetic failure.")),
     );
     renderPage();
     expect(
@@ -559,7 +502,7 @@ describe("Import history", () => {
   });
 
   it("shows the empty state", async () => {
-    stubApi(baseHandlers());
+    mockPage();
     renderPage();
     expect(await screen.findByText(/No imports yet/)).toBeInTheDocument();
   });

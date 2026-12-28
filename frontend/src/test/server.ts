@@ -1,42 +1,44 @@
-import { HttpResponse, type HttpHandler } from "msw/http";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import type { ApiErrorBody } from "../api/client";
-
-/**
- * The API of the tests. No network is ever used: `setup.ts` starts this server for every test file,
- * and a request without a handler fails the test.
- *
- * Handlers are plain MSW handlers, so generated ones can be passed to `useApi` as they are.
- */
-export const server = setupServer();
 
 const requests: Request[] = [];
 const problems: string[] = [];
 
-server.events.on("request:start", ({ request }) => {
-  requests.push(request.clone());
+/** Runs before the test's own handlers and lets them answer. */
+const record = http.all("*", async ({ request }) => {
+  const { method, url, headers } = request;
+  // Read now: the body is gone once the request has its answer.
+  const body = request.body ? await request.clone().arrayBuffer() : null;
+  requests.push(new Request(url, { method, headers, body }));
 });
+
+/** Runs last. The app may hide a failed request, so remember it: `setup.ts` fails the test. */
+const refuse = http.all("*", ({ request }) => {
+  problems.push(`Unexpected request: ${request.method} ${request.url}`);
+  return HttpResponse.error();
+});
+
+/**
+ * The API of the tests. No network is ever used: `setup.ts` starts this server for every test file,
+ * and a request that no handler expects fails the test.
+ */
+export const server = setupServer(record, refuse);
+
 // MSW answers 500 when a handler throws, which would hide an `expect` that fails inside one.
 server.events.on("unhandledException", ({ error }) => {
   problems.push(`A request handler threw: ${String(error)}`);
 });
 
-export function listen() {
-  server.listen({
-    onUnhandledFrame: ({ frame, defaults }) => {
-      const what =
-        frame.protocol === "http"
-          ? `${frame.data.request.method} ${frame.data.request.url}`
-          : "a WebSocket connection";
-      problems.push(`Unexpected request: ${what}`);
-      defaults.error();
-    },
-  });
-}
+let mocked: HttpHandler[] = [];
 
-/** Add handlers for this test. The first one that matches answers, also before earlier calls. */
-export function useApi(...handlers: HttpHandler[]) {
-  server.use(...handlers);
+/**
+ * Add handlers for this test. The first one that matches answers, and later calls come first.
+ * These are plain MSW handlers, so generated ones can be passed as they are.
+ */
+export function mockApi(...handlers: HttpHandler[]) {
+  mocked = [...handlers, ...mocked];
+  server.resetHandlers(record, ...mocked, refuse);
 }
 
 /** The requests of this test for "METHOD /api/v1/path" (query string ignored), oldest first. */
@@ -71,9 +73,11 @@ export function apiError(
 
 /** Forget this test's handlers and requests. Returns what must fail the test. */
 export async function resetApi(): Promise<string[]> {
-  // A request sent just before the end reaches the server a moment later.
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  server.resetHandlers();
+  // A request sent just before the end arrives one timer later. Wait longer than that, or it would
+  // be reported for the next test.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  mocked = [];
+  server.resetHandlers(record, refuse);
   requests.length = 0;
   return problems.splice(0);
 }

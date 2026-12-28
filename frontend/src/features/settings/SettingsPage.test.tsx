@@ -1,13 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter } from "react-router";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { App } from "../../App";
-import { routes } from "../../routes";
-import { AUTHED, HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
 import { WORKSPACE } from "../../test/fixtures";
-import "../../test/pages";
-import { createTestQueryClient } from "../../test/queryClient";
+import { APP_HANDLERS } from "../../test/handlers";
+import { renderApp } from "../../test/renderApp";
+import { apiError, mockApi, requestsTo } from "../../test/server";
 import type { ImportProfile, JobRead, SettingsOverview } from "./api";
 
 // All data below is SYNTHETIC.
@@ -96,30 +94,19 @@ const PROFILES: ImportProfile[] = [
   },
 ];
 
-function renderSettings(extra: Record<string, Handler> = {}, keyConfigured = true) {
-  const fetchMock = stubApi({
-    "GET /api/v1/auth/status": () => json(AUTHED),
-    "GET /api/v1/health": () => json(HEALTH),
-    "GET /api/v1/settings": () => json(overview(keyConfigured)),
-    "GET /api/v1/workspace": () =>
-      json({
-        id: "ws-1",
-        name: "Synthetic",
-        home_currency: "USD",
-        book_currency: "USD",
-        timezone: "America/Costa_Rica",
-      }),
-    "GET /api/v1/import-profiles": () => json(PROFILES),
+function renderSettings(...extra: HttpHandler[]) {
+  mockApi(
     ...extra,
-  });
-  const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
-  render(<App router={router} queryClient={createTestQueryClient()} />);
-  return { fetchMock, router };
+    ...APP_HANDLERS,
+    http.get("/api/v1/settings", () => HttpResponse.json(overview())),
+    http.get("/api/v1/import-profiles", () => HttpResponse.json(PROFILES)),
+  );
+  return renderApp("/settings");
 }
 
 describe("SettingsPage", () => {
   it("shows profiles, freshness, local controls and secret status without values", async () => {
-    const { fetchMock } = renderSettings();
+    renderSettings();
     expect(await screen.findByText("Synthetic USD card")).toBeInTheDocument();
     expect(screen.getByText("Statement imports (CSV/XLSX)")).toBeInTheDocument();
     expect(screen.getByText("2025-12-31")).toBeInTheDocument();
@@ -127,23 +114,20 @@ describe("SettingsPage", () => {
     expect(screen.getByText(/off \(no analytics/)).toBeInTheDocument();
     expect(screen.getByText("Configured")).toBeInTheDocument();
     expect(screen.getByText(/reduces future auditability/)).toBeInTheDocument();
-    const profileCall = fetchMock.mock.calls.find(
-      ([url]) => typeof url === "string" && url.startsWith("/api/v1/import-profiles"),
-    );
-    expect(profileCall).toBeDefined();
+    const [profileRequest] = requestsTo("GET /api/v1/import-profiles");
+    expect(profileRequest).toBeDefined();
     // No client-chosen workspace: the server uses the session's.
-    const headers = (profileCall?.[1]?.headers ?? {}) as Record<string, string>;
-    expect(headers["X-Workspace-ID"]).toBeUndefined();
+    expect(profileRequest?.headers.has("X-Workspace-ID")).toBe(false);
   });
 
   it("changes the time zone, and the times on the page follow", async () => {
     let body: unknown;
-    renderSettings({
-      "PATCH /api/v1/workspace": (init) => {
-        body = JSON.parse(init.body as string);
-        return json({ ...WORKSPACE, timezone: "Asia/Tokyo" });
-      },
-    });
+    renderSettings(
+      http.patch("/api/v1/workspace", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ...WORKSPACE, timezone: "Asia/Tokyo" });
+      }),
+    );
     const select = await screen.findByRole("combobox", { name: "Time zone" });
     expect(select).toHaveValue("America/Costa_Rica");
     const save = screen.getByRole("button", { name: "Save time zone" });
@@ -160,18 +144,11 @@ describe("SettingsPage", () => {
   });
 
   it("keeps the choice and explains when the server does not know the time zone", async () => {
-    renderSettings({
-      "PATCH /api/v1/workspace": () =>
-        json(
-          {
-            code: "validation_error",
-            message: "The request failed validation.",
-            field: "timezone",
-            request_id: null,
-          },
-          422,
-        ),
-    });
+    renderSettings(
+      http.patch("/api/v1/workspace", () =>
+        apiError(422, "validation_error", "The request failed validation.", "timezone"),
+      ),
+    );
     const select = await screen.findByRole("combobox", { name: "Time zone" });
     await userEvent.selectOptions(select, "Asia/Tokyo");
     await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
@@ -182,20 +159,17 @@ describe("SettingsPage", () => {
   });
 
   it("starts a backup job and shows its status", async () => {
-    const { fetchMock } = renderSettings({
-      "POST /api/v1/settings/backup": () => json(JOB, 202),
-      [`GET /api/v1/jobs/${JOB.id}`]: () => json({ ...JOB, state: "succeeded" }),
-    });
+    renderSettings(
+      http.post("/api/v1/settings/backup", () => HttpResponse.json(JOB, { status: 202 })),
+      http.get(`/api/v1/jobs/${JOB.id}`, () => HttpResponse.json({ ...JOB, state: "succeeded" })),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Create encrypted backup" }));
     expect(await screen.findByText(/Job succeeded/)).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/v1/settings/backup",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(requestsTo("POST /api/v1/settings/backup")).toHaveLength(1);
   });
 
   it("disables backups and explains when no backup key is configured", async () => {
-    renderSettings({}, false);
+    renderSettings(http.get("/api/v1/settings", () => HttpResponse.json(overview(false))));
     const button = await screen.findByRole("button", { name: "Create encrypted backup" });
     expect(button).toBeDisabled();
     expect(screen.getByText(/separate backup key/)).toBeInTheDocument();
@@ -203,10 +177,10 @@ describe("SettingsPage", () => {
 
   it("only arms the purge after the exact phrase and a password", async () => {
     let body: unknown = null;
-    const { router } = renderSettings({
-      "POST /api/v1/settings/purge": (init) => {
-        body = JSON.parse(init.body as string);
-        return json({
+    const router = renderSettings(
+      http.post("/api/v1/settings/purge", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({
           purged: true,
           rows_deleted: 10,
           jobs_deleted: 1,
@@ -216,8 +190,8 @@ describe("SettingsPage", () => {
           backups_deleted: 0,
           remnants: [],
         });
-      },
-    });
+      }),
+    );
     const submit = await screen.findByRole("button", { name: "Permanently delete private data" });
     expect(submit).toBeDisabled();
     const phraseInput = screen.getByLabelText(/to confirm/);
@@ -240,18 +214,18 @@ describe("SettingsPage", () => {
 
   it("updates the last successful backup when the job finishes", async () => {
     let finished = false;
-    renderSettings({
-      "POST /api/v1/settings/backup": () => json(JOB, 202),
-      [`GET /api/v1/jobs/${JOB.id}`]: () => {
+    renderSettings(
+      http.post("/api/v1/settings/backup", () => HttpResponse.json(JOB, { status: 202 })),
+      http.get(`/api/v1/jobs/${JOB.id}`, () => {
         finished = true;
-        return json({ ...JOB, state: "succeeded" });
-      },
-      "GET /api/v1/settings": () => {
+        return HttpResponse.json({ ...JOB, state: "succeeded" });
+      }),
+      http.get("/api/v1/settings", () => {
         const body = overview();
         if (finished) body.backup.last_backup_at = "2026-01-02T00:05:00Z";
-        return json(body);
-      },
-    });
+        return HttpResponse.json(body);
+      }),
+    );
     await userEvent.click(await screen.findByRole("button", { name: "Create encrypted backup" }));
     const backup = await screen.findByText(/^Last successful backup:/);
     await waitFor(() => {
@@ -260,13 +234,11 @@ describe("SettingsPage", () => {
   });
 
   it("shows the server error and its code when the password is wrong, without a new session check", async () => {
-    const { fetchMock, router } = renderSettings({
-      "POST /api/v1/settings/purge": () =>
-        json(
-          { code: "invalid_credentials", message: "The password is incorrect.", field: "password" },
-          401,
-        ),
-    });
+    const router = renderSettings(
+      http.post("/api/v1/settings/purge", () =>
+        apiError(401, "invalid_credentials", "The password is incorrect.", "password"),
+      ),
+    );
     const phraseInput = await screen.findByLabelText(/to confirm/);
     await userEvent.type(phraseInput, PHRASE);
     await userEvent.type(screen.getByLabelText(/Password/), "wrong");
@@ -276,6 +248,6 @@ describe("SettingsPage", () => {
     ).toBeInTheDocument();
     // A wrong password is a 401 too, but it says nothing about the session.
     expect(router.state.location.pathname).toBe("/settings");
-    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/v1/auth/status")).toHaveLength(1);
+    expect(requestsTo("GET /api/v1/auth/status")).toHaveLength(1);
   });
 });
