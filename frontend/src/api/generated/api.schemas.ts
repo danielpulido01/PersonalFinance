@@ -4,9 +4,32 @@
  * Wealth Intelligence API
  * OpenAPI spec version: 0.1.0
  */
-export interface HealthResponse {
-  status: "ok";
-  version: string;
+export interface LoginRequest {
+  /**
+   * @minLength 1
+   * @maxLength 1024
+   */
+  password: string;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   */
+  username: string;
+}
+
+export interface WorkspaceResponse {
+  book_currency: string;
+  home_currency: string;
+  id: string;
+  name: string;
+  timezone: string;
+}
+
+export interface SessionResponse {
+  absolute_expires_at: string;
+  idle_expires_at: string;
+  username: string;
+  workspace: WorkspaceResponse;
 }
 
 /**
@@ -19,12 +42,37 @@ export interface ErrorResponse {
   request_id?: string | null;
 }
 
-export interface WorkspaceResponse {
-  book_currency: string;
-  home_currency: string;
-  id: string;
-  name: string;
-  timezone: string;
+export type SetupRequestHomeCurrency = "USD" | "CRC";
+export interface SetupRequest {
+  home_currency?: SetupRequestHomeCurrency;
+  /**
+   * @minLength 12
+   * @maxLength 1024
+   */
+  password: string;
+  /** IANA time zone that decides "today"; UTC when omitted. */
+  timezone?: string | null;
+  /**
+   * @minLength 1
+   * @maxLength 64
+   * @pattern ^[A-Za-z0-9._-]+$
+   */
+  username: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  workspace_name: string;
+}
+
+export interface AuthStatusResponse {
+  authenticated: boolean;
+  setup_required: boolean;
+}
+
+export interface HealthResponse {
+  status: "ok";
+  version: string;
 }
 
 export interface WorkspaceUpdate {

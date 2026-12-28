@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { delay } from "msw/utils/delay";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { components } from "../../api/schema";
+import type { SessionResponse } from "../../api/generated/api.schemas";
 import { AUTHED, SIGNED_OUT, WORKSPACE } from "../../test/fixtures";
 import { APP_HANDLERS } from "../../test/handlers";
 import { renderApp } from "../../test/renderApp";
 import { allRequests, apiError, bodiesTo, mockApi, requestsTo } from "../../test/server";
 
-const SESSION: components["schemas"]["SessionResponse"] = {
+const SESSION: SessionResponse = {
   username: "owner",
   workspace: WORKSPACE,
   idle_expires_at: "2026-12-25T12:30:00Z",

@@ -1,23 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./client";
-import type { components } from "./schema";
+import type { LoginRequest, SetupRequest } from "./generated/api.schemas";
+import {
+  getGetAuthStatusQueryKey,
+  getGetAuthStatusQueryOptions,
+  login,
+  logout,
+  setupOwner,
+} from "./generated/auth";
 
-export type AuthStatus = components["schemas"]["AuthStatusResponse"];
-export type SessionInfo = components["schemas"]["SessionResponse"];
-export type SetupRequest = components["schemas"]["SetupRequest"];
-export type LoginRequest = components["schemas"]["LoginRequest"];
-
-export const AUTH_STATUS_KEY = ["auth", "status"] as const;
+export const AUTH_STATUS_KEY = getGetAuthStatusQueryKey();
 
 export function useAuthStatus() {
-  return useQuery({
-    queryKey: AUTH_STATUS_KEY,
-    queryFn: () => api.get<AuthStatus>("/auth/status"),
-    staleTime: 0,
-  });
+  return useQuery(getGetAuthStatusQueryOptions({ query: { staleTime: 0 } }));
 }
 
-/** After login, setup, logout or a purge, drop every cached (private) query and re-check the session. */
+/**
+ * After login, setup, logout or a purge, drop every cached (private) query and re-check the session.
+ * Everything is private except what the API has under `/auth`: a query key starts with the first
+ * part of the path (see `orval.config.ts`).
+ */
 export function useResetOnAuthChange() {
   const queryClient = useQueryClient();
   return async () => {
@@ -29,7 +30,7 @@ export function useResetOnAuthChange() {
 export function useLogin() {
   const reset = useResetOnAuthChange();
   return useMutation({
-    mutationFn: (body: LoginRequest) => api.post<SessionInfo>("/auth/login", body),
+    mutationFn: (body: LoginRequest) => login(body),
     onSuccess: reset,
   });
 }
@@ -37,7 +38,7 @@ export function useLogin() {
 export function useSetup() {
   const reset = useResetOnAuthChange();
   return useMutation({
-    mutationFn: (body: SetupRequest) => api.post<SessionInfo>("/auth/setup", body),
+    mutationFn: (body: SetupRequest) => setupOwner(body),
     onSuccess: reset,
   });
 }
@@ -45,7 +46,7 @@ export function useSetup() {
 export function useLogout() {
   const reset = useResetOnAuthChange();
   return useMutation({
-    mutationFn: () => api.post<undefined>("/auth/logout"),
+    mutationFn: () => logout(),
     onSettled: reset,
   });
 }
