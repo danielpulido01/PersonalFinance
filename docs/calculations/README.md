@@ -174,7 +174,9 @@ post-flow value; the pre-flow value is `V(d) - F(d)`.
 | Modified Dietz (approximation, always labeled) | `(V_end - V_start - sum F_i) / (V_start + sum w_i F_i)`, `w_i = (end - d_i) / (end - start)` in calendar days | denominator > 0 |
 
 No interpolation and no daily approximation: if exact TWR cannot be computed it is unavailable
-with a reason. MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S03).
+with a reason. Each sub-period also reports the cumulative return up to its end, compounded before
+rounding; a sub-period without invested capital has neither return and is skipped in the TWR.
+MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S03).
 
 ### FIFO lots and P&L (`app/portfolio/lots.py`, `app/portfolio/analytics/fifo.py`)
 

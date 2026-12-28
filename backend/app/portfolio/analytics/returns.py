@@ -89,6 +89,9 @@ class SubPeriod:
     end_value: Decimal  # pre-flow value at the end boundary
     flow_at_end: Decimal
     period_return: Decimal | None  # None: no capital in the sub-period (skipped)
+    #: TWR from the first start to ``end``, compounded before rounding. None when
+    #: ``period_return`` is: there is no return on that date to state.
+    cumulative_return: Decimal | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +157,7 @@ def time_weighted_return(
                 pre_value,
                 flow,
                 ratio_round(r) if r is not None else None,
+                ratio_round(growth - 1) if r is not None else None,
             )
         )
         prev_day, prev_value = day, post_value

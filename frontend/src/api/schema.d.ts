@@ -4629,6 +4629,11 @@ export interface components {
         /** SubPeriodRead */
         SubPeriodRead: {
             /**
+             * Cumulative Return
+             * @description Exact TWR from the period start to `end`; null when `period_return` is
+             */
+            cumulative_return: string | null;
+            /**
              * End
              * Format: date
              */
@@ -4643,7 +4648,10 @@ export interface components {
              * @example 1234.56
              */
             flow_at_end: string;
-            /** Period Return */
+            /**
+             * Period Return
+             * @description Null when nothing was invested in the sub-period
+             */
             period_return: string | null;
             /**
              * Start
