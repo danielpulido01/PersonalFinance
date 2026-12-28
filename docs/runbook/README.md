@@ -163,6 +163,7 @@ Settings -> "Source freshness" shows the last success and the latest data date p
 | Symptom | Cause / fix |
 |---|---|
 | Upload fails with `blob_key_missing` / `blob_key_invalid` | No or bad `WI_BLOB_KEY_FILE`. Create it with `generate_blob_key.py`; it must be outside `WI_BLOB_DIR` |
+| Upload fails with "The file exceeds the maximum allowed size" | Raise `WI_IMPORT_MAX_FILE_BYTES` in `.env` (default 15 MiB, at most 100 MiB) and recreate the containers |
 | `403` on POST from the browser | Origin not allowed or missing CSRF token: open the UI on an origin listed in `WI_ALLOWED_ORIGINS`, log in again |
 | `429` on login | Too many failed attempts; wait for `Retry-After` (in-memory, resets on API restart) |
 | Session expires | 30 min idle / 12 h absolute by design (`WI_SESSION_IDLE_MINUTES`, `WI_SESSION_ABSOLUTE_HOURS`) |

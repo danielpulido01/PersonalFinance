@@ -418,7 +418,7 @@ describe("Imports wizard: preview and decisions", () => {
     expect(row).not.toHaveTextContent("Input unknown");
   });
 
-  it("shows a whole-file error for a failed import", async () => {
+  it("names the missing columns of a file that could not be processed", async () => {
     stubApi(
       baseHandlers({
         [`GET /api/v1/imports/${IMPORT_ID}`]: () =>
@@ -426,13 +426,17 @@ describe("Imports wizard: preview and decisions", () => {
             detail({
               status: "failed",
               file_error: "missing_columns",
+              file_error_message:
+                "Columns required by the import profile are missing: Posted Date, Amount.",
               job: job({ state: "succeeded" }),
             }),
           ),
       }),
     );
     renderPage(`/imports?import=${IMPORT_ID}`);
-    expect(await screen.findByText(/could not be processed: missing_columns/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^The file could not be processed: Columns required by the import profile are missing: Posted Date, Amount\.$/,
+    );
     expect(screen.queryByTestId("row-1")).not.toBeInTheDocument();
   });
 });
