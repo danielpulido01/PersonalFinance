@@ -381,6 +381,37 @@ def test_new_job_is_due_when_the_app_clock_is_behind(
     assert claimed is not None and claimed.id == job.id
 
 
+def _step_db_clock_back(monkeypatch: pytest.MonkeyPatch, step: timedelta) -> None:
+    """The queue reads a database clock that was set back by ``step`` after the last enqueue."""
+    db_now = queue.db_now
+    monkeypatch.setattr(queue, "db_now", lambda session: db_now(session) - step)
+
+
+def test_new_job_is_due_after_the_database_clock_steps_back(
+    session_factory: sessionmaker[Session], job_type: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with transaction(session_factory) as s:
+        job, _ = queue.enqueue(s, job_type=job_type, idempotency_key=f"{job_type}:1")
+    _step_db_clock_back(monkeypatch, timedelta(seconds=5))
+    claimed = _claim(session_factory, job_type)
+    assert claimed is not None and claimed.id == job.id
+
+
+def test_a_scheduled_job_and_a_retry_still_wait(
+    session_factory: sessionmaker[Session], job_type: str
+) -> None:
+    with transaction(session_factory) as s:
+        now = queue.db_now(s)
+        run_at = now + timedelta(minutes=5)
+        queue.enqueue(s, job_type=job_type, idempotency_key=f"{job_type}:1", run_at=run_at)
+    assert _claim(session_factory, job_type, now=now) is None
+    claimed = _claim(session_factory, job_type, now=run_at)
+    assert claimed is not None
+    with transaction(session_factory) as s:
+        queue.record_failure(s, claimed.id, 1, error_code="synthetic", retryable=True, now=run_at)
+    assert _claim(session_factory, job_type, now=run_at) is None
+
+
 @pytest.mark.parametrize("offset", [timedelta(hours=-1), timedelta(hours=1)])
 def test_lease_and_backoff_use_the_database_clock(
     session_factory: sessionmaker[Session],

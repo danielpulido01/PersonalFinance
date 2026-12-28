@@ -20,6 +20,8 @@ secrets, raw file content, descriptions or amounts.
 Every function runs inside the caller's transaction and never commits. All times come from the
 database clock (:func:`db_now`), like the default ``next_run_at`` of a new job: an application
 host whose clock differs must not see a new job as "not due yet" or a live lease as expired.
+The database clock can be set back too (a virtual machine syncing with its host), so a job that
+was due when it was queued is claimed without comparing its time with the clock.
 Tests pass ``now`` explicitly to simulate lease expiry without sleeping.
 """
 
@@ -163,7 +165,11 @@ def claim(
             select(Job)
             .where(
                 or_(
-                    and_(Job.state == JobState.QUEUED, Job.next_run_at <= now),
+                    and_(
+                        Job.state == JobState.QUEUED,
+                        # Due when it was queued: still due if the clock was set back since.
+                        or_(Job.next_run_at <= now, Job.next_run_at <= Job.created_at),
+                    ),
                     and_(Job.state == JobState.RUNNING, Job.lease_until < now),
                 )
             )
