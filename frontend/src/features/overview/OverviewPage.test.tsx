@@ -269,6 +269,27 @@ describe("OverviewPage", () => {
     expect(urlsFor(fetchMock, "/finance/cash-flow")).toHaveLength(0);
   });
 
+  it("accepts one day as a range and has its own labels and presets", async () => {
+    const fetchMock = stubApi(handlers());
+    const router = renderPage("/?start=2026-03-31&end=2026-03-31&currency=CRC");
+    await waitFor(() => {
+      expect(urlsFor(fetchMock, "/finance/cash-flow")).toHaveLength(1);
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("To")).toHaveValue("2026-03-31");
+    const presets = within(screen.getByRole("group", { name: "Range presets" }));
+    expect(presets.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "3M",
+      "6M",
+      "12M",
+      "YTD",
+    ]);
+    await userEvent.click(presets.getByRole("button", { name: "YTD" }));
+    const params = new URLSearchParams(router.state.location.search);
+    expect(params.get("start")).toMatch(/^\d{4}-01-01$/);
+    expect(params.get("currency")).toBe("CRC");
+  });
+
   it("shows N/A for a savings rate when income is zero or negative", async () => {
     const report = cashFlow();
     report.totals.savings_rate = total(null, "not_applicable", "eligible_income_not_positive");
