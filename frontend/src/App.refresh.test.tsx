@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
+import { AUTH_STATUS_KEY } from "./api/auth";
 import { createQueryClient } from "./api/queryClient";
 import {
   ACCOUNT,
@@ -14,9 +15,11 @@ import {
 } from "./features/imports/fixtures";
 import { holdings, performance } from "./features/investments/fixtures";
 import { cashFlow, netWorth, reconciliation } from "./features/overview/fixtures";
+import { PHRASE, settingsOverview } from "./features/settings/fixtures";
 import { reviewItem } from "./features/transactions/fixtures";
-import { WORKSPACE } from "./test/fixtures";
+import { AUTHED, SIGNED_OUT, WORKSPACE } from "./test/fixtures";
 import { APP_HANDLERS } from "./test/handlers";
+import { createTestQueryClient } from "./test/queryClient";
 import { renderApp } from "./test/renderApp";
 import { apiError, queriesTo, requestsTo, mockApi } from "./test/server";
 
@@ -30,6 +33,21 @@ const PERFORMANCE = "/api/v1/portfolio/performance";
 const REVIEW = "/api/v1/transactions/review";
 const RECONCILIATION = `/api/v1/accounts/${ACCOUNT.id}/reconciliation`;
 const REPORTS = [NET_WORTH, CASH_FLOW, HOLDINGS, PERFORMANCE, REVIEW, RECONCILIATION];
+
+/** What the pages keep in the cache, by the first part of the query key. */
+const PRIVATE_RESOURCES = [
+  "accounts",
+  "categories",
+  "finance",
+  "import-profiles",
+  "imports",
+  "portfolio",
+  "reconciliation",
+  "research",
+  "settings",
+  "transactions-review",
+  "workspace",
+];
 
 const SUGGESTED = reviewItem({ account_id: ACCOUNT.id, description: "SYNTHETIC GROCERY" });
 
@@ -221,6 +239,55 @@ describe("after an action that posts to the ledger", () => {
     await waitFor(() => {
       expect(REPORTS.map(count)).toEqual(REPORTS.map(() => 2));
     });
+  });
+});
+
+describe("private data", () => {
+  it.each([
+    { action: "logout", button: "Log out", next: "Sign in", after: SIGNED_OUT },
+    {
+      action: "a purge",
+      button: "Permanently delete private data",
+      next: "Set up Wealth Intelligence",
+      after: { setup_required: true, authenticated: false },
+    },
+  ])("leaves the cache at $action; the session check stays", async ({ button, next, after }) => {
+    let session = AUTHED;
+    const end = (response: Response) => () => {
+      session = after;
+      return response;
+    };
+    mockAppApi(
+      http.get("/api/v1/auth/status", () => HttpResponse.json(session)),
+      // Without a session the API answers nothing else; with one the handlers below do.
+      http.get("/api/v1/*", () => (session === AUTHED ? undefined : apiError(401, "unauthorized"))),
+      http.get("/api/v1/settings", () => HttpResponse.json(settingsOverview())),
+      http.get("/api/v1/research/watchlist", () => HttpResponse.json([])),
+      http.get("/api/v1/research/macro/:id", () => apiError(404, "not_found")),
+      http.post("/api/v1/auth/logout", end(new HttpResponse(null, { status: 204 }))),
+      http.post("/api/v1/settings/purge", end(HttpResponse.json({ purged: true }))),
+    );
+    const queryClient = createTestQueryClient();
+    const cache = queryClient.getQueryCache();
+    renderApp("/", queryClient);
+    await loadReports();
+    for (const page of ["Imports", "Research", "Settings"]) await go(page);
+    await userEvent.type(await screen.findByLabelText(/to confirm/), PHRASE);
+    await userEvent.type(screen.getByLabelText(/Password/), "synthetic-pass");
+    // Whatever is not the session check is private, also under a key that no page uses.
+    queryClient.setQueryData(["/api/v1/something"], { amount: "1.00" });
+
+    const auth = cache.find({ queryKey: AUTH_STATUS_KEY });
+    expect(auth).toBeDefined();
+    const resources = new Set(cache.getAll().map((query) => query.queryKey[0]));
+    for (const resource of PRIVATE_RESOURCES) expect(resources).toContain(resource);
+
+    await userEvent.click(screen.getByRole("button", { name: button }));
+    await screen.findByRole("heading", { name: next });
+    const withData = cache.getAll().filter((query) => query.state.data !== undefined);
+    expect(withData.map((query) => query.queryKey)).toEqual([AUTH_STATUS_KEY]);
+    expect(withData[0]).toBe(auth);
+    expect(queryClient.getQueryData(AUTH_STATUS_KEY)).toEqual(after);
   });
 });
 

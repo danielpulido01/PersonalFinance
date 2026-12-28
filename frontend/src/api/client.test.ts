@@ -1,7 +1,9 @@
 import { http, HttpResponse } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
-import { mockApi, requestsTo } from "../test/server";
-import { ApiError, apiFetch, api, buildUrl } from "./client";
+import { apiError, mockApi, requestsTo } from "../test/server";
+import { ApiError, api, apiFetch, apiRequest, toQueryString } from "./client";
+import { getGetHealthUrl } from "./generated/health";
+import { updateCurrentWorkspace } from "./generated/workspace";
 
 const THINGS = "/api/v1/things";
 
@@ -109,7 +111,75 @@ describe("apiFetch", () => {
   });
 });
 
+describe("apiRequest", () => {
+  /** The options given to fetch: browsers act on some of them and do not send them. */
+  async function optionsFor(init: RequestInit) {
+    mockApi(http.all(THINGS, () => HttpResponse.json({})));
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    await apiRequest("/things", init);
+    return fetchSpy.mock.calls[0]?.[1];
+  }
+
+  it.each(["GET", "POST", "PUT", "PATCH", "DELETE"])(
+    "always sends cookies and never uses the HTTP cache (%s)",
+    async (method) => {
+      expect(await optionsFor({ method })).toMatchObject({
+        method,
+        credentials: "include",
+        cache: "no-store",
+      });
+    },
+  );
+
+  it("does not let a caller turn that off", async () => {
+    expect(
+      await optionsFor({ method: "GET", credentials: "omit", cache: "force-cache" }),
+    ).toMatchObject({ credentials: "include", cache: "no-store" });
+  });
+
+  it("is what the generated functions use", async () => {
+    expect(getGetHealthUrl()).toBe("/health");
+    let sentBody: unknown;
+    mockApi(
+      http.patch("/api/v1/workspace", async ({ request }) => {
+        sentBody = await request.json();
+        return apiError(422, "validation_error", "Synthetic.", "timezone");
+      }),
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const error = await updateCurrentWorkspace({ timezone: "UTC" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 422, code: "validation_error", field: "timezone" });
+    expect(sentBody).toEqual({ timezone: "UTC" });
+    expect(fetchSpy.mock.calls[0]?.[1]).toMatchObject({
+      credentials: "include",
+      cache: "no-store",
+    });
+    const [request] = requestsTo("PATCH /api/v1/workspace");
+    expect(request?.headers.get("Content-Type")).toBe("application/json");
+    expect(request?.headers.get("Accept")).toBe("application/json");
+  });
+});
+
 describe("CSRF header", () => {
+  it.each([
+    ["GET", null],
+    ["POST", "synthetic-token"],
+    ["PUT", "synthetic-token"],
+    ["PATCH", "synthetic-token"],
+    ["DELETE", "synthetic-token"],
+  ])("for %s is %s", async (method, expected) => {
+    document.cookie = "wi_csrf=synthetic-token; path=/";
+    try {
+      mockApi(http.all(THINGS, () => HttpResponse.json({})));
+      await apiRequest("/things", { method });
+      const [request] = requestsTo(`${method} ${THINGS}`);
+      expect(request?.headers.get("X-CSRF-Token")).toBe(expected);
+    } finally {
+      document.cookie = "wi_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    }
+  });
+
   it("adds X-CSRF-Token from the wi_csrf cookie on unsafe methods only", async () => {
     document.cookie = "wi_csrf=csrf-synthetic%2Fvalue; path=/";
     try {
@@ -130,10 +200,11 @@ describe("CSRF header", () => {
   });
 });
 
-describe("buildUrl", () => {
+describe("toQueryString", () => {
   it("encodes query params and drops null/undefined", () => {
-    expect(buildUrl("/tx", { start: "2026-01-01", account: undefined, q: "a&b", n: null })).toBe(
-      "/api/v1/tx?start=2026-01-01&q=a%26b",
-    );
+    expect(
+      toQueryString({ start: "2026-01-01", account: undefined, q: "a&b", n: null, zero: 0 }),
+    ).toBe("start=2026-01-01&q=a%26b&zero=0");
+    expect(toQueryString()).toBe("");
   });
 });

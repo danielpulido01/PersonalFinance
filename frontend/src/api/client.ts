@@ -1,7 +1,7 @@
-import type { components } from "./schema";
+import type { ErrorResponse } from "./generated/api.schemas";
 
 /** Error body returned by every failing API call: {code, message, field, request_id}. */
-export type ApiErrorBody = components["schemas"]["ErrorResponse"];
+export type ApiErrorBody = ErrorResponse;
 
 export const API_BASE = "/api/v1";
 
@@ -35,10 +35,17 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The error type of the generated query options. Any `Error`, as everywhere in React Query: check
+ * for {@link ApiError} before using its code.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Orval passes the body type.
+export type ErrorType<_Body> = Error;
+
 export type QueryValue = string | number | boolean | null | undefined;
 
 export interface RequestOptions {
-  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "DELETE";
   /** Serialized as JSON (decimal amounts must already be strings); FormData is sent as multipart. */
   body?: unknown;
   query?: Record<string, QueryValue>;
@@ -52,48 +59,39 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof record.code === "string" && typeof record.message === "string";
 }
 
-export function buildUrl(path: string, query?: Record<string, QueryValue>): string {
-  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
-  if (!query) return url;
+/** The query string without "?". Leaves out null and undefined. */
+export function toQueryString(query: Record<string, QueryValue> = {}): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== null) params.append(key, String(value));
   }
-  const qs = params.toString();
-  return qs ? `${url}?${qs}` : url;
+  return params.toString();
 }
 
 /**
- * Typed fetch wrapper for the Wealth Intelligence API.
+ * The one way to the Wealth Intelligence API; the generated functions call it too (see
+ * `orval.config.ts`). `path` is relative to {@link API_BASE}.
  *
  * - Always sends cookies (`credentials: "include"`) for the server-side session.
  * - Unsafe methods carry the CSRF token (`X-CSRF-Token`, from the `wi_csrf` cookie).
- * - JSON in/out; decimals are left as the strings the API sent (plain JSON.parse never turns a
+ * - JSON out; decimals are left as the strings the API sent (plain JSON.parse never turns a
  *   quoted value into a number).
  * - Failures throw {@link ApiError} carrying the server's sanitized error shape.
  */
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = "GET", body, query, headers = {}, signal } = options;
-  const csrf = UNSAFE_METHODS.has(method) ? readCookie(CSRF_COOKIE) : null;
-  // The browser sets the multipart Content-Type (with its boundary) for FormData bodies.
-  const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  const init: RequestInit = {
-    method,
-    credentials: "include",
-    cache: "no-store",
-    headers: {
-      Accept: "application/json",
-      ...(body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
-      ...(csrf ? { [CSRF_HEADER]: csrf } : {}),
-      ...headers,
-    },
-  };
-  if (body !== undefined) init.body = isForm ? body : JSON.stringify(body);
-  if (signal) init.signal = signal;
+export async function apiRequest<T>(path: string, init: RequestInit): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
+  const csrf = UNSAFE_METHODS.has(init.method ?? "GET") ? readCookie(CSRF_COOKIE) : null;
+  if (csrf) headers.set(CSRF_HEADER, csrf);
 
   let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), init);
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers,
+      credentials: "include",
+      cache: "no-store",
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(0, {
@@ -134,11 +132,27 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   return parsed as T;
 }
 
+/** {@link apiRequest} for the features whose client is not generated yet. */
+export function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = "GET", body, query, headers, signal } = options;
+  // The browser sets the multipart Content-Type (with its boundary) for FormData bodies.
+  const isForm = body instanceof FormData;
+  const init: RequestInit = {
+    method,
+    headers: {
+      ...(body !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    },
+  };
+  if (body !== undefined) init.body = isForm ? body : JSON.stringify(body);
+  if (signal) init.signal = signal;
+  const qs = toQueryString(query);
+  return apiRequest<T>(qs ? `${path}?${qs}` : path, init);
+}
+
 export const api = {
   get: <T>(path: string, options?: Omit<RequestOptions, "method" | "body">) =>
     apiFetch<T>(path, { ...options, method: "GET" }),
   post: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, "method" | "body">) =>
     apiFetch<T>(path, { ...options, method: "POST", body }),
-  patch: <T>(path: string, body?: unknown, options?: Omit<RequestOptions, "method" | "body">) =>
-    apiFetch<T>(path, { ...options, method: "PATCH", body }),
 };

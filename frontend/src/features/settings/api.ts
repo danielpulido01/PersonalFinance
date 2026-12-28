@@ -1,17 +1,17 @@
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
+import { updateCurrentWorkspace } from "../../api/generated/workspace";
 import { FINANCE_KEY } from "../../api/queries/finance";
 import { importProfilesQuery } from "../../api/queries/imports";
 import { isFinished, jobQuery } from "../../api/queries/jobs";
 import { SETTINGS_KEY, settingsOverviewQuery } from "../../api/queries/settings";
-import { workspaceQuery, type Workspace } from "../../api/queries/workspace";
+import { workspaceQuery } from "../../api/queries/workspace";
 import type { components } from "../../api/schema";
 
 export type SettingsOverview = components["schemas"]["SettingsOverview"];
 export type ConnectorFreshness = components["schemas"]["ConnectorFreshness"];
 export type SecretStatus = components["schemas"]["SecretStatus"];
-type WorkspaceUpdate = components["schemas"]["WorkspaceUpdate"];
 export type JobRead = components["schemas"]["JobRead"];
 export type PurgeRequest = components["schemas"]["PurgeRequest"];
 export type PurgeResponse = components["schemas"]["PurgeResponse"];
@@ -45,8 +45,7 @@ export function useWorkspace() {
 export function useSetTimeZone() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (timezone: string) =>
-      api.patch<Workspace>("/workspace", { timezone } satisfies WorkspaceUpdate),
+    mutationFn: (timezone: string) => updateCurrentWorkspace({ timezone }),
     onSuccess: (workspace) => {
       // The workspace query never goes stale by itself.
       queryClient.setQueryData(workspaceQuery().queryKey, workspace);

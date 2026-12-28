@@ -1,13 +1,6 @@
-import { queryOptions } from "@tanstack/react-query";
-import { api } from "../client";
-import type { components } from "../schema";
+import { getGetCurrentWorkspaceQueryOptions } from "../generated/workspace";
 
-export type Workspace = components["schemas"]["WorkspaceResponse"];
-
+/** The workspace of the session. Only the Settings page changes it, and updates this query. */
 export function workspaceQuery() {
-  return queryOptions({
-    queryKey: ["workspace"],
-    queryFn: () => api.get<Workspace>("/workspace"),
-    staleTime: Infinity,
-  });
+  return getGetCurrentWorkspaceQueryOptions({ query: { staleTime: Infinity } });
 }
