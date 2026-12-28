@@ -1,0 +1,190 @@
+{
+  "policy_version": "valuation-v1",
+  "status": "partial",
+  "lines_total": 5,
+  "lines_valued": 2,
+  "lines_missing": 3,
+  "lines_stale": 1,
+  "known_total": "625000.00000000",
+  "known_holdings": "325000.00000000",
+  "known_cash": "300000.00000000",
+  "total": null,
+  "missing_inputs": [
+    {
+      "kind": "price",
+      "instrument_id": "00000000-0000-0000-0000-00000000000b",
+      "reason": "no_observation"
+    },
+    {
+      "kind": "price",
+      "instrument_id": "00000000-0000-0000-0000-00000000000c",
+      "reason": "only_future_observations"
+    },
+    {
+      "kind": "fx",
+      "pair": "EUR/CRC",
+      "as_of": "2026-03-31",
+      "reason": "no_observation"
+    }
+  ],
+  "stale_inputs": [
+    {
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000a",
+      "flag": "price_stale"
+    },
+    {
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000a",
+      "flag": "fx_stale"
+    }
+  ],
+  "discrepancies": [
+    {
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000a",
+      "flag": "quantity_discrepancy"
+    },
+    {
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000a",
+      "flag": "snapshot_value_discrepancy"
+    },
+    {
+      "account_id": "00000000-0000-0000-0000-000000000002",
+      "instrument_id": null,
+      "flag": "cash_discrepancy"
+    }
+  ],
+  "lines": [
+    {
+      "kind": "security",
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000a",
+      "quantity": "13",
+      "quantity_source": "snapshot_rollforward",
+      "price": "50.000000000000",
+      "price_date": "2026-03-02",
+      "price_source": "SYNTHETIC-EOD",
+      "price_id": "00000000-0000-0000-0000-000000000014",
+      "snapshot_id": null,
+      "fx_rate": "500.000000000000",
+      "fx_rate_date": "2026-03-01",
+      "fx_observation_ids": [
+        "00000000-0000-0000-0000-000000000028"
+      ],
+      "flags": [
+        "quantity_discrepancy",
+        "snapshot_value_discrepancy",
+        "price_stale",
+        "fx_stale"
+      ],
+      "quantity_check": {
+        "status": "discrepancy",
+        "as_of_date": "2026-03-02",
+        "reported": "10",
+        "computed": "9",
+        "difference": "1",
+        "reason": null
+      },
+      "value_check": {
+        "status": "discrepancy",
+        "as_of_date": "2026-03-02",
+        "reported": "520",
+        "computed": "500.00000000",
+        "difference": "20.00000000",
+        "reason": null
+      }
+    },
+    {
+      "kind": "security",
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000b",
+      "quantity": "5",
+      "quantity_source": "ledger",
+      "price": null,
+      "price_date": null,
+      "price_source": null,
+      "price_id": null,
+      "snapshot_id": null,
+      "fx_rate": null,
+      "fx_rate_date": null,
+      "fx_observation_ids": [],
+      "flags": [
+        "price_missing",
+        "quantity_unverified"
+      ],
+      "quantity_check": null,
+      "value_check": null
+    },
+    {
+      "kind": "security",
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000c",
+      "quantity": "3",
+      "quantity_source": "ledger",
+      "price": null,
+      "price_date": null,
+      "price_source": null,
+      "price_id": null,
+      "snapshot_id": null,
+      "fx_rate": null,
+      "fx_rate_date": null,
+      "fx_observation_ids": [],
+      "flags": [
+        "price_only_future",
+        "quantity_unverified"
+      ],
+      "quantity_check": null,
+      "value_check": null
+    },
+    {
+      "kind": "security",
+      "account_id": "00000000-0000-0000-0000-000000000001",
+      "instrument_id": "00000000-0000-0000-0000-00000000000d",
+      "quantity": "4",
+      "quantity_source": "ledger",
+      "price": "80",
+      "price_date": "2026-03-31",
+      "price_source": "SYNTHETIC-EOD",
+      "price_id": "00000000-0000-0000-0000-000000000016",
+      "snapshot_id": null,
+      "fx_rate": null,
+      "fx_rate_date": null,
+      "fx_observation_ids": [],
+      "flags": [
+        "fx_missing",
+        "quantity_unverified"
+      ],
+      "quantity_check": null,
+      "value_check": null
+    },
+    {
+      "kind": "cash",
+      "account_id": "00000000-0000-0000-0000-000000000002",
+      "instrument_id": null,
+      "quantity": null,
+      "quantity_source": null,
+      "price": null,
+      "price_date": null,
+      "price_source": null,
+      "price_id": null,
+      "snapshot_id": null,
+      "fx_rate": "1",
+      "fx_rate_date": null,
+      "fx_observation_ids": [],
+      "flags": [
+        "cash_discrepancy"
+      ],
+      "quantity_check": null,
+      "value_check": {
+        "status": "discrepancy",
+        "as_of_date": "2026-03-31",
+        "reported": "290000",
+        "computed": "300000",
+        "difference": "-10000",
+        "reason": null
+      }
+    }
+  ]
+}
