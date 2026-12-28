@@ -69,8 +69,10 @@ an egress network (TODO in `compose.yaml`).
 | `api` | HTTP routes under `/api/v1` (one module per feature) | `router.api_v1` |
 
 Frontend (`frontend/src`): `features/{auth,overview,transactions,imports,investments,research,settings}`,
-`components/` (layout, navigation, currency switch), `api/` (fetch client with CSRF, generated
-`schema.d.ts`), `lib/money.ts` (decimal strings are formatted, never converted to `number`).
+`components/` (the app shell: layout, navigation), `shared/` (code that several features use:
+`format/`, `ui/` with the currency switch, URL state, error texts), `api/` (fetch client with CSRF,
+shared queries, generated `schema.d.ts`). Decimal strings are formatted by `shared/format/money.ts`
+and never converted to `number` for arithmetic.
 
 ## Database schemas
 
