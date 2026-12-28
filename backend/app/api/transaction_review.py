@@ -20,6 +20,7 @@ from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import MoneyStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor
+from app.core.read_model import ReadModel
 from app.intelligence.categorization import categorizing, lineage, review
 from app.intelligence.categorization.schemas import CategorySuggestionRead
 
@@ -171,24 +172,13 @@ class CategorizeIn(BaseModel):
     )
 
 
-class CategorizeRead(BaseModel):
+class CategorizeRead(ReadModel):
     event_id: uuid.UUID
     entry_id: uuid.UUID = Field(description="The active entry after categorizing.")
     previous_entry_id: uuid.UUID
     category_id: uuid.UUID
     method: str = Field(description="manual (override) or rule_accepted/keyword_accepted.")
     changed: bool = Field(description="False when the entry already had this category.")
-
-    @classmethod
-    def of(cls, r: categorizing.CategorizeResult) -> CategorizeRead:
-        return cls(
-            event_id=r.event_id,
-            entry_id=r.entry_id,
-            previous_entry_id=r.previous_entry_id,
-            category_id=r.category_id,
-            method=r.method,
-            changed=r.changed,
-        )
 
 
 @router.post("/{event_id}/category", operation_id="categorizeTransaction", responses=_ERRORS)
@@ -206,7 +196,7 @@ def categorize(
             expected_entry_id=body.expected_entry_id,
         )
         assert result is not None  # noqa: S101 - only bulk mode returns None
-        out = CategorizeRead.of(result)
+        out = CategorizeRead.model_validate(result)
     return out
 
 
@@ -244,7 +234,8 @@ def apply_suggestions(
     with db.begin():
         result = categorizing.apply_suggestions(db, workspace.id, filters)
         out = ApplySuggestionsRead(
-            applied=[CategorizeRead.of(r) for r in result.applied], skipped=result.skipped
+            applied=[CategorizeRead.model_validate(r) for r in result.applied],
+            skipped=result.skipped,
         )
     return out
 
@@ -259,7 +250,7 @@ class LineageEntryRead(BaseModel):
     posted_at: datetime | None
 
 
-class FeedbackRead(BaseModel):
+class FeedbackRead(ReadModel):
     id: uuid.UUID
     proposed_category: uuid.UUID | None
     user_category: uuid.UUID | None
@@ -323,15 +314,5 @@ def get_lineage(event_id: uuid.UUID, workspace: CurrentWorkspace, db: DbSession)
                 )
                 for le in lin.entries
             ],
-            feedback=[
-                FeedbackRead(
-                    id=fb.id,
-                    proposed_category=fb.proposed_category,
-                    user_category=fb.user_category,
-                    method=fb.method,
-                    model_version=fb.model_version,
-                    reviewed_at=fb.reviewed_at,
-                )
-                for fb in lin.feedback
-            ],
+            feedback=[FeedbackRead.model_validate(fb) for fb in lin.feedback],
         )

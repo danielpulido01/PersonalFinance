@@ -28,6 +28,7 @@ from tests.support.demo import (
     wipe_owner,
     wipe_research,
 )
+from tests.support.golden import assert_body
 from tests.support.imports import drain
 
 pytestmark = pytest.mark.integration
@@ -79,6 +80,7 @@ def test_demo_ingest_is_complete_and_idempotent(
         rec = api.get(f"{V1}/accounts/{accounts[label]['id']}/reconciliation").json()
         assert rec["status"] == "reconciled", (label, rec)
         assert Decimal(rec["ledger_balance"]) == Decimal(expected[key])
+        assert_body(f"reconciliation_{key}", rec)
 
     transfers = api.get(f"{V1}/transfers").json()
     items = transfers["items"] if isinstance(transfers, dict) else transfers

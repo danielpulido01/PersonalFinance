@@ -1,0 +1,11 @@
+{
+  "id": "<id 1>",
+  "label": "Synthetic checking",
+  "institution_alias": null,
+  "type": "asset",
+  "subtype": "checking",
+  "currency": "USD",
+  "status": "active",
+  "created_at": "<time>",
+  "opening_entry_id": "<id 2>"
+}

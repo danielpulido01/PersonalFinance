@@ -1,0 +1,18 @@
+[
+  {
+    "id": "<id 1>",
+    "name": "Fresh market",
+    "category_id": "<id 2>",
+    "keywords": [
+      "FRESH"
+    ],
+    "priority": 5,
+    "match_mode": "any",
+    "account_subtype": null,
+    "direction": null,
+    "active": false,
+    "version": 3,
+    "created_at": "<time>",
+    "updated_at": "<time>"
+  }
+]

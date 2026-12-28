@@ -1,0 +1,59 @@
+{
+  "id": "<id 1>",
+  "status": "validated",
+  "revision": 2,
+  "account_id": null,
+  "profile_id": null,
+  "parser_version": "ibkr_flex_xml/1.0.0",
+  "created_at": "<time>",
+  "file_error": null,
+  "file_error_message": null,
+  "period_start": "2026-04-01",
+  "period_end": "2026-04-30",
+  "counters": {
+    "rows": 9,
+    "valid": 9,
+    "invalid": 0,
+    "duplicates": 0,
+    "duplicate_candidates": 0,
+    "balances_reported": 2,
+    "accepted": null,
+    "skipped": null,
+    "rejected": null,
+    "needs_review": null,
+    "issues": 0,
+    "positions_reported": 2
+  },
+  "reconciliation": {
+    "status": "pending",
+    "basis": "statement_preview",
+    "period_start": "2026-04-01",
+    "period_end": "2026-04-30",
+    "opening_balance": null,
+    "closing_balance": null,
+    "statement_movement": "3981.51272",
+    "booked_movement": "3981.51272",
+    "expected_closing": null,
+    "difference": null,
+    "ledger_closing": null,
+    "ledger_difference": null,
+    "unmatched_rows": [],
+    "missing_inputs": [
+      "opening_balance",
+      "closing_balance"
+    ],
+    "items": []
+  },
+  "job": {
+    "id": "<id 2>",
+    "job_type": "import.parse",
+    "state": "succeeded",
+    "attempts": 1,
+    "max_attempts": 5,
+    "next_run_at": "<time>",
+    "error_code": null,
+    "created_at": "<time>",
+    "finished_at": "<time>"
+  },
+  "duplicate_candidates": []
+}

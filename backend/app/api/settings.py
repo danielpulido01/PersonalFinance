@@ -142,7 +142,7 @@ def _backup_status(db: DbSession, workspace_id: uuid.UUID, settings: Settings) -
         pg_exec_configured=bool(settings.backup_pg_exec),
         last_backup_at=last_ok.finished_at if last_ok else None,
         last_backup_file=last_ok.resource_id if last_ok else None,
-        last_job=JobRead.of(last) if last else None,
+        last_job=JobRead.model_validate(last) if last else None,
     )
 
 
@@ -169,7 +169,7 @@ def _retention_status(
         files_expired=expired or 0,
         next_expiry=next_expiry,
         warning=AUDITABILITY_WARNING,
-        last_job=JobRead.of(last) if last else None,
+        last_job=JobRead.model_validate(last) if last else None,
     )
 
 
@@ -211,7 +211,7 @@ def post_backup(workspace: CurrentWorkspace, db: DbSession, settings: AppSetting
         job, _ = enqueue_exclusive(
             db, job_type=BACKUP_JOB_TYPE, workspace_id=workspace.id, max_attempts=1
         )
-        return JobRead.of(job)
+        return JobRead.model_validate(job)
 
 
 @router.post(
@@ -226,7 +226,7 @@ def post_retention_run(workspace: CurrentWorkspace, db: DbSession) -> JobRead:
         job = enqueue_retention(db, workspace.id, datetime.now(UTC).date())
         db.flush()
         db.refresh(job)
-        return JobRead.of(job)
+        return JobRead.model_validate(job)
 
 
 @router.post(

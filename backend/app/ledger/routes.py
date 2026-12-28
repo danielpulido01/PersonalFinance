@@ -20,6 +20,7 @@ from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import CurrencyCode, MoneyStr, QuantityStr, RateStr
 from app.core.pagination import DateIdCursor, Page, decode_cursor, encode_cursor, split_page
+from app.core.read_model import ReadModel
 from app.ledger.accounts import create_account
 from app.ledger.domain import DraftEntry, DraftPosting
 from app.ledger.enums import AccountStatus, AccountType, EntryStatus, EntryType
@@ -98,7 +99,7 @@ class AccountCreate(BaseModel):
     opening_balance: OpeningBalanceIn | None = None
 
 
-class AccountRead(BaseModel):
+class AccountRead(ReadModel):
     id: uuid.UUID
     label: str
     institution_alias: str | None
@@ -107,19 +108,6 @@ class AccountRead(BaseModel):
     currency: str | None
     status: AccountStatus
     created_at: datetime
-
-    @classmethod
-    def of(cls, a: Account) -> AccountRead:
-        return cls(
-            id=a.id,
-            label=a.label,
-            institution_alias=a.institution_alias,
-            type=a.type,
-            subtype=a.subtype,
-            currency=a.currency,
-            status=a.status,
-            created_at=a.created_at,
-        )
 
 
 class AccountCreated(AccountRead):
@@ -136,7 +124,7 @@ def list_accounts(
     if account_status is not None:
         stmt = stmt.where(Account.status == account_status)
     with db.begin():
-        return [AccountRead.of(a) for a in db.scalars(stmt)]
+        return [AccountRead.model_validate(a) for a in db.scalars(stmt)]
 
 
 @accounts_router.post(
@@ -168,14 +156,16 @@ def create_account_route(
                 fx_rate_id=body.opening_balance.fx_rate_id,
             ).id
         db.refresh(account)
-        out = AccountCreated(**AccountRead.of(account).model_dump(), opening_entry_id=opening_id)
+        out = AccountCreated(
+            **AccountRead.model_validate(account).model_dump(), opening_entry_id=opening_id
+        )
     return out
 
 
 # --------------------------------------------------------------------------- transactions
 
 
-class PostingRead(BaseModel):
+class PostingRead(ReadModel):
     id: uuid.UUID
     account_id: uuid.UUID
     category_id: uuid.UUID | None
@@ -213,22 +203,7 @@ class EntryRead(BaseModel):
             reversed_by=reversed_by,
             policy_version=e.policy_version,
             posted_at=e.posted_at,
-            postings=[
-                PostingRead(
-                    id=p.id,
-                    account_id=p.account_id,
-                    category_id=p.category_id,
-                    signed_amount_native=p.signed_amount_native,
-                    currency=p.currency,
-                    signed_amount_book=p.signed_amount_book,
-                    book_currency=p.book_currency,
-                    rate_used=p.rate_used,
-                    fx_rate_id=p.fx_rate_id,
-                    instrument_id=p.instrument_id,
-                    signed_quantity=p.signed_quantity,
-                )
-                for p in e.postings
-            ],
+            postings=[PostingRead.model_validate(p) for p in e.postings],
         )
 
 

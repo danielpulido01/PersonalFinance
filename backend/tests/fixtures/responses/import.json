@@ -1,0 +1,59 @@
+{
+  "id": "<id 1>",
+  "status": "validated",
+  "revision": 2,
+  "account_id": "<id 2>",
+  "profile_id": "<id 3>",
+  "parser_version": "csv/1.0.0",
+  "created_at": "<time>",
+  "file_error": null,
+  "file_error_message": null,
+  "period_start": null,
+  "period_end": null,
+  "counters": {
+    "rows": 3,
+    "valid": 3,
+    "invalid": 0,
+    "duplicates": 0,
+    "duplicate_candidates": 0,
+    "balances_reported": 0,
+    "accepted": null,
+    "skipped": null,
+    "rejected": null,
+    "needs_review": null,
+    "issues": null,
+    "positions_reported": null
+  },
+  "reconciliation": {
+    "status": "unverified",
+    "basis": "statement_preview",
+    "period_start": "2026-04-02",
+    "period_end": "2026-04-08",
+    "opening_balance": null,
+    "closing_balance": null,
+    "statement_movement": "-1345.76",
+    "booked_movement": "-1345.76",
+    "expected_closing": null,
+    "difference": null,
+    "ledger_closing": null,
+    "ledger_difference": null,
+    "unmatched_rows": [],
+    "missing_inputs": [
+      "opening_balance",
+      "closing_balance"
+    ],
+    "items": []
+  },
+  "job": {
+    "id": "<id 4>",
+    "job_type": "import.parse",
+    "state": "succeeded",
+    "attempts": 1,
+    "max_attempts": 5,
+    "next_run_at": "<time>",
+    "error_code": null,
+    "created_at": "<time>",
+    "finished_at": "<time>"
+  },
+  "duplicate_candidates": []
+}
