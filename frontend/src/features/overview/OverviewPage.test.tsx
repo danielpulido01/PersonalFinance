@@ -1,11 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
-import { HEALTH, json, stubApi, type Handler } from "../../test/fetchStub";
-import { createTestQueryClient } from "../../test/queryClient";
 import { buildAlerts } from "./alerts";
 import {
   ACCOUNTS,
@@ -20,66 +17,52 @@ import {
   reconciliation,
   total,
 } from "./fixtures";
-import { WORKSPACE } from "../../test/fixtures";
 import { defaultRange, monthsBetween } from "./format";
 import { formatPercent } from "../../shared/format/money";
 import { isIsoDate } from "../../shared/format/dates";
 import { accountLabels, describeMissing } from "./missing";
 import { OverviewPage } from "./OverviewPage";
 import { trendRows } from "./trend";
+import { APP_HANDLERS } from "../../test/handlers";
+import { renderRoute } from "../../test/render";
+import { apiError, mockApi, queriesTo } from "../../test/server";
 
-// All data is SYNTHETIC. fetch is stubbed per route; no network is used.
+// All data is SYNTHETIC; no network is used.
 
 const RANGE = "start=2026-01-01&end=2026-03-31";
 
-function renderPage(path = `/?${RANGE}`) {
-  const router = createMemoryRouter(
-    [
-      {
-        path: "/",
-        element: (
-          <>
-            <CurrencySwitch />
-            <OverviewPage />
-          </>
-        ),
-      },
-    ],
-    { initialEntries: [path] },
+function renderPage(at = `/?${RANGE}`) {
+  return renderRoute(
+    <>
+      <CurrencySwitch />
+      <OverviewPage />
+    </>,
+    at,
   );
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
 }
 
-function handlers(extra: Record<string, Handler> = {}): Record<string, Handler> {
-  return {
-    "GET /api/v1/workspace": () => json(WORKSPACE),
-    "GET /api/v1/health": () => json(HEALTH),
-    "GET /api/v1/accounts": () => json(ACCOUNTS),
-    "GET /api/v1/finance/net-worth": () => json(netWorth()),
-    "GET /api/v1/finance/cash-flow": () => json(cashFlow()),
-    [`GET /api/v1/accounts/${CHECKING_ID}/reconciliation`]: () =>
-      json(reconciliation(CHECKING_ID, "reconciled", "2026-03-31")),
-    [`GET /api/v1/accounts/${SAVINGS_ID}/reconciliation`]: () =>
-      json(reconciliation(SAVINGS_ID, "reconciled", "2026-03-31")),
-    [`GET /api/v1/accounts/${CARD_ID}/reconciliation`]: () =>
-      json(reconciliation(CARD_ID, "reconciled", "2026-03-20")),
+/** An API with complete reports; `extra` handlers win. */
+function mockPage(...extra: HttpHandler[]) {
+  mockApi(
     ...extra,
-  };
+    ...APP_HANDLERS,
+    http.get("/api/v1/accounts", () => HttpResponse.json(ACCOUNTS)),
+    http.get("/api/v1/finance/net-worth", () => HttpResponse.json(netWorth())),
+    http.get("/api/v1/finance/cash-flow", () => HttpResponse.json(cashFlow())),
+    http.get(`/api/v1/accounts/${CHECKING_ID}/reconciliation`, () =>
+      HttpResponse.json(reconciliation(CHECKING_ID, "reconciled", "2026-03-31")),
+    ),
+    http.get(`/api/v1/accounts/${SAVINGS_ID}/reconciliation`, () =>
+      HttpResponse.json(reconciliation(SAVINGS_ID, "reconciled", "2026-03-31")),
+    ),
+    http.get(`/api/v1/accounts/${CARD_ID}/reconciliation`, () =>
+      HttpResponse.json(reconciliation(CARD_ID, "reconciled", "2026-03-20")),
+    ),
+  );
 }
 
-function urlsFor(fetchMock: ReturnType<typeof stubApi>, path: string): URL[] {
-  return fetchMock.mock.calls
-    .map(([input]) => {
-      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return new URL(raw, "http://localhost");
-    })
-    .filter((u) => u.pathname === `/api/v1${path}`);
-}
+const NET_WORTH = "GET /api/v1/finance/net-worth";
+const CASH_FLOW = "GET /api/v1/finance/cash-flow";
 
 function card(name: RegExp | string) {
   return screen.getByRole("heading", { level: 2, name }).closest("section") as HTMLElement;
@@ -87,12 +70,11 @@ function card(name: RegExp | string) {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe("OverviewPage", () => {
   it("shows a complete net worth, savings rate, balances with source dates", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage();
     const nw = (await screen.findByRole("heading", { level: 2, name: /^Net worth/ })).closest(
       "section",
@@ -115,9 +97,7 @@ describe("OverviewPage", () => {
 
     // Defaults to the workspace home currency once it is known.
     await waitFor(() => {
-      expect(urlsFor(fetchMock, "/finance/net-worth").at(-1)?.searchParams.get("currency")).toBe(
-        "USD",
-      );
+      expect(queriesTo(NET_WORTH).at(-1)?.get("currency")).toBe("USD");
     });
     expect(screen.getByRole("button", { name: "USD" })).toHaveAttribute("aria-pressed", "true");
     expect(
@@ -126,7 +106,7 @@ describe("OverviewPage", () => {
   });
 
   it("labels a partial net worth and never renders the missing value as zero", async () => {
-    stubApi(handlers({ "GET /api/v1/finance/net-worth": () => json(partialNetWorth()) }));
+    mockPage(http.get("/api/v1/finance/net-worth", () => HttpResponse.json(partialNetWorth())));
     renderPage();
     const heading = await screen.findByRole("heading", { level: 2, name: /^Net worth/ });
     const nw = heading.closest("section") as HTMLElement;
@@ -159,7 +139,7 @@ describe("OverviewPage", () => {
   it("renders an unknown net worth as a dash with its reason", async () => {
     const report = partialNetWorth();
     report.totals.net_worth = total(null, "partial", "input_unknown");
-    stubApi(handlers({ "GET /api/v1/finance/net-worth": () => json(report) }));
+    mockPage(http.get("/api/v1/finance/net-worth", () => HttpResponse.json(report)));
     renderPage();
     const nw = (await screen.findByRole("heading", { level: 2, name: /^Net worth/ })).closest(
       "section",
@@ -176,21 +156,19 @@ describe("OverviewPage", () => {
 
   it("switches the report currency via the URL without touching localStorage", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
-    const fetchMock = stubApi(
-      handlers({
-        "GET /api/v1/finance/net-worth": () => {
-          const last = urlsFor(fetchMock, "/finance/net-worth").at(-1);
-          const ccy = last?.searchParams.get("currency") ?? "USD";
-          return json(
-            netWorth({
-              report_currency: ccy,
-              totals: {
-                ...netWorth().totals,
-                net_worth: total(ccy === "CRC" ? "625000.00" : "1250.00"),
-              },
-            }),
-          );
-        },
+    mockPage(
+      http.get("/api/v1/finance/net-worth", () => {
+        const last = queriesTo(NET_WORTH).at(-1);
+        const ccy = last?.get("currency") ?? "USD";
+        return HttpResponse.json(
+          netWorth({
+            report_currency: ccy,
+            totals: {
+              ...netWorth().totals,
+              net_worth: total(ccy === "CRC" ? "625000.00" : "1250.00"),
+            },
+          }),
+        );
       }),
     );
     const router = renderPage();
@@ -203,25 +181,23 @@ describe("OverviewPage", () => {
     await within(nw).findByText("625,000.00 CRC");
     expect(screen.getByRole("button", { name: "CRC" })).toHaveAttribute("aria-pressed", "true");
     expect(router.state.location.search).toContain("currency=CRC");
-    expect(urlsFor(fetchMock, "/finance/cash-flow").at(-1)?.searchParams.get("currency")).toBe(
-      "CRC",
-    );
+    expect(queriesTo(CASH_FLOW).at(-1)?.get("currency")).toBe("CRC");
     expect(setItem).not.toHaveBeenCalled();
   });
 
   it("uses the currency from the URL before the workspace default", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage(`/?${RANGE}&currency=CRC`);
     await waitFor(() => {
-      expect(urlsFor(fetchMock, "/finance/net-worth").length).toBeGreaterThan(0);
+      expect(queriesTo(NET_WORTH).length).toBeGreaterThan(0);
     });
-    for (const u of urlsFor(fetchMock, "/finance/net-worth")) {
-      expect(u.searchParams.get("currency")).toBe("CRC");
+    for (const u of queriesTo(NET_WORTH)) {
+      expect(u.get("currency")).toBe("CRC");
     }
   });
 
   it("filters the trend by date range and shows months without postings as gaps", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     const router = renderPage();
     const trend = (
       await screen.findByRole("heading", { level: 2, name: "Monthly cash flow" })
@@ -238,27 +214,25 @@ describe("OverviewPage", () => {
       .closest("tr") as HTMLElement;
     expect(within(jan).getByText("3,000.00 USD")).toBeInTheDocument();
 
-    const first = urlsFor(fetchMock, "/finance/cash-flow").at(-1);
-    expect(first?.searchParams.get("start")).toBe("2026-01-01");
-    expect(first?.searchParams.get("end")).toBe("2026-03-31");
+    const first = queriesTo(CASH_FLOW).at(-1);
+    expect(first?.get("start")).toBe("2026-01-01");
+    expect(first?.get("end")).toBe("2026-03-31");
 
     fireEvent.change(within(trend).getByLabelText("From"), { target: { value: "2026-02-01" } });
     await waitFor(() => {
-      expect(urlsFor(fetchMock, "/finance/cash-flow").at(-1)?.searchParams.get("start")).toBe(
-        "2026-02-01",
-      );
+      expect(queriesTo(CASH_FLOW).at(-1)?.get("start")).toBe("2026-02-01");
     });
     expect(router.state.location.search).toContain("start=2026-02-01");
 
     await userEvent.click(within(trend).getByRole("button", { name: "YTD" }));
     await waitFor(() => {
-      const last = urlsFor(fetchMock, "/finance/cash-flow").at(-1);
-      expect(last?.searchParams.get("start")).toMatch(/^\d{4}-01-01$/);
+      const last = queriesTo(CASH_FLOW).at(-1);
+      expect(last?.get("start")).toMatch(/^\d{4}-01-01$/);
     });
   });
 
   it("rejects a start date after the end date without requesting", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage("/?start=2026-04-01&end=2026-03-01");
     expect(
       await screen.findByText("The start date must not be after the end date."),
@@ -267,14 +241,17 @@ describe("OverviewPage", () => {
     expect(card("Savings rate")).toHaveTextContent(
       /^Savings rateChoose a start date on or before the end date\.$/,
     );
-    expect(urlsFor(fetchMock, "/finance/cash-flow")).toHaveLength(0);
+    await waitFor(() => {
+      expect(queriesTo(NET_WORTH)).toHaveLength(1);
+    });
+    expect(queriesTo(CASH_FLOW)).toHaveLength(0);
   });
 
   it("accepts one day as a range and has its own labels and presets", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     const router = renderPage("/?start=2026-03-31&end=2026-03-31&currency=CRC");
     await waitFor(() => {
-      expect(urlsFor(fetchMock, "/finance/cash-flow")).toHaveLength(1);
+      expect(queriesTo(CASH_FLOW)).toHaveLength(1);
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("To")).toHaveValue("2026-03-31");
@@ -295,7 +272,7 @@ describe("OverviewPage", () => {
     const report = cashFlow();
     report.totals.savings_rate = total(null, "not_applicable", "eligible_income_not_positive");
     report.totals.eligible_income = total("0");
-    stubApi(handlers({ "GET /api/v1/finance/cash-flow": () => json(report) }));
+    mockPage(http.get("/api/v1/finance/cash-flow", () => HttpResponse.json(report)));
     renderPage();
     const sr = (await screen.findByRole("heading", { level: 2, name: "Savings rate" })).closest(
       "section",
@@ -338,13 +315,12 @@ describe("OverviewPage", () => {
         }),
       ],
     });
-    stubApi(
-      handlers({
-        "GET /api/v1/finance/cash-flow": () => json(cf),
-        "GET /api/v1/finance/net-worth": () => json(nw),
-        [`GET /api/v1/accounts/${CARD_ID}/reconciliation`]: () =>
-          json(reconciliation(CARD_ID, "discrepancy", "2026-01-31")),
-      }),
+    mockPage(
+      http.get("/api/v1/finance/cash-flow", () => HttpResponse.json(cf)),
+      http.get("/api/v1/finance/net-worth", () => HttpResponse.json(nw)),
+      http.get(`/api/v1/accounts/${CARD_ID}/reconciliation`, () =>
+        HttpResponse.json(reconciliation(CARD_ID, "discrepancy", "2026-01-31")),
+      ),
     );
     renderPage();
     const dq = (await screen.findByRole("heading", { level: 2, name: "Data quality" })).closest(
@@ -363,12 +339,11 @@ describe("OverviewPage", () => {
   });
 
   it("shows error and empty states", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/finance/net-worth": () =>
-          json({ code: "boom", message: "Synthetic failure.", field: null, request_id: null }, 500),
-        "GET /api/v1/finance/cash-flow": () => json(cashFlow({ items: [], monthly: [] })),
-      }),
+    mockPage(
+      http.get("/api/v1/finance/net-worth", () => apiError(500, "boom", "Synthetic failure.")),
+      http.get("/api/v1/finance/cash-flow", () =>
+        HttpResponse.json(cashFlow({ items: [], monthly: [] })),
+      ),
     );
     renderPage();
     expect(
@@ -380,11 +355,9 @@ describe("OverviewPage", () => {
   });
 
   it("shows loading skeletons while reports load", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/finance/net-worth": () => new Promise<Response>(() => undefined),
-        "GET /api/v1/finance/cash-flow": () => new Promise<Response>(() => undefined),
-      }),
+    mockPage(
+      http.get("/api/v1/finance/net-worth", () => new Promise<Response>(() => undefined)),
+      http.get("/api/v1/finance/cash-flow", () => new Promise<Response>(() => undefined)),
     );
     renderPage();
     expect(await screen.findByRole("status", { name: "Loading net worth" })).toBeInTheDocument();

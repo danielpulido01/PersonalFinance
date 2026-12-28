@@ -1,12 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CurrencySwitch } from "../../shared/ui/CurrencySwitch";
-import { json, stubApi, type Handler } from "../../test/fetchStub";
-import { createTestQueryClient } from "../../test/queryClient";
 import { WORKSPACE } from "../../test/fixtures";
+import { renderRoute } from "../../test/render";
+import { apiError, mockApi, queriesTo } from "../../test/server";
 import {
   CASH_CRC,
   CASH_USD,
@@ -27,50 +26,32 @@ import {
 import { InvestmentsPage } from "./InvestmentsPage";
 import { GrowthTooltip } from "./PerformanceCard";
 
-// All data is SYNTHETIC. fetch is stubbed per route; no network is used.
+// All data is SYNTHETIC; no network is used.
 
 const PERIOD = "start=2025-12-31&end=2026-03-31";
 
-function renderPage(path = `/?${PERIOD}`) {
-  const router = createMemoryRouter(
-    [
-      {
-        path: "/",
-        element: (
-          <>
-            <CurrencySwitch />
-            <InvestmentsPage />
-          </>
-        ),
-      },
-    ],
-    { initialEntries: [path] },
+function renderPage(at = `/?${PERIOD}`) {
+  return renderRoute(
+    <>
+      <CurrencySwitch />
+      <InvestmentsPage />
+    </>,
+    at,
   );
-  render(
-    <QueryClientProvider client={createTestQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
-  return router;
 }
 
-function handlers(extra: Record<string, Handler> = {}): Record<string, Handler> {
-  return {
-    "GET /api/v1/workspace": () => json(WORKSPACE),
-    "GET /api/v1/portfolio/holdings": () => json(holdings()),
-    "GET /api/v1/portfolio/performance": () => json(performance()),
+/** An API with a complete portfolio; `extra` handlers win. */
+function mockPage(...extra: HttpHandler[]) {
+  mockApi(
     ...extra,
-  };
+    http.get("/api/v1/workspace", () => HttpResponse.json(WORKSPACE)),
+    http.get("/api/v1/portfolio/holdings", () => HttpResponse.json(holdings())),
+    http.get("/api/v1/portfolio/performance", () => HttpResponse.json(performance())),
+  );
 }
 
-function urlsFor(fetchMock: ReturnType<typeof stubApi>, path: string): URL[] {
-  return fetchMock.mock.calls
-    .map(([input]) => {
-      const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return new URL(raw, "http://localhost");
-    })
-    .filter((u) => u.pathname === `/api/v1${path}`);
-}
+const HOLDINGS = "GET /api/v1/portfolio/holdings";
+const PERFORMANCE = "GET /api/v1/portfolio/performance";
 
 function card(name: RegExp | string) {
   return screen.getByRole("heading", { level: 2, name }).closest("section") as HTMLElement;
@@ -82,7 +63,7 @@ afterEach(() => {
 
 describe("InvestmentsPage", () => {
   it("shows holdings with dated, sourced prices, FX dates, values and quality badges", async () => {
-    stubApi(handlers());
+    mockPage();
     renderPage();
     const table = await screen.findByRole("table", { name: "Holdings" });
     const rowA = within(table).getByText("SYNA").closest("tr") as HTMLElement;
@@ -105,7 +86,7 @@ describe("InvestmentsPage", () => {
   });
 
   it("shows broker cash per currency with native balance, report value and FX date", async () => {
-    stubApi(handlers());
+    mockPage();
     renderPage();
     const cash = await screen.findByRole("table", { name: "Cash by currency" });
     const crc = within(cash).getByRole("rowheader", { name: "CRC" }).closest("tr") as HTMLElement;
@@ -117,7 +98,7 @@ describe("InvestmentsPage", () => {
   });
 
   it("shows a complete portfolio value, net flows vs gain and allocation with coverage labels", async () => {
-    stubApi(handlers());
+    mockPage();
     renderPage();
     const value = (
       await screen.findByRole("heading", { level: 2, name: "Portfolio value" })
@@ -159,7 +140,7 @@ describe("InvestmentsPage", () => {
   });
 
   it("charts exact TWR only, labels the method and shows FIFO P&L", async () => {
-    stubApi(handlers());
+    mockPage();
     renderPage();
     const perf = (await screen.findByRole("heading", { level: 2, name: "Performance" })).closest(
       "section",
@@ -185,11 +166,9 @@ describe("InvestmentsPage", () => {
   });
 
   it("labels partial coverage, explains N/A and draws no performance chart", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/portfolio/holdings": () => json(partialHoldings()),
-        "GET /api/v1/portfolio/performance": () => json(partialPerformance()),
-      }),
+    mockPage(
+      http.get("/api/v1/portfolio/holdings", () => HttpResponse.json(partialHoldings())),
+      http.get("/api/v1/portfolio/performance", () => HttpResponse.json(partialPerformance())),
     );
     renderPage();
     const value = (
@@ -249,11 +228,10 @@ describe("InvestmentsPage", () => {
   });
 
   it("explains an unknown quantity in words", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/portfolio/holdings": () =>
-          json(holdings({ items: [holding({ quantity: null })] })),
-      }),
+    mockPage(
+      http.get("/api/v1/portfolio/holdings", () =>
+        HttpResponse.json(holdings({ items: [holding({ quantity: null })] })),
+      ),
     );
     renderPage();
     const table = await screen.findByRole("table", { name: "Holdings" });
@@ -261,52 +239,34 @@ describe("InvestmentsPage", () => {
   });
 
   it("refetches holdings and performance in the report currency chosen in the switch", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage();
     await screen.findByRole("table", { name: "Holdings" });
-    expect(urlsFor(fetchMock, "/portfolio/holdings").at(-1)?.searchParams.get("currency")).toBe(
-      "USD",
-    );
-    expect(urlsFor(fetchMock, "/portfolio/holdings").at(-1)?.searchParams.get("as_of")).toBe(
-      "2026-03-31",
-    );
-    const perfUrl = urlsFor(fetchMock, "/portfolio/performance").at(-1);
-    expect(perfUrl?.searchParams.get("start")).toBe("2025-12-31");
-    expect(perfUrl?.searchParams.get("end")).toBe("2026-03-31");
+    expect(queriesTo(HOLDINGS).at(-1)?.get("currency")).toBe("USD");
+    expect(queriesTo(HOLDINGS).at(-1)?.get("as_of")).toBe("2026-03-31");
+    const perfUrl = queriesTo(PERFORMANCE).at(-1);
+    expect(perfUrl?.get("start")).toBe("2025-12-31");
+    expect(perfUrl?.get("end")).toBe("2026-03-31");
 
     await userEvent.click(screen.getByRole("button", { name: "CRC" }));
     await waitFor(() => {
-      expect(urlsFor(fetchMock, "/portfolio/holdings").at(-1)?.searchParams.get("currency")).toBe(
-        "CRC",
-      );
-      expect(
-        urlsFor(fetchMock, "/portfolio/performance").at(-1)?.searchParams.get("currency"),
-      ).toBe("CRC");
+      expect(queriesTo(HOLDINGS).at(-1)?.get("currency")).toBe("CRC");
+      expect(queriesTo(PERFORMANCE).at(-1)?.get("currency")).toBe("CRC");
     });
     expect(screen.getByText("CRC", { selector: "strong" })).toBeInTheDocument();
   });
 
   it("uses the currency from the URL without waiting for the workspace", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage(`/?${PERIOD}&currency=CRC`);
     await screen.findByRole("table", { name: "Holdings" });
-    expect(
-      urlsFor(fetchMock, "/portfolio/holdings").every(
-        (u) => u.searchParams.get("currency") === "CRC",
-      ),
-    ).toBe(true);
+    expect(queriesTo(HOLDINGS).every((u) => u.get("currency") === "CRC")).toBe(true);
   });
 
   it("shows loading, error and empty states", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/portfolio/holdings": () =>
-          json(
-            { code: "internal", message: "Synthetic failure.", field: null, request_id: "r1" },
-            500,
-          ),
-        "GET /api/v1/portfolio/performance": () => new Promise<Response>(() => undefined),
-      }),
+    mockPage(
+      http.get("/api/v1/portfolio/holdings", () => apiError(500, "internal", "Synthetic failure.")),
+      http.get("/api/v1/portfolio/performance", () => new Promise<Response>(() => undefined)),
     );
     renderPage();
     expect(screen.getByRole("status", { name: "Loading performance" })).toBeInTheDocument();
@@ -318,16 +278,10 @@ describe("InvestmentsPage", () => {
 
   it("says that the home currency is unknown instead of loading forever, and can retry", async () => {
     let fails = true;
-    const fetchMock = stubApi(
-      handlers({
-        "GET /api/v1/workspace": () =>
-          fails
-            ? json(
-                { code: "internal", message: "Synthetic failure.", field: null, request_id: "r1" },
-                500,
-              )
-            : json(WORKSPACE),
-      }),
+    mockPage(
+      http.get("/api/v1/workspace", () =>
+        fails ? apiError(500, "internal", "Synthetic failure.") : HttpResponse.json(WORKSPACE),
+      ),
     );
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -335,7 +289,7 @@ describe("InvestmentsPage", () => {
     );
     expect(screen.queryByRole("status", { name: /^Loading/ })).not.toBeInTheDocument();
     // The API needs a currency for these reports, so nothing is asked without one.
-    expect(urlsFor(fetchMock, "/portfolio/holdings")).toHaveLength(0);
+    expect(queriesTo(HOLDINGS)).toHaveLength(0);
 
     fails = false;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -344,12 +298,7 @@ describe("InvestmentsPage", () => {
   });
 
   it("reports in a chosen currency when the home currency could not be loaded", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/workspace": () =>
-          json({ code: "internal", message: "Synthetic failure.", field: null }, 500),
-      }),
-    );
+    mockPage(http.get("/api/v1/workspace", () => apiError(500, "internal", "Synthetic failure.")));
     renderPage();
     await screen.findByRole("alert");
     await userEvent.click(screen.getByRole("button", { name: "CRC" }));
@@ -358,19 +307,18 @@ describe("InvestmentsPage", () => {
   });
 
   it("shows an empty holdings state", async () => {
-    stubApi(
-      handlers({
-        "GET /api/v1/portfolio/holdings": () =>
-          json(
-            holdings({
-              items: [],
-              known_total: "0",
-              known_holdings: "0",
-              known_cash: "0",
-              total: "0",
-            }),
-          ),
-      }),
+    mockPage(
+      http.get("/api/v1/portfolio/holdings", () =>
+        HttpResponse.json(
+          holdings({
+            items: [],
+            known_total: "0",
+            known_holdings: "0",
+            known_cash: "0",
+            total: "0",
+          }),
+        ),
+      ),
     );
     renderPage();
     expect(await screen.findByText(/No security positions as of 2026-03-31/)).toBeInTheDocument();
@@ -378,20 +326,20 @@ describe("InvestmentsPage", () => {
   });
 
   it("rejects a period whose start is not before its end without calling performance", async () => {
-    const fetchMock = stubApi(handlers());
+    mockPage();
     renderPage("/?start=2026-03-31&end=2026-03-31");
     expect(
       await screen.findByText("The start date must be before the end date."),
     ).toBeInTheDocument();
     await screen.findByRole("table", { name: "Holdings" });
-    expect(urlsFor(fetchMock, "/portfolio/performance")).toHaveLength(0);
+    expect(queriesTo(PERFORMANCE)).toHaveLength(0);
     // One mistake, one alert; the four cards only say what they wait for.
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getAllByText("Choose a start date before the end date.")).toHaveLength(4);
   });
 
   it("changes the period with a preset and keeps it in the URL", async () => {
-    stubApi(handlers());
+    mockPage();
     const router = renderPage();
     await screen.findByRole("table", { name: "Holdings" });
     await userEvent.click(screen.getByRole("button", { name: "YTD" }));

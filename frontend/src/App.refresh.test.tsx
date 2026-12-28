@@ -1,8 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { http, HttpResponse, type HttpHandler } from "msw/http";
+import { describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "./api/queryClient";
 import {
   ACCOUNT,
@@ -14,138 +13,91 @@ import {
   summary,
 } from "./features/imports/fixtures";
 import { holdings, performance } from "./features/investments/fixtures";
-import { WORKSPACE } from "./test/fixtures";
 import { cashFlow, netWorth, reconciliation } from "./features/overview/fixtures";
-import { routes } from "./routes";
-import { AUTHED, HEALTH, json, stubApi, type Handler } from "./test/fetchStub";
-import "./test/pages";
-import { createTestQueryClient } from "./test/queryClient";
+import { reviewItem } from "./features/transactions/fixtures";
+import { WORKSPACE } from "./test/fixtures";
+import { APP_HANDLERS } from "./test/handlers";
+import { renderApp } from "./test/renderApp";
+import { apiError, queriesTo, requestsTo, mockApi } from "./test/server";
 
-// What one page changes must reach the others. All data is SYNTHETIC; fetch is stubbed per route.
+// What one page changes must reach the others. All data is SYNTHETIC; no network is used.
 
-const APPROVE = `POST /api/v1/imports/${IMPORT_ID}/approve`;
-const NET_WORTH = "GET /api/v1/finance/net-worth";
-const CASH_FLOW = "GET /api/v1/finance/cash-flow";
-const HOLDINGS = "GET /api/v1/portfolio/holdings";
-const PERFORMANCE = "GET /api/v1/portfolio/performance";
-const REVIEW = "GET /api/v1/transactions/review";
-const RECONCILIATION = `GET /api/v1/accounts/${ACCOUNT.id}/reconciliation`;
+const APPROVE = `/api/v1/imports/${IMPORT_ID}/approve`;
+const NET_WORTH = "/api/v1/finance/net-worth";
+const CASH_FLOW = "/api/v1/finance/cash-flow";
+const HOLDINGS = "/api/v1/portfolio/holdings";
+const PERFORMANCE = "/api/v1/portfolio/performance";
+const REVIEW = "/api/v1/transactions/review";
+const RECONCILIATION = `/api/v1/accounts/${ACCOUNT.id}/reconciliation`;
 const REPORTS = [NET_WORTH, CASH_FLOW, HOLDINGS, PERFORMANCE, REVIEW, RECONCILIATION];
 
-const SUGGESTED = {
-  event_id: "ev-1",
-  booked_date: "2026-04-02",
-  account_id: ACCOUNT.id,
-  account_label: ACCOUNT.label,
-  account_subtype: "credit_card",
-  description: "SYNTHETIC GROCERY",
-  amount: "-84.17",
-  currency: "USD",
-  entry_id: "entry-1",
-  category_id: null,
-  category_path: null,
-  flow_group: null,
-  review_status: "suggested",
-  can_categorize: true,
-  cannot_categorize_reason: null,
-  feedback_method: null,
-  suggestion: {
-    category_id: "cat-1",
-    category_path: "Living / Groceries",
-    method: "rule",
-    reason: "Synthetic rule",
-    rule_id: "rule-1",
-    rule_version: 1,
-  },
-  transfer_status: null,
-  lineage: {
-    import_batch_id: null,
-    staged_row_id: null,
-    row_number: null,
-    source_namespace: "statement",
-  },
-};
+const SUGGESTED = reviewItem({ account_id: ACCOUNT.id, description: "SYNTHETIC GROCERY" });
 
-function failure(code: string, status: number) {
-  return json({ code, message: "Synthetic failure.", field: null, request_id: null }, status);
-}
-
-function renderApp(path: string, extra: Record<string, Handler> = {}, retries = false) {
-  const fetchMock = stubApi({
-    "GET /api/v1/auth/status": () => json(AUTHED),
-    "GET /api/v1/health": () => json(HEALTH),
-    "GET /api/v1/workspace": () => json(WORKSPACE),
-    "GET /api/v1/accounts": () => json([ACCOUNT]),
-    "GET /api/v1/categories": () => json([]),
-    "GET /api/v1/import-profiles": () => json([PROFILE]),
-    "GET /api/v1/imports": () => json([]),
-    [`GET /api/v1/imports/${IMPORT_ID}`]: () => json(detail()),
-    [`GET /api/v1/imports/${IMPORT_ID}/rows`]: () =>
-      json({ items: ROWS.slice(0, 2), next_cursor: null }),
-    [NET_WORTH]: () => json(netWorth()),
-    [CASH_FLOW]: () => json(cashFlow()),
-    [HOLDINGS]: () => json(holdings()),
-    [PERFORMANCE]: () => json(performance()),
-    [REVIEW]: () => json({ items: [SUGGESTED], next_cursor: null }),
-    [RECONCILIATION]: () => json(reconciliation(ACCOUNT.id, "reconciled", "2026-03-31")),
+/** An API with data for every page; `extra` handlers win. */
+function mockAppApi(...extra: HttpHandler[]) {
+  mockApi(
     ...extra,
-  });
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <App router={router} queryClient={retries ? createQueryClient() : createTestQueryClient()} />,
+    ...APP_HANDLERS,
+    http.get("/api/v1/accounts", () => HttpResponse.json([ACCOUNT])),
+    http.get("/api/v1/categories", () => HttpResponse.json([])),
+    http.get("/api/v1/import-profiles", () => HttpResponse.json([PROFILE])),
+    http.get("/api/v1/imports", () => HttpResponse.json([])),
+    http.get(`/api/v1/imports/${IMPORT_ID}`, () => HttpResponse.json(detail())),
+    http.get(`/api/v1/imports/${IMPORT_ID}/rows`, () =>
+      HttpResponse.json({ items: ROWS.slice(0, 2), next_cursor: null }),
+    ),
+    http.get(NET_WORTH, () => HttpResponse.json(netWorth())),
+    http.get(CASH_FLOW, () => HttpResponse.json(cashFlow())),
+    http.get(HOLDINGS, () => HttpResponse.json(holdings())),
+    http.get(PERFORMANCE, () => HttpResponse.json(performance())),
+    http.get(REVIEW, () => HttpResponse.json({ items: [SUGGESTED], next_cursor: null })),
+    http.get(RECONCILIATION, () =>
+      HttpResponse.json(reconciliation(ACCOUNT.id, "reconciled", "2026-03-31")),
+    ),
   );
-  const count = (key: string) =>
-    fetchMock.mock.calls.filter(
-      ([url, init]) => `${init?.method ?? "GET"} ${(url as string).split("?")[0]}` === key,
-    ).length;
-  const open = async (page: string) => {
-    await userEvent.click(await screen.findByRole("link", { name: page }));
-    await screen.findByRole("heading", { level: 1, name: page });
-  };
-  return { fetchMock, router, count, open };
 }
 
-type Rendered = ReturnType<typeof renderApp>;
+/** How often the app has loaded this address. */
+const count = (path: string) => requestsTo(`GET ${path}`).length;
+
+/** Go to a page through the navigation. */
+async function go(page: string) {
+  await userEvent.click(await screen.findByRole("link", { name: page }));
+  await screen.findByRole("heading", { level: 1, name: page });
+}
 
 /** Open the three report pages, so that every report is cached once. */
-async function loadReports({ open, count }: Rendered) {
-  for (const page of ["Overview", "Investments", "Transactions"]) await open(page);
+async function loadReports() {
+  for (const page of ["Overview", "Investments", "Transactions"]) await go(page);
   await waitFor(() => {
     expect(REPORTS.map(count)).toEqual(REPORTS.map(() => 1));
   });
 }
 
 describe("the time zone of the workspace", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("decides the last day of the periods, also after it is changed in Settings", async () => {
     // At this moment the two zones are two days apart, so the browser's own day is never enough.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-04-01T10:30:00Z") });
     let workspace = { ...WORKSPACE, timezone: "Pacific/Kiritimati" };
-    const app = renderApp("/", {
-      "GET /api/v1/workspace": () => json(workspace),
-      "GET /api/v1/settings": () => json({ code: "x", message: "Not used.", field: null }, 500),
-      "PATCH /api/v1/workspace": (init) => {
-        workspace = { ...workspace, ...(JSON.parse(init.body as string) as typeof workspace) };
-        return json(workspace);
-      },
-    });
-    const lastDays = (key: string) =>
-      app.fetchMock.mock.calls
-        .map(([url]) => new URL(url as string, "http://localhost"))
-        .filter((url) => `GET ${url.pathname}` === key)
-        .map((url) => url.searchParams.get("end"));
+    mockAppApi(
+      http.get("/api/v1/workspace", () => HttpResponse.json(workspace)),
+      http.get("/api/v1/settings", () => apiError(500, "x", "Not used.")),
+      http.patch("/api/v1/workspace", async ({ request }) => {
+        workspace = { ...workspace, ...((await request.json()) as typeof workspace) };
+        return HttpResponse.json(workspace);
+      }),
+    );
+    renderApp("/");
+    const lastDays = (path: string) => queriesTo(`GET ${path}`).map((query) => query.get("end"));
     await waitFor(() => {
       expect(lastDays(CASH_FLOW)).toEqual(["2026-04-02"]);
     });
-    await app.open("Investments");
+    await go("Investments");
     await waitFor(() => {
       expect(lastDays(PERFORMANCE)).toEqual(["2026-04-02"]);
     });
 
-    await app.open("Settings");
+    await go("Settings");
     await userEvent.selectOptions(
       await screen.findByRole("combobox", { name: "Time zone" }),
       "Pacific/Pago_Pago",
@@ -153,13 +105,13 @@ describe("the time zone of the workspace", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
     await screen.findByText("Time zone saved.");
 
-    await app.open("Overview");
+    await go("Overview");
     await waitFor(() => {
       expect(lastDays(CASH_FLOW)).toEqual(["2026-04-02", "2026-03-31"]);
       // Net worth has no date in its request: the API's own "today" changed.
-      expect(app.count(NET_WORTH)).toBe(2);
+      expect(count(NET_WORTH)).toBe(2);
     });
-    await app.open("Investments");
+    await go("Investments");
     await waitFor(() => {
       expect(lastDays(PERFORMANCE)).toEqual(["2026-04-02", "2026-03-31"]);
     });
@@ -179,68 +131,70 @@ describe("after an action that posts to the ledger", () => {
   };
 
   it("refetches Overview, Investments and Transactions once an import is approved", async () => {
-    const app = renderApp("/", {
-      "GET /api/v1/imports": () => json([summary()]),
-      [APPROVE]: () => json(posted, 201),
-    });
-    await loadReports(app);
-    await app.open("Imports");
+    mockAppApi(
+      http.get("/api/v1/imports", () => HttpResponse.json([summary()])),
+      http.post(APPROVE, () => HttpResponse.json(posted, { status: 201 })),
+    );
+    renderApp("/");
+    await loadReports();
+    await go("Imports");
     await userEvent.click(await screen.findByRole("button", { name: "Open" }));
     await userEvent.click(await screen.findByRole("button", { name: /Approve and post/ }));
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: /Approv/ })).not.toBeInTheDocument();
     });
-    for (const page of ["Overview", "Investments", "Transactions"]) await app.open(page);
+    for (const page of ["Overview", "Investments", "Transactions"]) await go(page);
     await waitFor(() => {
-      expect(REPORTS.map(app.count)).toEqual(REPORTS.map(() => 2));
+      expect(REPORTS.map(count)).toEqual(REPORTS.map(() => 2));
     });
   });
 
   it("keeps the figures on screen, with a warning, when they cannot be refreshed", async () => {
     let down = false;
-    const unlessDown = (body: unknown) => () => (down ? failure("boom", 500) : json(body));
-    const app = renderApp("/", {
-      "GET /api/v1/imports": () => json([summary()]),
-      [APPROVE]: () => json(posted, 201),
-      [NET_WORTH]: unlessDown(netWorth()),
-      [HOLDINGS]: unlessDown(holdings()),
-      [REVIEW]: unlessDown({ items: [SUGGESTED], next_cursor: null }),
-    });
-    await loadReports(app);
-    await app.open("Imports");
+    const unlessDown = (body: object) => () =>
+      down ? apiError(500, "boom") : HttpResponse.json(body);
+    mockAppApi(
+      http.get("/api/v1/imports", () => HttpResponse.json([summary()])),
+      http.post(APPROVE, () => HttpResponse.json(posted, { status: 201 })),
+      http.get(NET_WORTH, unlessDown(netWorth())),
+      http.get(HOLDINGS, unlessDown(holdings())),
+      http.get(REVIEW, unlessDown({ items: [SUGGESTED], next_cursor: null })),
+    );
+    renderApp("/");
+    await loadReports();
+    await go("Imports");
     await userEvent.click(await screen.findByRole("button", { name: "Open" }));
     down = true;
     await userEvent.click(await screen.findByRole("button", { name: /Approve and post/ }));
     await waitFor(() => {
-      expect(app.count(APPROVE)).toBe(1);
+      expect(requestsTo(`POST ${APPROVE}`)).toHaveLength(1);
     });
 
-    await app.open("Overview");
+    await go("Overview");
     expect(await screen.findByText(/^Net worth could not be loaded: Synthetic/)).toHaveTextContent(
       "Net worth could not be loaded: Synthetic failure. The last data loaded is still shown.",
     );
     expect(screen.getByRole("table", { name: "Cash balances" })).toBeInTheDocument();
-    await app.open("Investments");
+    await go("Investments");
     expect(await screen.findByText(/^Holdings could not be loaded/)).toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Holdings" })).toBeInTheDocument();
-    await app.open("Transactions");
+    await go("Transactions");
     expect(await screen.findByText(/The last data loaded is still shown/)).toBeInTheDocument();
     expect(screen.getByText("SYNTHETIC GROCERY")).toBeInTheDocument();
   });
 
   it("reloads the review when the approval fails", async () => {
-    const app = renderApp(`/imports?import=${IMPORT_ID}`, {
-      [APPROVE]: () => failure("revision_conflict", 409),
-    });
+    mockAppApi(http.post(APPROVE, () => apiError(409, "revision_conflict")));
+    renderApp(`/imports?import=${IMPORT_ID}`);
     await userEvent.click(await screen.findByRole("button", { name: /Approve and post/ }));
     expect(await screen.findByText(/It has been reloaded; review it again/)).toBeInTheDocument();
-    expect(app.count(`GET /api/v1/imports/${IMPORT_ID}`)).toBe(2);
+    expect(count(`/api/v1/imports/${IMPORT_ID}`)).toBe(2);
   });
 
   it.each([
     [
       "Accept",
-      "POST /api/v1/transactions/review/ev-1/category",
+      "/api/v1/transactions/review/ev-1/category",
       {
         event_id: "ev-1",
         entry_id: "entry-2",
@@ -252,46 +206,46 @@ describe("after an action that posts to the ledger", () => {
     ],
     [
       "Accept all suggestions",
-      "POST /api/v1/transactions/review/apply-suggestions",
+      "/api/v1/transactions/review/apply-suggestions",
       { applied: [], skipped: 0 },
     ],
-  ])("refetches the reports after “%s”", async (button, route, body) => {
-    const app = renderApp("/", { [route]: () => json(body) });
-    await loadReports(app);
+  ])("refetches the reports after “%s”", async (button, path, body) => {
+    mockAppApi(http.post(path, () => HttpResponse.json(body)));
+    renderApp("/");
+    await loadReports();
     await userEvent.click(await screen.findByRole("button", { name: button }));
     await waitFor(() => {
-      expect(app.count(REVIEW)).toBe(2);
+      expect(count(REVIEW)).toBe(2);
     });
-    for (const page of ["Overview", "Investments"]) await app.open(page);
+    for (const page of ["Overview", "Investments"]) await go(page);
     await waitFor(() => {
-      expect(REPORTS.map(app.count)).toEqual(REPORTS.map(() => 2));
+      expect(REPORTS.map(count)).toEqual(REPORTS.map(() => 2));
     });
   });
 });
 
 describe("shared lists", () => {
   it("does not hand the active accounts to a page that asks for all of them", async () => {
-    const { fetchMock, open } = renderApp("/imports");
+    mockAppApi();
+    renderApp("/imports");
     await screen.findByRole("option", { name: /Synthetic card/ });
-    await open("Transactions");
+    await go("Transactions");
     await waitFor(() => {
-      const urls = fetchMock.mock.calls
-        .map(([url]) => url as string)
-        .filter((url) => url.split("?")[0] === "/api/v1/accounts");
-      expect(urls).toEqual(["/api/v1/accounts?status=active", "/api/v1/accounts"]);
+      expect(queriesTo("GET /api/v1/accounts").map(String)).toEqual(["status=active", ""]);
     });
   });
 
   it("updates the import history when a parse job finishes", async () => {
     let state: "running" | "succeeded" = "running";
-    renderApp("/imports", {
-      "GET /api/v1/imports": () => {
+    mockAppApi(
+      http.get("/api/v1/imports", () => {
         const current = summary({ status: state === "running" ? "uploaded" : "review_required" });
-        const response = json([{ ...current, job: job({ state }) }]);
+        const response = HttpResponse.json([{ ...current, job: job({ state }) }]);
         state = "succeeded";
         return response;
-      },
-    });
+      }),
+    );
+    renderApp("/imports");
     expect(await screen.findByText("Uploaded", { selector: ".badge" })).toBeInTheDocument();
     expect(await screen.findByText("Review required", {}, { timeout: 4000 })).toBeInTheDocument();
   });
@@ -300,17 +254,14 @@ describe("shared lists", () => {
 describe("temporary API failures", () => {
   it("are retried for the reports too", async () => {
     let failed = false;
-    renderApp(
-      "/",
-      {
-        [NET_WORTH]: () => {
-          if (failed) return json(netWorth());
-          failed = true;
-          return failure("unavailable", 503);
-        },
-      },
-      true,
+    mockAppApi(
+      http.get(NET_WORTH, () => {
+        if (failed) return HttpResponse.json(netWorth());
+        failed = true;
+        return apiError(503, "unavailable");
+      }),
     );
+    renderApp("/", createQueryClient());
     expect(
       await screen.findByText(/Ledger sign: debts are negative/, {}, { timeout: 4000 }),
     ).toBeInTheDocument();
