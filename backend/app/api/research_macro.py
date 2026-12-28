@@ -19,6 +19,7 @@ from app.api.research_deps import Fred
 from app.core.db import DbSession
 from app.core.errors import AppError, error_responses
 from app.core.money import DecimalStr
+from app.core.read_model import ReadModel
 from app.research.fred.analytics import yoy_pct_change
 from app.research.fred.client import normalize_series_id
 from app.research.fred.service import (
@@ -28,7 +29,6 @@ from app.research.fred.service import (
     store_observations,
     values_by_date,
 )
-from app.research.models import MacroSeries
 
 router = APIRouter(prefix="/research/macro", tags=["research"])
 
@@ -45,7 +45,7 @@ _ERRORS = error_responses(
 )
 
 
-class MacroSeriesRead(BaseModel):
+class MacroSeriesRead(ReadModel):
     series_id: str
     title: str
     units: str | None
@@ -53,18 +53,6 @@ class MacroSeriesRead(BaseModel):
     notes: str | None
     source_uri: str | None
     updated_at: dt.datetime | None
-
-    @classmethod
-    def of(cls, row: MacroSeries) -> Self:
-        return cls(
-            series_id=row.series_id,
-            title=row.title,
-            units=row.units,
-            frequency=row.frequency,
-            notes=row.notes,
-            source_uri=row.source_uri,
-            updated_at=row.updated_at,
-        )
 
 
 class MacroSyncRequest(BaseModel):
@@ -149,7 +137,7 @@ def sync_macro_series(
         result = store_observations(session, metadata, observations, vintage=vintage)
         row = get_series(session, sid)
         assert row is not None  # noqa: S101 - upserted above
-        series = MacroSeriesRead.of(row)
+        series = MacroSeriesRead.model_validate(row)
     return MacroSyncResponse(
         series=series,
         fetched=result.fetched,
@@ -183,7 +171,7 @@ def get_macro_series(
         row = get_series(session, sid)
         if row is None:
             raise AppError("not_found", "The macro series was not found.", status_code=404)
-        series = MacroSeriesRead.of(row)
+        series = MacroSeriesRead.model_validate(row)
         rows = query_observations(session, sid, start=start, end=end, as_of=as_of)
     yoy = yoy_pct_change(values_by_date(rows)) if include_yoy else {}
     observations = [
