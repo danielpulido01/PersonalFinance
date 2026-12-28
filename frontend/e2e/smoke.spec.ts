@@ -61,6 +61,22 @@ test("synthetic demo smoke", async ({ page }) => {
     }
   });
 
+  await test.step("source lineage drawer with the keyboard alone", async () => {
+    await page.goto("/transactions");
+    const opener = page.getByRole("button", { name: "Lineage" }).first();
+    await opener.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Source lineage" });
+    await expect(drawer.getByRole("heading", { name: "Journal entries" })).toBeVisible();
+    await expect(drawer.getByRole("button", { name: "Close" })).toBeFocused();
+    // The page behind a modal dialog cannot be reached.
+    await page.keyboard.press("Tab");
+    await expect(page.locator("main :focus:not(dialog, dialog *)")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
   await test.step("confirm a transfer candidate", async () => {
     // TODO(WI-24): drive this through a transfer review screen once one exists; today the
     // confirmation uses the same authenticated API the UI would call (session + CSRF).

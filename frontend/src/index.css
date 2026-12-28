@@ -1388,6 +1388,11 @@ summary:hover {
   text-align: center;
 }
 
+.app-error {
+  margin: 20vh auto;
+  padding: 0 1.5rem;
+}
+
 /* Loading ---------------------------------------------------------------------------- */
 .skeleton {
   margin-top: 1rem;
