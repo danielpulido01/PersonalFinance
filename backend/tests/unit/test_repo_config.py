@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 import yaml
 
+from app.core.config import Settings
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 COMPOSE = REPO_ROOT / "compose.yaml"
 ENV_EXAMPLE = REPO_ROOT / ".env.example"
@@ -94,6 +96,80 @@ def test_env_example_documents_auth_and_storage_settings() -> None:
         assert f"{name}=" in text
     # The key itself is never given a value in the example.
     assert "\nWI_BLOB_KEY=" not in text
+
+
+def _demo_environment(service: str) -> dict[str, str]:
+    demo = yaml.safe_load((REPO_ROOT / "compose.demo.yaml").read_text(encoding="utf-8"))
+    environment: dict[str, str] = demo["services"][service]["environment"]
+    return environment
+
+
+def _documented_settings() -> dict[str, str]:
+    """Every ``WI_X=value`` line of .env.example, commented out or not."""
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    return dict(re.findall(r"^(?:# )?(WI_[A-Z0-9_]+)=(.*)$", text, flags=re.MULTILINE))
+
+
+def _needs_override() -> set[str]:
+    """The settings .env.example says Compose does not pass."""
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    block = text.split("# Not passed by compose.yaml:\n")[1].split("# End of list.")[0]
+    return set(re.findall(r"\bWI_[A-Z0-9_]*[A-Z0-9]\b(?!\*)", block))
+
+
+def test_every_documented_setting_reaches_the_containers_or_is_listed(
+    compose: dict[str, Any],
+) -> None:
+    documented = set(_documented_settings())
+    needs_override = _needs_override()
+    assert needs_override <= documented
+    # Used by Compose itself: the database service and the host ports.
+    compose_only = {n for n in documented if n.startswith("WI_POSTGRES_")}
+    compose_only |= {"WI_WEB_PORT", "WI_API_PORT"}
+    text = COMPOSE.read_text(encoding="utf-8")
+    assert all(f"${{{name}:-" in text for name in compose_only)
+
+    for service in ("api", "worker"):
+        environment = compose["services"][service]["environment"]
+        passed = {
+            name for name in documented if str(environment.get(name, "")).startswith(f"${{{name}:-")
+        }
+        missing = documented - passed - compose_only - needs_override
+        assert not missing, f"{service}: pass in compose.yaml or list in .env.example"
+        assert not passed & needs_override
+
+
+def test_blank_or_example_values_keep_the_defaults(compose: dict[str, Any]) -> None:
+    """Without a `.env`, or with a copy of .env.example, the containers run on the defaults."""
+    defaults = Settings.model_fields
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    active = dict(re.findall(r"^(WI_[A-Z0-9_]+)=(.*)$", text, flags=re.MULTILINE))
+    environment = compose["services"]["api"]["environment"]
+    for name, value in environment.items():
+        if name == "WI_DATABASE_URL":
+            continue
+        field = name.removeprefix("WI_").lower()
+        default = defaults[field].get_default(call_default_factory=True)
+        fallback = re.fullmatch(r"\$\{WI_[A-Z0-9_]+:-(.*)\}", value)
+        assert fallback, name
+        for candidate in (fallback[1], active.get(name, "")):
+            if candidate:
+                validated = Settings(_env_file=None, **{field: candidate})  # type: ignore[call-arg,arg-type]
+                assert getattr(validated, field) == default, name
+
+
+def test_demo_ignores_real_provider_values() -> None:
+    for service in ("api", "worker"):
+        environment = _demo_environment(service)
+        for name in (
+            "WI_SEC_USER_AGENT",
+            "WI_FRED_API_KEY",
+            "WI_IBKR_FLEX_TOKEN",
+            "WI_IBKR_FLEX_QUERY_ID",
+        ):
+            assert name in environment
+            assert f"${{{name}" not in environment[name]
+        assert environment["WI_PUBLIC_REPLAY_DIR"] == "/srv/demo-public"
 
 
 def test_secret_paths_are_git_ignored() -> None:

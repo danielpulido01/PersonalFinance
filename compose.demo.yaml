@@ -20,11 +20,15 @@ x-demo-env: &demo-env
   WI_PRIVATE_CACHE_DIR: /srv/wi-data/cache
   WI_MODEL_ARTIFACT_DIR: /srv/wi-data/models
   WI_BLOB_KEY_FILE: /run/wi-secrets/blob.key
-  # Offline replay of the SYNTHETIC public fixtures (demo/public). Remove these three lines
-  # (and set your own User-Agent / FRED key) to use the live public providers instead.
+  # Offline replay of the SYNTHETIC public fixtures (demo/public). Your own provider values in
+  # `.env` are ignored here on purpose. Remove these three lines to use the live public
+  # providers with the User-Agent and FRED key from `.env` instead.
   WI_PUBLIC_REPLAY_DIR: /srv/demo-public
-  WI_SEC_USER_AGENT: ${WI_SEC_USER_AGENT:-Wealth Intelligence synthetic demo demo@example.com}
+  WI_SEC_USER_AGENT: Wealth Intelligence synthetic demo demo@example.com
   WI_FRED_API_KEY: ${WI_DEMO_FRED_API_KEY:-synthetic0demo0fred0key000000000}
+  # Blank: the demo never contacts IBKR. Remove these two lines to use the values from `.env`.
+  WI_IBKR_FLEX_TOKEN: ""
+  WI_IBKR_FLEX_QUERY_ID: ""
 
 x-demo-volumes: &demo-volumes
   - ${WI_DATA_DIR:-./data/compose}:/srv/wi-data
