@@ -2,6 +2,8 @@ import { useState, type SyntheticEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useAuthStatus, useSetup } from "../../api/auth";
 import { errorText } from "../../shared/errors";
+import { browserTimeZone, TIME_ZONE_ERROR } from "../../shared/timeZones";
+import { TimeZoneSelect } from "../../shared/ui/TimeZoneSelect";
 import { AuthShell } from "./AuthShell";
 
 export const MIN_PASSWORD_LENGTH = 12;
@@ -15,6 +17,7 @@ export function SetupPage() {
   const [confirm, setConfirm] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [homeCurrency, setHomeCurrency] = useState<"USD" | "CRC">("USD");
+  const [timeZone, setTimeZone] = useState(browserTimeZone);
   const [localError, setLocalError] = useState<string | null>(null);
 
   if (status.data && !status.data.setup_required) return <Navigate to="/login" replace />;
@@ -31,7 +34,13 @@ export function SetupPage() {
     }
     setLocalError(null);
     setup.mutate(
-      { username, password, workspace_name: workspaceName, home_currency: homeCurrency },
+      {
+        username,
+        password,
+        workspace_name: workspaceName,
+        home_currency: homeCurrency,
+        timezone: timeZone,
+      },
       {
         onSuccess: () => {
           void navigate("/", { replace: true });
@@ -40,7 +49,9 @@ export function SetupPage() {
     );
   }
 
-  const serverError = setup.isError ? errorText(setup.error, { fallback: "Setup failed." }) : null;
+  const serverError = setup.isError
+    ? errorText(setup.error, { fallback: "Setup failed.", byField: TIME_ZONE_ERROR })
+    : null;
 
   return (
     <AuthShell
@@ -113,6 +124,7 @@ export function SetupPage() {
             <option value="CRC">CRC</option>
           </select>
         </label>
+        <TimeZoneSelect value={timeZone} onChange={setTimeZone} />
         {(localError ?? serverError) && (
           <p role="alert" className="error">
             {localError ?? serverError}

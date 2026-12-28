@@ -3,6 +3,7 @@ import { useDateRangeParams } from "../../shared/dateRange";
 import { queryState } from "../../shared/asyncState";
 import { errorText } from "../../shared/errors";
 import { useReportCurrency } from "../../shared/reportCurrency";
+import { useToday } from "../../shared/today";
 import { DateRangeFilter } from "../../shared/ui/DateRangeFilter";
 import { AllocationCard } from "./AllocationCard";
 import { useHoldings, usePerformance } from "./api";
@@ -18,7 +19,7 @@ import { PnlCard } from "./PnlCard";
  */
 export function InvestmentsPage() {
   const { currency, ready, homeError, retryHome } = useReportCurrency();
-  const today = useMemo(() => new Date(), []);
+  const today = useToday();
   const presets = useMemo(() => periodPresets(today), [today]);
   const {
     range: period,
