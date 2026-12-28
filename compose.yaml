@@ -6,6 +6,7 @@ x-backend-env: &backend-env
   WI_ENV: ${WI_ENV:-local}
   WI_LOG_LEVEL: ${WI_LOG_LEVEL:-INFO}
   WI_LOG_JSON: ${WI_LOG_JSON:-true}
+  WI_IMPORT_MAX_FILE_BYTES: ${WI_IMPORT_MAX_FILE_BYTES:-}  # blank: the default applies
   WI_DATABASE_URL: postgresql+psycopg://${WI_POSTGRES_USER:-wi}:${WI_POSTGRES_PASSWORD:-wi-local-dev-only}@postgres:5432/${WI_POSTGRES_DB:-wealth_intelligence}
 
 services:
