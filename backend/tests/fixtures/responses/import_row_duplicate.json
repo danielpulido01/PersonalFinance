@@ -1,0 +1,45 @@
+{
+  "id": "<id 1>",
+  "row_number": 2,
+  "status": "duplicate_candidate",
+  "error_code": null,
+  "errors": [],
+  "booked_date": "2026-04-03",
+  "value_date": "2026-04-03",
+  "amount": "-15.99",
+  "currency": "USD",
+  "description": "DEMO STREAMING SERVICE",
+  "original_description": "DEMO STREAMING SERVICE",
+  "reference": null,
+  "external_id": null,
+  "event_type": "cash_transaction",
+  "review_reason": null,
+  "occurrence_in_file": 1,
+  "duplicate": {
+    "reason": "fingerprint_match",
+    "matched_source_event_id": "<id 2>",
+    "matched_event": {
+      "id": "<id 2>",
+      "import_batch_id": "<id 3>",
+      "booked_date": "2026-04-03",
+      "value_date": "2026-04-03",
+      "amount": "-15.99",
+      "currency": "USD",
+      "description": "DEMO STREAMING SERVICE",
+      "reference": null,
+      "external_id": null,
+      "occurrence": 1
+    }
+  },
+  "source_event_id": null,
+  "entry_id": null,
+  "category_suggestion": {
+    "category_id": "<id 4>",
+    "category_path": "Living / Subscriptions",
+    "method": "keyword",
+    "reason": "Built-in keyword \"STREAMING\" (keywords-v1)",
+    "rule_id": null,
+    "rule_version": null
+  },
+  "category_id": null
+}

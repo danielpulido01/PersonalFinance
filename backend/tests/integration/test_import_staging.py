@@ -626,6 +626,7 @@ def test_duplicate_candidate_rows_include_the_matched_existing_event(
     second = _import(api, session_factory, settings_db, card_csv(card_rows(2, 3)), account, profile)
     [candidate] = _rows(api, second["id"], status="duplicate_candidate")
     [original] = [r for r in _rows(api, first["id"]) if r["status"] == "posted"][1:]
+    assert_body("import_row_duplicate", candidate)
     matched = candidate["duplicate"]["matched_event"]
     assert matched is not None
     assert matched["id"] == candidate["duplicate"]["matched_source_event_id"]
