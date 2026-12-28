@@ -8,6 +8,11 @@ const KIND_LABELS: Record<MissingInput["kind"], string> = {
   classification: "Classification",
 };
 
+/** How many postings or items the input affects; the contract lets the API leave out a 1. */
+export function affectedCount(input: MissingInput): number {
+  return input.count ?? 1;
+}
+
 export function describeMissing(input: MissingInput, labels: ReadonlyMap<string, string>): string {
   const parts = [`${KIND_LABELS[input.kind]}: ${reasonLabel(input.reason)}`];
   if (input.account_id) parts.push(labels.get(input.account_id) ?? "unknown account");
@@ -18,7 +23,8 @@ export function describeMissing(input: MissingInput, labels: ReadonlyMap<string,
   if (input.kind === "market_value" && input.price_date) {
     parts.push(`latest price ${input.price_date}`);
   }
-  if (input.count > 1) parts.push(`${input.count} items`);
+  const count = affectedCount(input);
+  if (count > 1) parts.push(`${count} items`);
   return parts.join(" · ");
 }
 

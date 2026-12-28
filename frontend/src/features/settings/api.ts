@@ -8,7 +8,7 @@ import {
   startBackup,
 } from "../../api/generated/settings";
 import { updateCurrentWorkspace } from "../../api/generated/workspace";
-import { FINANCE_KEY } from "../../api/queries/finance";
+import { FINANCE_KEY } from "../../api/queries/ledger";
 import { importProfilesQuery } from "../../api/queries/imports";
 import { isFinished, jobQuery } from "../../api/queries/jobs";
 import { SETTINGS_KEY } from "../../api/queries/settings";

@@ -1,5 +1,6 @@
 import type { CashFlowReport, MissingInput, NetWorthReport, ReconciliationResult } from "./api";
 import { reasonLabel } from "../../shared/format/reasons";
+import { affectedCount } from "./missing";
 
 export type AlertSeverity = "warning" | "critical";
 
@@ -68,7 +69,7 @@ export function buildAlerts(
 
   const missingFx = ofKind("fx_rate").filter(({ m }) => m.reason !== "stale");
   if (missingFx.length > 0) {
-    const count = missingFx.reduce((n, { m }) => n + m.count, 0);
+    const count = missingFx.reduce((n, { m }) => n + affectedCount(m), 0);
     alerts.push({
       id: "missing-fx",
       severity: "critical",
@@ -87,7 +88,8 @@ export function buildAlerts(
     const perAccount = new Map<string, number>();
     for (const { source, m } of suspense) {
       const key = m.account_id;
-      if (source === "cash flow") perAccount.set(key, Math.max(perAccount.get(key) ?? 0, m.count));
+      if (source === "cash flow")
+        perAccount.set(key, Math.max(perAccount.get(key) ?? 0, affectedCount(m)));
       else if (!perAccount.has(key)) perAccount.set(key, 0);
     }
     alerts.push({

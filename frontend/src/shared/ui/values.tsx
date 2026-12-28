@@ -1,4 +1,4 @@
-import type { components } from "../../api/schema";
+import type { ReconciliationStatus } from "../../api/generated/api.schemas";
 import { formatMoney, isNegative, roundForDisplay, type DecimalString } from "../format/money";
 import { reasonLabel, type ReasonDomain } from "../format/reasons";
 
@@ -34,7 +34,7 @@ export function PartialBadge() {
   return <span className="badge badge-partial">Partial</span>;
 }
 
-const RECONCILIATION_LABEL: Record<components["schemas"]["ReconciliationStatus"], string> = {
+const RECONCILIATION_LABEL: Record<ReconciliationStatus, string> = {
   pending: "Reconciliation pending",
   // Missing balances are never reported as reconciled (blueprint section 4, step 7).
   unverified: "Unverified",
@@ -42,11 +42,7 @@ const RECONCILIATION_LABEL: Record<components["schemas"]["ReconciliationStatus"]
   discrepancy: "Discrepancy",
 };
 
-export function ReconciliationBadge({
-  status,
-}: {
-  status: components["schemas"]["ReconciliationStatus"];
-}) {
+export function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
   return <span className={`badge recon-${status}`}>{RECONCILIATION_LABEL[status]}</span>;
 }
 
