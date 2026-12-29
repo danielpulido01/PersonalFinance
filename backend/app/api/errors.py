@@ -65,8 +65,9 @@ ERROR_RESPONSES: Final[Mapping[type[Exception], ErrorRule]] = {
     BlobKeyLocationError: _NO_STORAGE,
     BackupError: ErrorRule(409, "Backups are not configured; see the backup guidance."),
     # A rejected statement upload. ``POST /market-data/import`` answers 400 or 415 for the same
-    # files (see ``_FILE_STATUS`` in ``app/api/market_data.py``). The difference is historical;
-    # whether to unify it is an open question in issue #42.
+    # files (see ``_FILE_STATUS`` in ``app/api/market_data.py``). That is a decision (issue #144):
+    # the app shows a rejected file by code and message, which are the same on every upload, so
+    # one status for all would change the API without helping the user.
     ImportFileError: ErrorRule(
         422, field="file", status_by_code={FileErrorCode.FILE_TOO_LARGE.value: 413}
     ),

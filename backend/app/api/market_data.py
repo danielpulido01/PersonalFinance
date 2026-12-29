@@ -76,7 +76,8 @@ class MarketDataImportResult(BaseModel):
 
 
 #: Statuses of a rejected file here (400 otherwise). Statement uploads answer 422 for the same
-#: files, except 413: see ``app/api/errors.py``. The codes and messages are the same.
+#: files, except 413. The codes and messages are the same, and the difference in status is kept
+#: on purpose: see ``ImportFileError`` in ``app/api/errors.py``.
 _FILE_STATUS = {
     FileErrorCode.FILE_TOO_LARGE: 413,
     FileErrorCode.UNSUPPORTED_EXTENSION: 415,
