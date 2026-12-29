@@ -36,6 +36,9 @@ from app.sources.models import SourceEvent
 #: Source event types that can be categorized. ``broker_cash`` is left out on purpose for every
 #: kind: the importer already books income, tax, interest and fees on their own accounts, and
 #: deposits/withdrawals are external portfolio flows, not income or spending.
+#: Fees, dividends, interest and withholding tax stay locked against a change by hand too (issue
+#: #143): the broker's report states the kind, so a wrong category should be rare, and the lock
+#: keeps tax and income figures reliable (withholding tax cannot become dividend income).
 CATEGORIZABLE_EVENT_TYPES = ("cash_transaction",)
 #: Account types a categorized leg may leave (besides review suspense). Any other balance-sheet
 #: account (securities, transfer clearing, a bank account) holds a real balance.
