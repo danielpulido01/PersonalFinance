@@ -126,6 +126,16 @@ class Settings(BaseSettings):
     # --- Public research: FRED (app.research.fred) ---
     # User-provided FRED API key. Absent/empty disables the macro sync feature cleanly.
     fred_api_key: SecretStr | None = None
+    # Retries after HTTP 429/5xx and connection errors. Attempts include the first request. The
+    # wait starts at ``backoff`` and is multiplied after each failure, up to ``backoff_max``,
+    # which also caps the server's Retry-After.
+    fred_max_attempts: int = Field(default=3, ge=1, le=10)
+    fred_backoff_seconds: float = Field(default=2.0, gt=0, le=90, allow_inf_nan=False)
+    fred_backoff_multiplier: float = Field(default=2.0, ge=1, le=10, allow_inf_nan=False)
+    fred_backoff_max_seconds: float = Field(default=30.0, gt=0, le=90, allow_inf_nan=False)
+    # No retry starts, or runs, later than this after the start of a whole macro sync. A sync runs
+    # inside a web request, which the bundled web server ends after 120 s (frontend/nginx.conf).
+    fred_retry_time_limit_seconds: float = Field(default=75.0, gt=0, le=90, allow_inf_nan=False)
 
     # --- Research assistant (app.research.assistant; WI-22) ---
     # The optional model is used only when BOTH an API key is set AND ``research_llm_enabled``
@@ -162,6 +172,13 @@ class Settings(BaseSettings):
     sec_requests_per_second: float = Field(default=2.0, gt=0, le=10)
     # Serve a cached SEC response without revalidating it for this long (0 = always revalidate).
     sec_cache_ttl_seconds: int = Field(default=3600, ge=0, le=7 * 24 * 3600)
+    # Retries, as for FRED above. The time limit is for one document, not a whole sync; the
+    # default only stops a call that would otherwise wait far longer than usual.
+    sec_max_attempts: int = Field(default=4, ge=1, le=10)
+    sec_backoff_seconds: float = Field(default=1.0, gt=0, le=300, allow_inf_nan=False)
+    sec_backoff_multiplier: float = Field(default=2.0, ge=1, le=10, allow_inf_nan=False)
+    sec_backoff_max_seconds: float = Field(default=60.0, gt=0, le=300, allow_inf_nan=False)
+    sec_retry_time_limit_seconds: float = Field(default=600.0, gt=0, le=3600, allow_inf_nan=False)
     # Offline replay (synthetic demo, E2E and the research benchmark only): when set, SEC and
     # FRED requests are answered from recorded public-shaped files in this directory (see
     # app.research.replay) and the network is never used. Leave unset for live data.

@@ -162,6 +162,21 @@ values with synthetic or blank ones, whatever `.env` holds.
 | Optional research model | `WI_RESEARCH_LLM_ENABLED=true`, `WI_ANTHROPIC_API_KEY`, caps `WI_RESEARCH_LLM_MAX_INPUT_TOKENS`, `WI_RESEARCH_LLM_MAX_OUTPUT_TOKENS`, `WI_RESEARCH_LLM_DAILY_TOKEN_BUDGET` | Off by default. Receives only public evidence (ADR 006) |
 | Offline replay (demo/CI only) | `WI_PUBLIC_REPLAY_DIR=<repo>/demo/public` | SEC/FRED answered from recorded synthetic files; nothing goes to the network |
 
+**Retries (SEC and FRED).** Connection errors, broken replies and HTTP 429/5xx are tried again.
+Refused hosts and redirects, a rejected key and too-large replies fail at once. Per provider:
+
+| Setting | FRED (`WI_FRED_...`) | SEC (`WI_SEC_...`) | Meaning |
+|---|---|---|---|
+| `MAX_ATTEMPTS` | 3 (1 to 10) | 4 (1 to 10) | Requests in total; 1 turns retries off |
+| `BACKOFF_SECONDS` | 2 (up to 90) | 1 (up to 300) | Wait after the first failure |
+| `BACKOFF_MULTIPLIER` | 2 (1 to 10) | 2 (1 to 10) | How much longer each next wait is |
+| `BACKOFF_MAX_SECONDS` | 30 (up to 90) | 60 (up to 300) | Longest wait; also caps the server's `Retry-After` |
+| `RETRY_TIME_LIMIT_SECONDS` | 75 (up to 90) | 600 (up to 3600) | No retry runs later than this. FRED: for a whole sync. SEC: for each document |
+
+If the next wait would not fit in the time limit, the call fails right away. The first request always
+gets its full HTTP timeout, so a call can end a little after the limit. Keep the FRED limit well below
+the 120 seconds after which the web server gives up (`frontend/nginx.conf`).
+
 Settings -> "Source freshness" shows the last success and the latest data date per source.
 
 ## 6. Troubleshooting

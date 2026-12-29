@@ -8,6 +8,7 @@ data, no network).
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from app.main import create_app
 from app.research.edgar import service as edgar_service
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.cik import COMPANY_TICKERS_URL, filing_url, submissions_url
-from app.research.edgar.client import EdgarClient
+from app.research.edgar.client import DEFAULT_RETRY, EdgarClient
 from app.research.fred.client import FredClient
 from app.research.models import Filing, Issuer, SourceCache, Watchlist
 from tests.support import sec_fixtures as fx
@@ -94,7 +95,7 @@ def _edgar() -> EdgarClient:
         user_agent=UA,
         cache=MemoryResponseCache(),
         limiter=RateLimiter(1000),
-        max_attempts=1,  # no waiting between attempts
+        retry=replace(DEFAULT_RETRY, max_attempts=1),  # no waiting between attempts
     )
 
 

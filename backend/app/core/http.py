@@ -5,9 +5,9 @@
 * :func:`retry_after_seconds` / :func:`exponential_backoff` - the numbers a retry delay is made of.
 * :class:`RateLimiter` - evenly spaced requests and an optional limit per minute, shared by threads.
 
-Each client keeps its own error types and decides what to retry and how long to wait (they differ
-on purpose), using tenacity for the loop. The errors raised here are fixed text: a URL may hold an
-API key, so it must never reach an error message.
+Each client keeps its own error types and decides what to retry. SEC and FRED share the retry loop
+in :mod:`app.core.retry`; the IBKR client has its own, because it also polls. The errors raised
+here are fixed text: a URL may hold an API key, so it must never reach an error message.
 """
 
 from __future__ import annotations
@@ -85,11 +85,12 @@ def retry_after_seconds(response: httpx2.Response) -> float | None:
     return float(raw) if _DELAY_RE.fullmatch(raw) else None
 
 
-def exponential_backoff(attempt: int, *, base: float, cap: float) -> float:
-    """Delay after failed attempt ``attempt`` (1-based): ``base * 2**(attempt-1)``, capped."""
+def exponential_backoff(attempt: int, *, base: float, cap: float, multiplier: float = 2.0) -> float:
+    """Delay after failed attempt ``attempt`` (1-based): ``base * multiplier**(attempt-1)``,
+    capped."""
     if attempt < 1:
         raise ValueError("attempt must be >= 1")
-    return float(min(cap, base * (2 ** min(attempt - 1, 32))))
+    return float(min(cap, base * (multiplier ** min(attempt - 1, 32))))
 
 
 class RateLimiter:
