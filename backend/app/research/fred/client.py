@@ -9,8 +9,9 @@
 * JSON only, explicit series id and observation date range, pagination via ``offset``/``limit``.
 * ``"."`` (FRED's missing-value marker) decodes to ``None``, never zero.
 * Units/frequency/title come from the ``/fred/series`` response and are verified, not hardcoded.
-* HTTP 429 and 5xx are retried a bounded number of times (``Retry-After`` replaces our own
-  backoff, capped). Connection errors are not retried.
+* HTTP 429, 5xx, connection errors and broken replies are retried a bounded number of times
+  (``Retry-After`` replaces our own backoff, capped) and within a time limit, which the calls of
+  one sync share (:meth:`FredClient.shared_time_limit`). Everything else fails at once.
 * A response over :data:`MAX_BODY_BYTES` is refused while it is being read.
 """
 
@@ -32,7 +33,6 @@ from urllib.parse import urlsplit
 
 import httpx2
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
-from tenacity import RetryCallState, Retrying, retry_if_result, stop_after_attempt
 
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -40,11 +40,17 @@ from app.core.http import (
     ResponseTooLargeError,
     UrlNotAllowedError,
     check_url,
-    exponential_backoff,
     read_capped,
     retry_after_seconds,
 )
 from app.core.redaction import redact_text, redact_url
+from app.core.retry import (
+    CONNECTION_ERRORS,
+    RetryableError,
+    RetryPolicy,
+    TimeLimit,
+    call_with_retries,
+)
 from app.research.replay import replay_transport
 
 logger = logging.getLogger("app.research.fred")
@@ -60,8 +66,15 @@ MAX_PAGE_LIMIT: Final = 100_000
 #: Hard cap on pages per call (defensive: a misbehaving ``count`` must not loop forever).
 MAX_PAGES: Final = 1_000
 MISSING_VALUE: Final = "."
-MAX_RETRY_AFTER_SECONDS: Final = 30.0
-BACKOFF_BASE_SECONDS: Final = 2.0
+#: Same numbers as the defaults of the ``fred_*`` settings.
+DEFAULT_RETRY: Final = RetryPolicy(
+    max_attempts=3,
+    backoff_seconds=2.0,
+    backoff_multiplier=2.0,
+    max_backoff_seconds=30.0,
+    time_limit_seconds=75.0,
+    accept_shorter_retry_after=True,
+)
 #: Decompressed size. A full page (100,000 observations of about 100 bytes) is near 10 MB.
 MAX_BODY_BYTES: Final = 32 * 1024 * 1024
 FRED_SERIES_PAGE: Final = "https://fred.stlouisfed.org/series/{series_id}"
@@ -249,25 +262,20 @@ class _Reply:
     retry_after: float | None
     body: bytes
 
-    @property
-    def retryable(self) -> bool:
-        return self.status == 429 or self.status >= 500
 
+class _FredRetryableError(RetryableError):
+    """Carries the error to raise when no attempt is left."""
 
-def _last_reply(state: RetryCallState) -> _Reply:
-    assert state.outcome is not None  # noqa: S101 - only called after an attempt
-    reply: _Reply = state.outcome.result()
-    return reply
-
-
-def _retry_delay(state: RetryCallState) -> float:
-    """``Retry-After`` when FRED sends it (even if shorter), else our own backoff; both capped."""
-    hinted = _last_reply(state).retry_after
-    if hinted is not None:
-        return min(hinted, MAX_RETRY_AFTER_SECONDS)
-    return exponential_backoff(
-        state.attempt_number, base=BACKOFF_BASE_SECONDS, cap=MAX_RETRY_AFTER_SECONDS
-    )
+    def __init__(
+        self,
+        safe_url: str,
+        error: FredError,
+        *,
+        status: int | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(safe_url, status=status, retry_after=retry_after)
+        self.error = error
 
 
 class FredClient:
@@ -281,8 +289,9 @@ class FredClient:
         http: httpx2.Client | None = None,
         timeout: float = 15.0,
         page_limit: int = MAX_PAGE_LIMIT,
-        max_retries: int = 2,
+        retry: RetryPolicy = DEFAULT_RETRY,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         key = api_key.get_secret_value() if isinstance(api_key, SecretStr) else api_key
         if not key or not key.strip():
@@ -292,8 +301,11 @@ class FredClient:
         self._key = key.strip()
         self._base_url = validate_base_url(base_url)
         self._page_limit = page_limit
-        self._max_retries = max(0, max_retries)
+        self._timeout = timeout
+        self._retry = retry
         self._sleep = sleep
+        self._clock = clock
+        self._shared_limit: TimeLimit | None = None
         self._owns_http = http is None
         self._http = http or httpx2.Client(timeout=timeout)
         self._http.follow_redirects = False
@@ -316,6 +328,15 @@ class FredClient:
     def redact(self, text: str) -> str:
         """Mask the API key (as a query parameter or a literal) in ``text``."""
         return redact_text(redact_url(text), {self._key})
+
+    @contextmanager
+    def shared_time_limit(self) -> Iterator[None]:
+        """The requests made inside share one time limit for retries, instead of one each."""
+        self._shared_limit = TimeLimit(self._retry.time_limit_seconds, self._clock)
+        try:
+            yield
+        finally:
+            self._shared_limit = None
 
     # --- public API ---
 
@@ -405,16 +426,23 @@ class FredClient:
     # --- transport ---
 
     def _get_json(self, path: str, params: dict[str, str | int]) -> Any:
-        retrying = Retrying(
-            # Only replies are retried: an exception (e.g. a connection error) is raised at once.
-            retry=retry_if_result(lambda reply: reply.retryable),
-            stop=stop_after_attempt(self._max_retries + 1),
-            wait=_retry_delay,
-            sleep=self._sleep,
-            retry_error_callback=_last_reply,  # out of attempts: report the last reply
-        )
+        limit = self._shared_limit or TimeLimit(self._retry.time_limit_seconds, self._clock)
         query = {**params, "api_key": self._key, "file_type": "json"}
-        reply = retrying(self._send, f"{self._base_url}/{path}", query)
+        url = f"{self._base_url}/{path}"
+        failure: FredError | None = None
+        try:
+            reply = call_with_retries(
+                lambda number: self._send(url, query, limit.request_timeout(number, self._timeout)),
+                policy=self._retry,
+                limit=limit,
+                sleep=self._sleep,
+                logger=logger,
+                event="fred_retry",
+            )
+        except _FredRetryableError as exc:
+            failure = exc.error
+        if failure is not None:  # raised here, so that no other exception is attached to it
+            raise failure from None
         if reply.status != 200:
             raise self._error_for(reply)
         try:
@@ -422,13 +450,18 @@ class FredClient:
         except ValueError:
             raise FredResponseError() from None
 
-    def _send(self, url: str, query: dict[str, str | int]) -> _Reply:
-        request = self._http.build_request("GET", url, params=query)
+    def _send(self, url: str, query: dict[str, str | int], timeout: float) -> _Reply:
+        """One request; :class:`_FredRetryableError` when it may be tried again."""
+        request = self._http.build_request("GET", url, params=query, timeout=timeout)
         try:
             check_url(str(request.url), {FRED_HOST})
         except UrlNotAllowedError:
             raise FredRequestError("FRED host is not allowlisted.") from None
         safe_url = self.redact(str(request.url))
+        response: httpx2.Response | None = None
+        body = b""
+        error: FredError | None = None
+        lost = False
         try:
             response = self._http.send(request, stream=True, follow_redirects=False)
             try:
@@ -437,16 +470,29 @@ class FredClient:
                 response.close()
         except ResponseTooLargeError:
             logger.warning("fred_response_too_large", extra={"url": safe_url})
-            if response.status_code == 200:
-                raise FredResponseError("The FRED response is too large.") from None
-            body = b""  # an error reply: its status says enough
+            error = FredResponseError("The FRED response is too large.")
         except httpx2.HTTPError as exc:
             logger.warning(
                 "fred_request_failed", extra={"url": safe_url, "exc_type": type(exc).__name__}
             )
-            raise FredUnavailableError() from None
-        logger.info("fred_request", extra={"url": safe_url, "status": response.status_code})
-        return _Reply(response.status_code, retry_after_seconds(response), body)
+            error = FredUnavailableError()
+            lost = isinstance(exc, CONNECTION_ERRORS)
+        # Raised outside the ``except`` blocks: the httpx2 error, which quotes the URL, must not
+        # stay attached as context.
+        if error is not None and (response is None or response.status_code == 200):
+            if lost:
+                raise _FredRetryableError(safe_url, error)
+            raise error
+        assert response is not None  # noqa: S101 - without a response there is an error
+        # An error reply without a readable body goes on: its status says enough.
+        status = response.status_code
+        logger.info("fred_request", extra={"url": safe_url, "status": status})
+        reply = _Reply(status, retry_after_seconds(response), body)
+        if status == 429 or status >= 500:
+            raise _FredRetryableError(
+                safe_url, self._error_for(reply), status=status, retry_after=reply.retry_after
+            )
+        return reply
 
     @staticmethod
     def _error_for(reply: _Reply) -> FredError:
@@ -479,12 +525,20 @@ class FredClient:
 def build_fred_client(settings: Settings) -> Iterator[FredClient]:
     """The configured client, on the offline replay when set. Raises :class:`FredDisabledError`
     without an API key."""
+    retry = RetryPolicy(
+        max_attempts=settings.fred_max_attempts,
+        backoff_seconds=settings.fred_backoff_seconds,
+        backoff_multiplier=settings.fred_backoff_multiplier,
+        max_backoff_seconds=settings.fred_backoff_max_seconds,
+        time_limit_seconds=settings.fred_retry_time_limit_seconds,
+        accept_shorter_retry_after=True,
+    )
     if settings.fred_api_key is None:
         raise FredDisabledError
     transport = replay_transport(settings.public_replay_dir)
     http = httpx2.Client(transport=transport, timeout=15.0) if transport is not None else None
     try:
-        with FredClient(settings.fred_api_key, http=http) as client:
+        with FredClient(settings.fred_api_key, http=http, retry=retry) as client:
             yield client
     finally:
         if http is not None:

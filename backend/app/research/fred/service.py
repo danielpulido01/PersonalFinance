@@ -57,11 +57,13 @@ def fetch_series(
     realtime_start: date | None = None,
     realtime_end: date | None = None,
 ) -> tuple[SeriesMetadata, list[Observation]]:
-    """Network part of a sync (call outside any DB transaction)."""
-    metadata = client.get_series(series_id)
-    observations = client.get_observations(
-        metadata.series_id, start, end, realtime_start=realtime_start, realtime_end=realtime_end
-    )
+    """Network part of a sync (call outside any DB transaction). The first call that fails ends
+    it, and all calls share one time limit for retries: a sync runs inside a web request."""
+    with client.shared_time_limit():
+        metadata = client.get_series(series_id)
+        observations = client.get_observations(
+            metadata.series_id, start, end, realtime_start=realtime_start, realtime_end=realtime_end
+        )
     return metadata, observations
 
 

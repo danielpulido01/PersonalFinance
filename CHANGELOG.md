@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
   "Uncategorized only" leaves them out.
 - `compose.yaml` passes the documented settings from `.env` to the API and the worker. Before, most
   of them had no effect in Docker. `.env.example` lists the ones that need an override file.
+- A FRED sync tries again after a connection error or a broken reply, up to twice. The number of
+  retries, the waits and a time limit are now settings for FRED and SEC (`WI_FRED_*`, `WI_SEC_*`; see
+  the runbook).
 - API: the portfolio coverage and missing inputs are typed. A missing exchange rate is now
   `kind: "fx_rate"` with `currency_pair` and `date` in the portfolio responses too (it was `fx` with
   `pair` and `as_of`), and a finance missing input only has the fields of its kind.
