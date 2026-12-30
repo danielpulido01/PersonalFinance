@@ -1,0 +1,29 @@
+name: Agent review
+
+# Keeps the verdict of the `pr-reviewer` agent (status `agent-review`) when a push does not change
+# what the pull request does, such as an update from `main`. The agent records the verdict itself.
+# This job holds a write token: it runs the script of `main`, never the code of the pull request.
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions: {}
+
+jobs:
+  carry-verdict:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Keep the verdict if the changes are the same
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: python3 backend/scripts/agent_review.py carry "$BEFORE" "$AFTER"
