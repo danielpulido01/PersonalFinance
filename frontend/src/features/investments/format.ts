@@ -3,7 +3,7 @@ import type { DecimalString } from "../../shared/format/money";
 import type { RangePreset } from "../../shared/dateRange";
 import { isoDate } from "../../shared/format/dates";
 import { reasonLabel } from "../../shared/format/reasons";
-import type { Holding, TwrMetric } from "./api";
+import type { Holding, HoldingsReport, TwrMetric } from "./api";
 
 /** The text for a portfolio reason or quality code. */
 export function portfolioReason(code: string | null | undefined): string {
@@ -35,6 +35,18 @@ export function holdingBadges(h: Holding): string[] {
   }
   for (const flag of h.quality) out.push(portfolioReason(flag));
   return [...new Set(out)];
+}
+
+/** Why a portfolio value is partial, or null. With a total every line has a value, but an old one. */
+export function partialText(report: HoldingsReport): string | null {
+  if (report.status !== "partial") return null;
+  if (report.total === null) return "known values only; not a complete portfolio value";
+  const flags = new Set(report.data_coverage.stale_inputs.map((s) => s.flag));
+  const old = [
+    ...(flags.has("price_stale") ? ["prices"] : []),
+    ...(flags.has("fx_stale") ? ["exchange rates"] : []),
+  ];
+  return `uses old ${old.join(" and ") || "inputs"}`;
 }
 
 export interface CashRow {

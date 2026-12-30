@@ -4537,6 +4537,7 @@
             "title": "Run Id"
           },
           "status": {
+            "description": "partial if a line has no value or uses a stale price or exchange rate",
             "enum": [
               "complete",
               "partial"

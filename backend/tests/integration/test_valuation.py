@@ -396,13 +396,16 @@ def test_stale_price_and_fx_coverage(
     assert sec["price_age_days"] == 29
     assert "quantity_unverified" in sec["quality"]  # no broker snapshot
     assert usd["data_coverage"]["lines_stale"] == 1
+    assert usd["status"] == usd["data_coverage"]["status"] == "partial"
+    assert usd["total"] == usd["data_coverage"]["total"] == "1100.00000000"  # 10 x 50 + 600
+    assert usd["missing_inputs"] == []
 
     crc = _holdings(api, "CRC", date(2097, 1, 15))  # before any position: nothing to value
     assert crc["items"] == [] and crc["status"] == "complete"
 
     rate_id = _fx(session_factory, fx_source, date(2097, 3, 30), "500")
     crc = _holdings(api, "CRC")
-    assert crc["status"] == "complete"
+    assert crc["status"] == "partial"  # the price is stale, the rate is not
     assert crc["total"] == "550000.00000000"  # (10 x 50 + 600) x 500
     sec = next(i for i in crc["items"] if i["kind"] == "security")
     assert (sec["fx_rate_date"], sec["fx_observation_ids"]) == ("2097-03-30", [str(rate_id)])
@@ -624,7 +627,39 @@ def test_net_worth_labels_a_stale_price_as_such(
     (missing,) = report["missing_inputs"]
     assert (missing["kind"], missing["reason"]) == ("market_value", "stale_price")
     assert missing["price_date"] == "2097-03-02"
-    assert _holdings(api)["status"] == "complete"  # unchanged: the two pages differ (issue #57)
+    assert _holdings(api)["status"] == "partial"  # the same rule on both pages (issue #141)
+
+
+def test_a_stale_rate_makes_net_worth_and_holdings_partial(
+    api: TestClient, book: Book, session_factory: sessionmaker[Session], fx_source: str
+) -> None:
+    _anchor_broker_cash(session_factory, book)
+    _import_prices(api, HEADER + f"2097-03-30,ISIN:{book.isin},USD,50,,SYNTHETIC-EOD\n")
+    _fx(session_factory, fx_source, date(2097, 3, 10), "500")
+    net_worth = _net_worth(api, "CRC")
+    assert net_worth["status"] == "partial"
+    assert {m["reason"] for m in net_worth["missing_inputs"]} == {"stale"}
+    holdings = _holdings(api, "CRC")
+    assert holdings["status"] == "partial"
+    assert holdings["total"] == "562500.00000000"  # (10 x 50 + 625) x 500
+    assert {f["flag"] for f in holdings["data_coverage"]["stale_inputs"]} == {"fx_stale"}
+    # The performance report says the same about that valuation and keeps its value.
+    performance = api.get(
+        f"{V1}/portfolio/performance",
+        params={"start": "2097-03-30", "end": AS_OF.isoformat(), "currency": "CRC"},
+    ).json()
+    assert performance["end_value"]["status"] == "partial"
+    assert performance["data_coverage"]["end_valuation"] == "partial"
+    assert performance["end_value"]["value"] == "562500.00000000"
+    assert performance["absolute_gain"]["value"] == "0.00000000"
+    # A stored run keeps the status and the total it was calculated with.
+    created = api.post(
+        f"{V1}/portfolio/valuations", json={"as_of": AS_OF.isoformat(), "currency": "CRC"}
+    ).json()
+    run = api.get(f"{V1}/portfolio/valuations/{created['run_id']}").json()
+    assert (run["status"], run["coverage"]["status"]) == ("partial", "partial")
+    assert run["coverage"]["total"] == "562500.00000000"
+    assert run["policy_version"] == "valuation-v2"
 
 
 def test_net_worth_with_a_holding_but_no_fx_rate(

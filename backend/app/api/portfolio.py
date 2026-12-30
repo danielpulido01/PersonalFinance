@@ -76,7 +76,9 @@ class HoldingsRead(BaseModel):
     as_of: date
     report_currency: str
     calculation_version: str
-    status: Literal["complete", "partial"]
+    status: Literal["complete", "partial"] = Field(
+        description="partial if a line has no value or uses a stale price or exchange rate"
+    )
     input_manifest_hash: str
     known_total: MoneyStr
     known_holdings: MoneyStr

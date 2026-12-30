@@ -8,8 +8,10 @@ rounded to 10 dp, money to 8 dp, FIFO within account/instrument, trade-date refe
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
+
+import pytest
 
 from app.market_data.fx import USD_CRC, FxObservation
 from app.market_data.models import PriceKind
@@ -296,6 +298,65 @@ def test_s4_commission_in_another_currency_uses_its_own_rate() -> None:
     )
     fifo = run_fifo([t], "USD", [usd_crc(D(2026, 1, 5), "500")])
     assert fifo.positions[(SEC, SYNA)].basis == Decimal("1005.20000000")
+
+
+# ------------------------------------------------------------- stale start and end valuations
+#
+# Both valuations have a value for every line, from a price and a USD/CRC rate that are too old.
+#   V(start) = 10 x 100 x 500 = 500 000 CRC; V(end) = 10 x 120 x 500 = 600 000 CRC
+#   gain = 100 000; Modified Dietz = 100 000 / 500 000 = 0.2
+#   unrealized = 600 000 - 10 x 90 x 500 = 150 000
+# Exact TWR needs fresh valuations, so it stays unavailable.
+@pytest.mark.parametrize("stale_price", [True, False])
+@pytest.mark.parametrize("stale_rate", [True, False])
+def test_stale_valuations_are_partial_and_keep_the_figures(
+    stale_price: bool, stale_rate: bool
+) -> None:
+    start, end = D(2026, 1, 31), D(2026, 2, 28)
+    buy_day = D(2026, 1, 5)
+
+    def valuation(day: date, close: str) -> ValuationResult:
+        old = day - timedelta(days=10)
+        return value_portfolio(
+            ValuationInputs(
+                as_of=day,
+                reporting_currency="CRC",
+                positions=[PositionInput(SEC, SYNA, Decimal(10), symbol="SYNA")],
+                cash=[],
+                prices=[price(old if stale_price else day, close)],
+                fx=[usd_crc(old if stale_rate else day, "500")],
+            )
+        )
+
+    first, last = valuation(start, "100"), valuation(end, "120")
+    r = compute_performance(
+        PerformanceInputs(
+            start=start,
+            end=end,
+            reporting_currency="CRC",
+            start_valuation=first,
+            end_valuation=last,
+            flow_valuations={},
+            entries=[],
+            trades=[buy(buy_day, "10", "900")],
+            fx=[usd_crc(buy_day, "500")],
+        )
+    )
+    stale = stale_price or stale_rate
+    assert (r.start_point.value, r.end_point.value) == (Decimal(500000), Decimal(600000))
+    assert (r.start_point.reason, r.end_point.reason) == (None, None)
+    assert r.gain.status == "available" and r.gain.value == Decimal(100000)
+    assert r.modified_dietz.value == Decimal("0.2")
+    assert r.unrealized.value == Decimal(150000)
+    assert r.allocation.coverage == "complete"
+    assert r.allocation.denominator == Decimal(600000)
+    assert r.twr.value == (None if stale else Decimal("0.2"))
+    assert r.twr.reason == ("start_valuation_incomplete" if stale else None)
+
+    # The same status as the holdings report gives for that valuation.
+    expected = "partial" if stale else "complete"
+    assert (first.status, last.status) == (expected, expected)
+    assert (r.coverage().start_valuation, r.coverage().end_valuation) == (expected, expected)
 
 
 # ------------------------------------------------------------- scenario 5: partial coverage

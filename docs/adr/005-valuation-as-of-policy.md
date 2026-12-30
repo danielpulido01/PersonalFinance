@@ -11,7 +11,7 @@ price as zero gives numbers that look precise and are wrong.
 
 ## Decision
 
-Policy `valuation-v1` (`app/portfolio/valuation.py`, `app/market_data/prices.py`,
+Policy `valuation-v2` (`app/portfolio/valuation.py`, `app/market_data/prices.py`,
 `app/market_data/fx.py`):
 
 * **Quantity**: the latest broker position snapshot dated on or before `as_of`, rolled forward by
@@ -24,7 +24,8 @@ Policy `valuation-v1` (`app/portfolio/valuation.py`, `app/market_data/prices.py`
 * **FX**: the reference rate as of `as_of` (ADR 007).
 * **Staleness**: an input older than the threshold (5 calendar days by default for prices and
   FX, configurable per request) is `stale`. No market calendar is assumed; the actual quote date
-  is always reported.
+  is always reported. A stale input is used, and the report that uses it is `partial` (since
+  `valuation-v2`; before, holdings stayed `complete` and only flagged the line).
 * **Missing is never zero**: an unpriced line has `value = null` with a reason, totals sum only
   the known values and are labeled `partial`, and the coverage says what is missing.
 * Every run records its policy version and an input manifest hash, and can be persisted as a

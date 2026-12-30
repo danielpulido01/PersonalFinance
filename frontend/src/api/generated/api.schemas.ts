@@ -952,6 +952,9 @@ export interface StagedRowPage {
   next_cursor: string | null;
 }
 
+/**
+ * partial if a line has no value or uses a stale price or exchange rate
+ */
 export type HoldingsReadStatus = "complete" | "partial";
 export interface FlaggedLine {
   account_id: string;
@@ -1055,6 +1058,7 @@ export interface HoldingsRead {
   missing_inputs: (MissingPrice | MissingFxRate)[];
   report_currency: string;
   run_id?: string | null;
+  /** partial if a line has no value or uses a stale price or exchange rate */
   status: HoldingsReadStatus;
   /** Null unless every line is valued */
   total: string | null;

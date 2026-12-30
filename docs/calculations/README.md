@@ -19,7 +19,7 @@ module docstrings are the authoritative detail.
 | Presentation | 2 dp `ROUND_HALF_EVEN`, only at the output edge. The API sends decimal strings; the UI formats strings and never converts money to `number` |
 | Unknown | `null` plus a reason, never zero. A total over partly unknown items sums the known values and is labeled `partial` |
 | Sign (ledger) | debit-positive, credit-negative. Assets held > 0, liabilities owed < 0, income < 0, expense > 0 |
-| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v1`, `portfolio-analytics-v2`, `fifo-2026.1`) |
+| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v2`, `portfolio-analytics-v2`, `fifo-2026.1`) |
 
 ### Report envelope
 
@@ -86,7 +86,7 @@ before this shape are not rewritten; they are translated when read.
 | Opening anchor | cash-like accounts (checking, savings, cash, card, loan, broker cash) need a booked opening balance on or before `as_of`; without it the movement sum is shown but `reporting_value = null` (`missing_opening_balance`) and the total is partial |
 | Converted balance | native balance x reference rate as of `as_of` |
 | Brokerage | `broker_security` carrying accounts are never added at cost. The holdings of the portfolio valuation (below) replace it, summed per account and price currency (`app/portfolio/market_values.py`). A holding without a price is listed in `missing_inputs`, never 0: the item is `market_value_unavailable` and the total partial. An account whose holdings were all sold is 0. Broker cash counts once, at its ledger balance |
-| Stale price | the last price is used, the item is `stale_price` and the total partial. The holdings report stays `complete` in that case and only flags the line |
+| Stale price | the last price is used, the item is `stale_price` and the total partial. The holdings report is `partial` too (see Market value) |
 | Suspense | included so the total matches the ledger, flagged `unreconciled` (report partial) |
 | Transfer clearing | included, labeled `in_transit` |
 | Debts | sum of signed liability balances (<= 0 when owed) |
@@ -143,8 +143,10 @@ cash ledger balance is compared with reported ending cash. Missing inputs: `unve
 `market value = quantity x unadjusted close (latest <= as_of) x reference FX (as_of)`.
 Quantity = latest broker snapshot `<= as_of` rolled forward by later posted movements. A broker
 snapshot mark is used when more recent than the imported price (tie: imported price wins).
-Stale after 5 calendar days (prices and FX). Missing price or FX: line value `null`, coverage
-partial.
+Stale after 5 calendar days (prices and FX). Missing price or FX: line value `null`, no `total`,
+status `partial`. A stale price or rate is used, so the line and the `total` keep their value, and
+the status is `partial` too. Runs stored under `valuation-v1` were `complete` in that case and keep
+that status.
 
 ### Allocation (`app/portfolio/analytics/allocation.py`)
 
@@ -174,8 +176,8 @@ post-flow value; the pre-flow value is `V(d) - F(d)`.
 
 | Metric | Formula | Available when |
 |---|---|---|
-| Absolute gain | `V(end) - V(start) - sum(external flows in (start, end])` | complete valuations at start and end, all flow amounts known |
-| Exact TWR | `prod(1 + r_i) - 1`, `r_i = (V(d_i) - F(d_i)) / V(d_{i-1}) - 1`, last sub-period ends at `V(end)` | complete and fresh valuations at start, end and every flow date, at most a bounded number of flow dates |
+| Absolute gain | `V(end) - V(start) - sum(external flows in (start, end])` | every line valued at start and end (stale or not), all flow amounts known |
+| Exact TWR | `prod(1 + r_i) - 1`, `r_i = (V(d_i) - F(d_i)) / V(d_{i-1}) - 1`, last sub-period ends at `V(end)` | every line valued with fresh inputs at start, end and every flow date, at most a bounded number of flow dates |
 | Modified Dietz (approximation, always labeled) | `(V_end - V_start - sum F_i) / (V_start + sum w_i F_i)`, `w_i = (end - d_i) / (end - start)` in calendar days | denominator > 0 |
 
 No interpolation and no daily approximation: if exact TWR cannot be computed it is unavailable
@@ -227,3 +229,5 @@ MWR/XIRR, volatility, drawdown and benchmarks are deferred (WI-S03).
 * Net worth and the holdings report can pick a different FX rate in one rare case: when the newest
   stored rate is unusable (a buy without its sell), net worth goes back to any older rate and labels
   it stale, while the valuation only looks 31 days further back and may report the rate missing.
+* The status of the performance report does not look at the age of the rates of single flows and FIFO
+  trades. A flow with a stale rate is only marked (`fx_stale`).

@@ -88,7 +88,7 @@ export const CASH_CRC = holding({
 });
 
 const COVERAGE: HoldingsReport["data_coverage"] = {
-  policy_version: "valuation-v1",
+  policy_version: "valuation-v2",
   status: "complete",
   lines_total: 4,
   lines_valued: 4,
@@ -107,7 +107,7 @@ export function holdings(over: Partial<HoldingsReport> = {}): HoldingsReport {
   return {
     as_of: "2026-03-31",
     report_currency: "USD",
-    calculation_version: "valuation-v1",
+    calculation_version: "valuation-v2",
     status: "complete",
     input_manifest_hash: "synthetic-hash",
     known_total: "1100.00000000",
@@ -120,6 +120,25 @@ export function holdings(over: Partial<HoldingsReport> = {}): HoldingsReport {
     run_id: null,
     ...over,
   };
+}
+
+/** Every line has a value, but one is old: partial valuation with a total. */
+export function staleHoldings(flags: string[]): HoldingsReport {
+  return holdings({
+    status: "partial",
+    data_coverage: {
+      ...COVERAGE,
+      status: "partial",
+      lines_stale: 1,
+      stale_inputs: flags.map((flag) => ({ account_id: BROKER_ID, instrument_id: INST_B, flag })),
+    },
+    items: [
+      holding({}),
+      { ...SEC_B_EUR, status: "stale", quality: flags, quality_reason: flags[0] ?? null },
+      CASH_USD,
+      CASH_CRC,
+    ],
+  });
 }
 
 /** One security has no price: partial valuation, no total. */
