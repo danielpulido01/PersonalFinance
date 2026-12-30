@@ -8,7 +8,7 @@ from typing import Final, Literal
 from app.core.money import DECIMAL_CONTEXT
 
 #: ``calculation_version`` of the performance envelope.
-CALCULATION_VERSION: Final = "portfolio-analytics-v2"
+CALCULATION_VERSION: Final = "portfolio-analytics-v3"
 
 #: Returns and weights are decimal fractions (``0.05`` = 5 %) at this scale.
 RATIO_QUANTUM: Final = Decimal("0.0000000001")

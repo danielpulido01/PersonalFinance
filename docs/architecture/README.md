@@ -148,5 +148,5 @@ pure functions compute, and the envelope records exactly which inputs were used
 * Every private query is scoped by the server-side workspace (`CurrentWorkspace.id`),
   backed by composite workspace foreign keys.
 * Logs: JSON, request/job ids, codes and counts only; secrets redacted.
-* Versioned policies travel with results: `ledger-2026.1`, `finance-v1`, `valuation-v2`,
-  `portfolio-analytics-v2`, `fifo-2026.1`, `keywords-v1`, retrieval `r1:x1-c1500-o200`.
+* Versioned policies travel with results: `ledger-2026.1`, `finance-v2`, `valuation-v3`,
+  `portfolio-analytics-v3`, `fifo-2026.1`, `keywords-v1`, retrieval `r1:x1-c1500-o200`.

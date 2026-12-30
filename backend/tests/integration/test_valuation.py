@@ -659,7 +659,7 @@ def test_a_stale_rate_makes_net_worth_and_holdings_partial(
     run = api.get(f"{V1}/portfolio/valuations/{created['run_id']}").json()
     assert (run["status"], run["coverage"]["status"]) == ("partial", "partial")
     assert run["coverage"]["total"] == "562500.00000000"
-    assert run["policy_version"] == "valuation-v2"
+    assert run["policy_version"] == "valuation-v3"
 
 
 def test_net_worth_with_a_holding_but_no_fx_rate(

@@ -1247,7 +1247,7 @@
             "type": "string"
           },
           "calculation_version": {
-            "default": "finance-v1",
+            "default": "finance-v2",
             "title": "Calculation Version",
             "type": "string"
           },
@@ -7610,7 +7610,7 @@
             "type": "string"
           },
           "calculation_version": {
-            "default": "finance-v1",
+            "default": "finance-v2",
             "title": "Calculation Version",
             "type": "string"
           },
@@ -15058,7 +15058,7 @@
     },
     "/api/v1/market-data/fx": {
       "get": {
-        "description": "Observations in ``[start, end]`` and the labeled as-of rates on ``end``.\n\n``source`` restricts both to one source attribution (default: every source; ties on the\nas-of date resolve by stored orientation, then source name).",
+        "description": "Observations in ``[start, end]`` and the labeled as-of rates on ``end``.\n\n``source`` restricts both to one source attribution (default: every source; on the as-of\ndate ``reference`` wins over ``mid`` and ``mid`` over the buy/sell midpoint, then the stored\norientation, then the source name).",
         "operationId": "getFxRates",
         "parameters": [
           {

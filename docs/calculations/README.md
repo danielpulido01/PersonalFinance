@@ -19,7 +19,7 @@ module docstrings are the authoritative detail.
 | Presentation | 2 dp `ROUND_HALF_EVEN`, only at the output edge. The API sends decimal strings; the UI formats strings and never converts money to `number` |
 | Unknown | `null` plus a reason, never zero. A total over partly unknown items sums the known values and is labeled `partial` |
 | Sign (ledger) | debit-positive, credit-negative. Assets held > 0, liabilities owed < 0, income < 0, expense > 0 |
-| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v1`, `valuation-v2`, `portfolio-analytics-v2`, `fifo-2026.1`) |
+| Versioning | each result carries its policy version (`ledger-2026.1`, `finance-v2`, `valuation-v3`, `portfolio-analytics-v3`, `fifo-2026.1`) |
 
 ### Report envelope
 
@@ -44,8 +44,10 @@ before this shape are not rewritten; they are translated when read.
 * `BASE -> QUOTE`: `amount x rate`. `QUOTE -> BASE`: `amount / rate` (division by the source
   rate; an inverse is derived and labeled, never stored).
 * Same currency: factor 1, no observation needed.
-* **Reference** rates (`reference` > `mid` > midpoint of same-source `buy`/`sell` on a date) and
-  **actual** executed rates are separate bases and never mixed in one lookup.
+* **Reference** rates and **actual** executed rates are separate bases and never mixed in one
+  lookup. When several sources publish a rate for the newest day, `reference` wins over
+  `mid`, and `mid` over the midpoint of same-source `buy`/`sell`; ties go to the pair stored in the
+  requested direction, then to the first source name.
 * **As-of**: latest observation with `rate_date <= date`; only the highest revision per
   `(pair, date, source, kind)` counts. Future observations are never used (`only_future`).
 * **Stale**: `as_of - rate_date > WI_FX_STALE_AFTER_DAYS` (default 5 calendar days).
@@ -61,8 +63,8 @@ before this shape are not rewritten; they are translated when read.
   A report in the book currency uses that stored amount; any other report currency uses the
   reference rate on the posting date (flows) or on `as_of` (balances, valuations).
 * **Ledger selections** (the fallback rate of an opening anchor, the plausibility check of a
-  cross-currency transfer) take one stored rate: newest day first, then `reference` before `mid`.
-  There is no midpoint, because that is not one stored rate.
+  cross-currency transfer) take one stored rate in the same order, without the midpoint, because that
+  is not one stored rate.
 * **Executed conversion**: gross rate = `quote amount / base amount`; the effective rate includes
   fees. Recorded as `actual` executions, never as reference rates.
 
