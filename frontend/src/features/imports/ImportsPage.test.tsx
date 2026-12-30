@@ -103,7 +103,7 @@ describe("Imports wizard: upload", () => {
     const body = await upload?.formData();
     expect(body?.get("account_id")).toBe(ACCOUNT_ID);
     expect(body?.get("profile_id")).toBe(PROFILE_ID);
-    expect((body?.get("file") as File).name).toBe("synthetic.csv");
+    expect((body?.get("file") as File | undefined)?.name).toBe("synthetic.csv");
 
     // Polling picks up the parsed batch and loads the staged rows.
     expect(await screen.findByTestId("row-1", {}, { timeout: 4000 })).toBeInTheDocument();
