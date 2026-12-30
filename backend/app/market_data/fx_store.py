@@ -252,8 +252,9 @@ def load_reference_fx_by_day(
 def latest_stored_reference(
     session: Session, pair: CurrencyPair, day: date, *, since: date | None = None
 ) -> FxRate | None:
-    """The one stored rate the ledger may refer to: newest day first, then ``reference`` before
-    ``mid`` (ADR 007), the ``pair`` orientation, the highest revision and the source name.
+    """The one stored rate the ledger may refer to, in the order of the report lookup
+    (:func:`app.market_data.fx.lookup_rate`, ADR 007): newest day, ``reference`` before ``mid``,
+    the ``pair`` orientation, the source name, and the highest revision of that source.
 
     Unlike the report lookup there is no ``buy``/``sell`` midpoint: that is not one stored row.
     """
@@ -269,8 +270,8 @@ def latest_stored_reference(
             FxRate.rate_date.desc(),
             (FxRate.price_kind == PriceKind.REFERENCE).desc(),
             (FxRate.base_currency == pair.base).desc(),
+            FxRate.source.collate("C"),  # code point order, like Python
             FxRate.revision.desc(),
-            FxRate.source,
         ).limit(1)
     ).first()
 
