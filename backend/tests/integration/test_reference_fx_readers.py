@@ -461,7 +461,7 @@ def test_every_path_picks_the_same_rate_of_two_sources(
     _rate(s, -1, REF, "300")  # an older day never wins
     _rate(s, 0, ACTUAL, "470")
     _trade(s, book, 0, "buy", 2, -20)
-    _trade(s, book, 0, "sell", 1, 15)
+    _trade(s, book, 1, "sell", 1, 15)  # a day later: the order within one day is not fixed here
 
     assert _anchor(s) == expected
     assert _outcomes(s, book) == _all("500")
