@@ -12,7 +12,6 @@ only: it also runs on the system Python.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -30,21 +29,21 @@ def run(*command: str, stdin: bytes | None = None) -> bytes:
     return result.stdout
 
 
-def fingerprint(diff: bytes) -> str:
-    """Identifies the changes of a diff, wherever its lines have moved to in the files."""
-    kept = []
-    for line in diff.split(b"\n"):
-        if line.startswith(b"index "):
-            continue
-        kept.append(b"@@" if line.startswith(b"@@ ") else line)
-    return hashlib.sha256(b"\n".join(kept)).hexdigest()
+def same_changes(before: str, after: str) -> bool:
+    """Whether ``after`` is ``before`` plus updates from ``main``, and nothing else.
 
-
-def changes(commit: str) -> str:
-    """The fingerprint of what ``commit`` adds to ``main``."""
-    start = run("git", "merge-base", BASE, commit).decode().strip()
-    options = ("--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-color")
-    return fingerprint(run("git", "diff", *options, start, commit))
+    True when merging the ``main`` that ``after`` builds on into ``before`` gives the same files.
+    """
+    base = run("git", "merge-base", BASE, after).decode().strip()
+    merge = subprocess.run(  # noqa: S603
+        ["git", "merge-tree", "--write-tree", before, base],  # noqa: S607
+        capture_output=True,
+        check=False,
+    )
+    if merge.returncode > 1:
+        raise SystemExit(f"git merge-tree: {merge.stderr.decode(errors='replace')}")
+    tree = run("git", "rev-parse", f"{after}^{{tree}}").decode().strip()
+    return merge.returncode == 0 and merge.stdout.decode().strip() == tree
 
 
 def fetch(*commits: str) -> None:
@@ -76,7 +75,7 @@ def record(number: int, verdict: str, commit: str, summary: str) -> str:
         raise SystemExit("Pass the summary of the review on stdin.")
     head = json.loads(run("gh", "pr", "view", str(number), "--json", "headRefOid"))["headRefOid"]
     fetch(head)
-    if commit != head and changes(commit) != changes(head):
+    if not same_changes(commit, head):
         raise SystemExit(f"The pull request changed: review {head} before you record a verdict.")
     comment = f"**Agent review: {verdict}** ({commit[:7]})\n\n{summary.strip()}\n"
     run("gh", "pr", "comment", str(number), "--body-file", "-", stdin=comment.encode())
@@ -85,11 +84,13 @@ def record(number: int, verdict: str, commit: str, summary: str) -> str:
 
 
 def carry(before: str, after: str) -> str:
+    if verdict_on(after) is not None:
+        return f"{after[:7]} already has a verdict."
     state = verdict_on(before)
     if state is None:
         return f"{before[:7]} was not reviewed."
     fetch(before, after)
-    if changes(before) != changes(after):
+    if not same_changes(before, after):
         return f"The changes differ from {before[:7]}: a new review is needed."
     post_status(after, state)
     return f"Kept the verdict of {before[:7]}: {state}."

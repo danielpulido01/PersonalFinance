@@ -146,6 +146,48 @@ def test_a_new_change_needs_a_new_review(repo: Repo, content: bytes) -> None:
     assert after not in repo.statuses
 
 
+def test_the_same_edit_in_another_place_needs_a_new_review(repo: Repo) -> None:
+    body = ["    rows = load()", "    total = add(rows)", "    return total", "", ""]
+    negated = [line.replace("add(", "-add(") for line in body]
+    repo.change_main("b.py", ["def deposits():", *body, "def withdrawals():", *body])
+    repo.update_branch()
+    repo.write("b.py", ["def deposits():", *body, "def withdrawals():", *negated])
+    before = repo.commit()
+    repo.statuses[before] = "success"
+    repo.write("b.py", ["def deposits():", *negated, "def withdrawals():", *body])
+    after = repo.commit()
+    agent_review.carry(before, after)
+    assert after not in repo.statuses
+
+
+def test_a_conflict_with_main_needs_a_new_review(repo: Repo) -> None:
+    before = repo.head
+    repo.statuses[before] = "success"
+    repo.change_main("a.txt", [*LINES[:30], "main", *LINES[31:]])
+    repo.git("merge", "-q", "--no-edit", "-X", "ours", "main")
+    agent_review.carry(before, repo.git("rev-parse", "HEAD"))
+    assert list(repo.statuses) == [before]
+
+
+def test_a_rebase_keeps_the_verdict(repo: Repo) -> None:
+    before = repo.head
+    repo.statuses[before] = "success"
+    repo.change_main("other.txt", ["other"])
+    repo.git("rebase", "-q", "main")
+    after = repo.git("rev-parse", "HEAD")
+    agent_review.carry(before, after)
+    assert repo.statuses[after] == "success"
+
+
+def test_a_newer_verdict_is_not_replaced(repo: Repo) -> None:
+    before = repo.head
+    repo.change_main("other.txt", ["other"])
+    after = repo.update_branch()
+    repo.statuses |= {before: "success", after: "failure"}
+    agent_review.carry(before, after)
+    assert repo.statuses[after] == "failure"
+
+
 def test_nothing_is_kept_without_a_review(repo: Repo) -> None:
     before = repo.head
     repo.change_main("other.txt", ["other"])

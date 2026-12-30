@@ -87,6 +87,8 @@ def test_the_generated_paths_exist(path: str) -> None:
         "git commit -nm x",
         "git add . && git -C sub commit -an",
         "FOO=1 git push --no-verify",
+        "if true; then git commit --no-verify -m x; fi",
+        "# it's done\ngit commit --no-verify -m x",
         "git -c core.hooksPath=/dev/null commit -m x",
         "cat <<'EOF' > note\ntext\nEOF\ngit commit -n",
     ],
@@ -141,6 +143,11 @@ def test_git_bash_paths() -> None:
         "python backend/scripts/agent_review.py record 1 pass --commit x < s.md",
         "cd backend && python -m uv run python scripts/agent_review.py record 1 pass",
         "gh api repos/o/r/statuses/abc -f state=success",
+        "GH_TOKEN=x gh api repos/o/r/statuses/abc -f state=success",
+        "if true; then gh api repos/o/r/statuses/abc -f state=success; fi",
+        "gh api repos/o/r/statuses/abc -f state=success\n# it's done",
+        "gh api repos/o/r/statuses/abc -f state=success # it's done",
+        "cd backend/scripts && python -m agent_review record 1 pass",
     ],
 )
 def test_only_the_reviewer_records_a_verdict(command: str) -> None:
@@ -152,7 +159,12 @@ def test_only_the_reviewer_records_a_verdict(command: str) -> None:
 
 
 def test_reading_about_the_verdict_is_allowed() -> None:
-    for command in ("cat backend/scripts/agent_review.py", "gh api repos/o/r/commits/x/status"):
+    for command in (
+        "cat backend/scripts/agent_review.py",
+        "gh api repos/o/r/commits/x/status",
+        "git commit -m 'Explain agent_review.py record in the README'",
+        "echo it's fine",
+    ):
         event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
         assert guard.decide(event) is None
 
