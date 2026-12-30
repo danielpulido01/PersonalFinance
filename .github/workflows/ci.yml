@@ -191,6 +191,8 @@ jobs:
 
   # Secret scanning over the full git history (not just the PR diff). Findings are redacted in
   # the log; configuration and allowlist live in .gitleaks.toml.
+  # A PR scans its own history, so a finding on one branch does not fail the PRs of the others.
+  # A push to main scans every branch.
   secret-scan:
     runs-on: ubuntu-latest
     steps:
@@ -207,7 +209,11 @@ jobs:
           rm gitleaks.tar.gz
           ./gitleaks version
       - name: Scan git history
-        run: ./gitleaks git --redact --verbose --no-banner --exit-code 1 --config .gitleaks.toml .
+        env:
+          REVISIONS: ${{ github.event_name == 'pull_request' && 'HEAD' || '--all' }}
+        run: >-
+          ./gitleaks git --redact --verbose --no-banner --exit-code 1 --config .gitleaks.toml
+          --log-opts="--full-history --diff-filter=tuxdb $REVISIONS" .
 
   compose-smoke:
     runs-on: ubuntu-latest

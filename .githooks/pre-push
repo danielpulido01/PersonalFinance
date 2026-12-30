@@ -1,0 +1,4 @@
+#!/bin/sh
+# Not python3 first: on Windows that can be the Microsoft Store placeholder.
+python=$(command -v python || command -v python3)
+exec "$python" backend/scripts/agent_hooks/git_checks.py pre-push "$@"
