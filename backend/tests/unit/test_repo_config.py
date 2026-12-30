@@ -81,7 +81,7 @@ def test_ci_runs_secret_scan_and_integration_tests() -> None:
     assert "gitleaks git" in scan_steps and "--redact" in scan_steps
     assert jobs["secret-scan"]["steps"][0]["with"]["fetch-depth"] == 0
     backend_runs = [str(step.get("run", "")) for step in jobs["backend"]["steps"]]
-    assert "uv run pytest -m integration" in backend_runs
+    assert any(run.startswith("uv run pytest -m integration") for run in backend_runs)
     assert (REPO_ROOT / ".gitleaks.toml").is_file()
 
 

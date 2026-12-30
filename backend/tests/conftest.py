@@ -3,7 +3,8 @@
 * ``settings`` / ``app`` / ``client``: an API instance configured for tests (no ``.env`` read).
 * ``postgres_url``: session-scoped PostgreSQL 17 (testcontainers, random host port), migrated
   once to ``alembic upgrade head``. Used by ``@pytest.mark.integration`` tests only; the
-  container starts lazily on first use.
+  container starts lazily on first use. With pytest-xdist (``-n``) every worker is a session of
+  its own, with its own container.
 * ``db_engine`` / ``session_factory``: engine and sessions on that migrated database. Tests
   commit for real (deferred constraints fire at COMMIT), so each test creates its own
   workspace (``new_workspace``) instead of relying on rollback isolation.
@@ -68,7 +69,7 @@ def postgres_url() -> Iterator[str]:
     try:
         container = PostgresContainer(
             POSTGRES_IMAGE, username="wi", password="wi-test", dbname="wi_test", driver="psycopg"
-        )
+        ).with_tmpfs_mount("/var/lib/postgresql/data")  # throwaway data: keep it off the disk
         container.start()
     except Exception as exc:  # Docker missing/not running
         if os.environ.get("WI_REQUIRE_DOCKER") == "1":

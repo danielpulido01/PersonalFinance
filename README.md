@@ -223,13 +223,15 @@ python -m uv run mypy app
 python -m uv run lint-imports
 python -m uv run pytest                     # unit + integration (Docker required for the latter)
 python -m uv run pytest -m "not integration" # unit only
+python -m uv run pytest -m integration -n 2 --dist loadfile # in parallel, one database per worker
 
 # frontend/
 pnpm install --frozen-lockfile && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test --run && pnpm build
 ```
 
 Integration tests (`@pytest.mark.integration`) start one session-scoped `postgres:17-alpine`
-container via testcontainers on a random host port. Without Docker they are skipped locally;
+container via testcontainers on a random host port, with its data in memory. CI runs them in
+parallel, with one container for each worker. Without Docker they are skipped locally;
 CI sets `WI_REQUIRE_DOCKER=1` so they fail instead. If the testcontainers Ryuk reaper misbehaves
 on Windows, set `TESTCONTAINERS_RYUK_DISABLED=true` (the fixture stops its container itself).
 

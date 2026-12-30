@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The jobs run side by side and every one is a required check, so a failure in any still blocks
+  # the merge.
+  #
   # Docs-only changes run just the documentation tests (in `backend`) and `secret-scan`.
   # A skipped job satisfies a required check, so everything here must fail towards running: if this
   # job breaks, `docs_only` is empty and the full CI runs. Only list paths that no build or test
@@ -80,7 +83,8 @@ jobs:
         run: uv run pytest -m "not integration"
       - name: Integration tests (testcontainers PostgreSQL 17)
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
-        run: uv run pytest -m integration
+        # Each worker starts its own PostgreSQL container; loadfile keeps a module's tests together.
+        run: uv run pytest -m integration -n auto --dist loadfile --durations=25
       - name: OpenAPI export is up to date
         if: ${{ needs.changes.outputs.docs_only != 'true' }}
         run: uv run python scripts/export_openapi.py --check
@@ -117,8 +121,8 @@ jobs:
   # only the hard MVP gates or unexpected regressions fail the job.
   eval:
     runs-on: ubuntu-latest
-    needs: [changes, backend]
-    if: ${{ !cancelled() && needs.backend.result == 'success' && needs.changes.outputs.docs_only != 'true' }}
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     defaults:
       run:
         working-directory: backend
@@ -151,10 +155,8 @@ jobs:
   # the synthetic demo through the API; public research data comes from the offline replay.
   e2e:
     runs-on: ubuntu-latest
-    needs: [changes, backend, frontend]
-    if: >-
-      ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
-      && needs.changes.outputs.docs_only != 'true' }}
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2 # no major-version tags since v8
@@ -209,10 +211,8 @@ jobs:
 
   compose-smoke:
     runs-on: ubuntu-latest
-    needs: [changes, backend, frontend]
-    if: >-
-      ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success'
-      && needs.changes.outputs.docs_only != 'true' }}
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     steps:
       - uses: actions/checkout@v7
       - name: Compose up, health check, down -v
