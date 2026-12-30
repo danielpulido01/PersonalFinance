@@ -89,6 +89,8 @@ def test_the_generated_paths_exist(path: str) -> None:
         "FOO=1 git push --no-verify",
         "if true; then git commit --no-verify -m x; fi",
         "# it's done\ngit commit --no-verify -m x",
+        'git commit -m "Fix rates\n\n#141" --no-verify',
+        'git commit -m "Fix\n#141" && git push --no-verify',
         "git -c core.hooksPath=/dev/null commit -m x",
         "cat <<'EOF' > note\ntext\nEOF\ngit commit -n",
     ],
@@ -120,6 +122,7 @@ def test_other_commands_run(main: Path, command: str) -> None:
 def test_subagents_do_not_change_the_main_checkout(main: Path) -> None:
     worktree = main / ".worktrees" / "wi-1"
     assert _shell("git switch other", main)
+    assert _shell('git commit -m "Fix rates\n\n#141"', main)
     assert _shell(f'git -C "{main.as_posix()}" reset --hard', worktree)
     assert _shell(f"cd {main.as_posix()} && git stash", worktree)
     assert _shell("cd ../.. ; git checkout main", worktree)

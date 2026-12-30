@@ -79,20 +79,30 @@ def _path(text: str, base: Path) -> Path:
     return Path(os.path.normpath(base / Path(text).expanduser()))
 
 
-def _segments(command: str) -> Iterator[list[str]]:
-    """The words of each simple command. Text passed in (heredocs) is not a command."""
-    command = COMMENT_LINE.sub("", HERE_STRING.sub("''", HEREDOC.sub(r"\3", command)))
+def _split(command: str) -> list[list[str]]:
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     lexer.commenters = ""
-    words: list[str] = []
+    segments: list[list[str]] = [[]]
     for token in lexer:
         if set(token) <= set(";&|()"):
-            yield words
-            words = []
+            segments.append([])
         else:
-            words.append(token)
-    yield words
+            segments[-1].append(token)
+    return segments
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The words of each simple command. Text passed in (heredocs) is not a command.
+
+    A line that starts with ``#`` can be part of a quoted text, so comment lines are only left out
+    when an apostrophe in one makes the quoting unreadable.
+    """
+    command = HERE_STRING.sub("''", HEREDOC.sub(r"\3", command))
+    try:
+        return _split(command)
+    except ValueError:
+        return _split(COMMENT_LINE.sub("", command))
 
 
 def git_calls(command: str, cwd: Path) -> Iterator[GitCall]:
