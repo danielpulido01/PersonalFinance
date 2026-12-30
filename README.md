@@ -235,6 +235,30 @@ parallel, with one container for each worker. Without Docker they are skipped lo
 CI sets `WI_REQUIRE_DOCKER=1` so they fail instead. If the testcontainers Ryuk reaper misbehaves
 on Windows, set `TESTCONTAINERS_RYUK_DISABLED=true` (the fixture stops its container itself).
 
+### Guardrails for agents
+
+Rules that a tool can check are enforced, not only written in `CLAUDE.md`. The scripts are in
+`backend/scripts/agent_hooks/`.
+
+| When | What is checked | Set up in |
+|---|---|---|
+| Before a Claude Code tool call | No edits in the main checkout or to generated files, no `--no-verify`, and no git command of a subagent that changes the main checkout | `.claude/settings.json` |
+| After Claude Code edits a file | Ruff, or Prettier and oxlint, on that file. It is formatted; lint errors go back to the agent | `.claude/settings.json` |
+| `git commit` | Not on `main`, GitHub noreply address, no AI attribution, Ruff, module boundaries, Prettier, oxlint, and gitleaks if it is installed | `.githooks/` |
+| `git push` | Not to `main`; mypy if the backend changed | `.githooks/` |
+| CI | Everything, including the type-aware ESLint rules | `.github/workflows/ci.yml` |
+
+Turn on the git hooks once per clone; this covers all its worktrees:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hooks use the tools installed in the worktree of the file, so run `python -m uv sync` in
+`backend/` and `pnpm install` in `frontend/` first. To let Claude Code edit the main checkout, start
+it with `WI_ALLOW_MAIN_CHECKOUT=1`. Files that a shell command writes are only checked from the
+commit on.
+
 ## API types
 
 ```bash
