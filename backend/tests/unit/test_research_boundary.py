@@ -30,6 +30,8 @@ ALLOWED_PREFIXES = (
     "app.core.errors",
     # Outbound HTTP safety rules (allowed hosts, size limit, retry delays, rate limit).
     "app.core.http",
+    # The retry loop of the SEC and FRED clients (imports only app.core.http).
+    "app.core.retry",
     # Pure helpers with no private-schema access (used by the WI-20 FRED module).
     "app.core.money",
     "app.core.redaction",

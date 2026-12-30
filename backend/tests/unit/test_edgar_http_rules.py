@@ -1,13 +1,13 @@
 """The outbound HTTP rules of the SEC client, pinned (issue #60). Synthetic, no network.
 
-Redirects, retries, exact delays and size limit. Everything goes through the public client, so
-the same tests ran against the hand-written loop and the shared ``app.core.http`` rules.
+Redirects, retries, exact delays, time and size limits. Everything goes through the public client.
 """
 
 from __future__ import annotations
 
 import gzip
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
 import httpx2
@@ -17,6 +17,7 @@ import respx
 from app.core.http import RateLimiter
 from app.research.edgar.cache import MemoryResponseCache
 from app.research.edgar.client import (
+    DEFAULT_RETRY,
     EdgarClient,
     EdgarHttpError,
     EdgarRedirectError,
@@ -192,6 +193,70 @@ def test_delay_is_the_larger_of_backoff_and_retry_after(
     )
     client.get(URL)
     assert fake.sleeps == [delay]
+
+
+# --- time limit
+
+
+@respx.mock
+def test_retry_after_cannot_push_a_call_past_the_time_limit(fake: FakeTime) -> None:
+    limiter = RateLimiter(2, clock=fake.clock, sleep=fake.sleep)
+    client = EdgarClient(
+        user_agent=UA,
+        cache=MemoryResponseCache(),
+        limiter=limiter,
+        retry=replace(DEFAULT_RETRY, time_limit_seconds=50),
+        monotonic=fake.clock,
+    )
+    route = respx.get(URL).respond(429, headers={"Retry-After": "30"})
+    with pytest.raises(EdgarUnavailableError):
+        client.get(URL)
+    assert route.call_count == 2 and fake.now == 1030
+    # SEC asked for 30 s: this call gave up, but the next one still waits for them.
+    limiter.acquire()
+    assert fake.sleeps == [30.0, 30.0]
+
+
+@respx.mock
+def test_a_retry_held_back_past_the_limit_is_not_sent(fake: FakeTime) -> None:
+    """Another caller's back-off is longer than the time this call has left."""
+    limiter = RateLimiter(2, clock=fake.clock, sleep=fake.sleep)
+    client = EdgarClient(
+        user_agent=UA,
+        cache=MemoryResponseCache(),
+        limiter=limiter,
+        retry=replace(DEFAULT_RETRY, time_limit_seconds=50),
+        monotonic=fake.clock,
+    )
+
+    def fail(_request: httpx2.Request) -> httpx2.Response:
+        limiter.penalize(60)
+        return httpx2.Response(503)
+
+    route = respx.get(URL).mock(side_effect=fail)
+    with pytest.raises(EdgarUnavailableError):
+        client.get(URL)
+    assert route.call_count == 1
+
+
+@respx.mock
+def test_default_time_limit_leaves_room_for_the_longest_waits(fake: FakeTime) -> None:
+    client = EdgarClient(
+        user_agent=UA,
+        cache=MemoryResponseCache(),
+        limiter=RateLimiter(2, clock=fake.clock, sleep=fake.sleep),
+        monotonic=fake.clock,
+    )
+
+    def slow(request: httpx2.Request) -> httpx2.Response:
+        fake.now += 60  # connecting and reading each just within the 30 s timeout
+        assert request.extensions["timeout"]["read"] == 30
+        return httpx2.Response(503, headers={"Retry-After": "600"})
+
+    route = respx.get(URL).mock(side_effect=slow)
+    with pytest.raises(EdgarUnavailableError):
+        client.get(URL)
+    assert route.call_count == 4 and fake.sleeps == [60.0, 60.0, 60.0]
 
 
 # --- size limit and logs

@@ -8,7 +8,8 @@ Guarantees (blueprint 5.3 and the section 9 egress allowlist):
   manually and only to allowlisted hosts (anything else raises :class:`EdgarRedirectError`).
 * Every request (retries and redirects included) takes a slot of the shared rate limiter.
 * HTTP 429 / 5xx / transport errors / undecodable compressed bodies are retried with exponential
-  backoff (``Retry-After`` honoured, capped) for a bounded number of attempts.
+  backoff (``Retry-After`` honoured, capped) for a bounded number of attempts and within a time
+  limit per document (:mod:`app.core.retry`).
 * Conditional requests (``If-None-Match`` / ``If-Modified-Since``) against the response cache; a
   304 serves the cached body. A cached entry validated within ``cache_ttl`` is served without
   any request at all. :meth:`EdgarClient.get_json` only stores and serves bodies that parse.
@@ -20,16 +21,16 @@ import hashlib
 import json
 import logging
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, Final
 from urllib.parse import urljoin
 
 import httpx2
 from sqlalchemy.orm import Session, sessionmaker
-from tenacity import RetryCallState, Retrying, retry_if_exception_type, stop_after_attempt
 
 from app.core.clock import utcnow
 from app.core.config import Settings
@@ -38,9 +39,15 @@ from app.core.http import (
     ResponseTooLargeError,
     UrlNotAllowedError,
     check_url,
-    exponential_backoff,
     read_capped,
     retry_after_seconds,
+)
+from app.core.retry import (
+    CONNECTION_ERRORS,
+    RetryableError,
+    RetryPolicy,
+    TimeLimit,
+    call_with_retries,
 )
 from app.research.edgar.cache import CachedResponse, ResponseCache, SqlResponseCache
 from app.research.edgar.cik import ALLOWED_HOSTS
@@ -51,6 +58,14 @@ logger = logging.getLogger("app.research.edgar")
 
 MAX_BODY_BYTES = 128 * 1024 * 1024
 MAX_REDIRECTS = 3
+#: Same numbers as the defaults of the ``sec_*`` settings.
+DEFAULT_RETRY: Final = RetryPolicy(
+    max_attempts=4,
+    backoff_seconds=1.0,
+    backoff_multiplier=2.0,
+    max_backoff_seconds=60.0,
+    time_limit_seconds=600.0,
+)
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 _REDIRECT_STATUS = frozenset({301, 302, 303, 307, 308})
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
@@ -138,22 +153,6 @@ class FetchResult:
         }
 
 
-class _RetryableError(Exception):
-    """This attempt failed but may be retried (internal; carries what the delay depends on)."""
-
-    def __init__(self, url: str, status: int | None = None, retry_after: float | None = None):
-        super().__init__("sec_retryable")
-        self.url = url
-        self.status = status
-        self.retry_after = retry_after
-
-
-def _failure(state: RetryCallState) -> _RetryableError:
-    exc = state.outcome.exception() if state.outcome is not None else None
-    assert isinstance(exc, _RetryableError)  # noqa: S101 - the only error that is retried
-    return exc
-
-
 class EdgarClient:
     def __init__(
         self,
@@ -162,21 +161,20 @@ class EdgarClient:
         cache: ResponseCache,
         limiter: RateLimiter,
         cache_ttl: timedelta = timedelta(hours=1),
-        max_attempts: int = 4,
-        backoff_base_seconds: float = 1.0,
-        max_backoff_seconds: float = 60.0,
+        retry: RetryPolicy = DEFAULT_RETRY,
         timeout_seconds: float = 30.0,
         clock: Callable[[], datetime] = utcnow,
+        monotonic: Callable[[], float] = time.monotonic,
         transport: httpx2.BaseTransport | None = None,
     ) -> None:
         self.user_agent = validate_user_agent(user_agent)
         self._cache = cache
         self._limiter = limiter
         self._ttl = cache_ttl
-        self._max_attempts = max(1, max_attempts)
-        self._backoff_base = backoff_base_seconds
-        self._max_backoff = max_backoff_seconds
+        self._retry = retry
+        self._timeout = timeout_seconds
         self._clock = clock
+        self._monotonic = monotonic
         self._http = httpx2.Client(
             transport=transport,
             follow_redirects=False,
@@ -274,26 +272,6 @@ class EdgarClient:
             origin=origin,
         )
 
-    def _delay(self, state: RetryCallState) -> float:
-        """The larger of our own backoff and the server's ``Retry-After``, capped."""
-        delay = exponential_backoff(
-            state.attempt_number, base=self._backoff_base, cap=self._max_backoff
-        )
-        return min(max(delay, _failure(state).retry_after or 0.0), self._max_backoff)
-
-    @staticmethod
-    def _log_retry(state: RetryCallState) -> None:
-        failure = _failure(state)
-        logger.warning(
-            "sec_retry",
-            extra={
-                "url": failure.url,
-                "status": failure.status,
-                "attempt": state.attempt_number,
-                "delay_s": state.upcoming_sleep,
-            },
-        )
-
     def _send(self, url: str, headers: dict[str, str]) -> tuple[httpx2.Response, bytes]:
         """GET with rate limiting, bounded retries and allowlisted manual redirects.
 
@@ -301,12 +279,13 @@ class EdgarClient:
         """
         target = url
         redirects = 0
+        limit = TimeLimit(self._retry.time_limit_seconds, self._monotonic)
 
-        def attempt() -> tuple[httpx2.Response, bytes]:
+        def attempt(number: int) -> tuple[httpx2.Response, bytes]:
             # Redirects do not count as attempts, and a retry goes to the last redirect target.
             nonlocal target, redirects
             while True:
-                response, body = self._request(target, headers)
+                response, body = self._request(target, headers, limit, number)
                 if response.status_code not in _REDIRECT_STATUS:
                     return response, body
                 redirects += 1
@@ -320,26 +299,30 @@ class EdgarClient:
                     raise EdgarRedirectError("sec_redirect_rejected") from None
                 target = next_url
 
-        retrying = Retrying(
-            retry=retry_if_exception_type(_RetryableError),
-            stop=stop_after_attempt(self._max_attempts),
-            wait=self._delay,
-            before_sleep=self._log_retry,
-            # Not a sleep of our own: the shared limiter makes every SEC caller wait.
-            sleep=self._limiter.penalize,
-            reraise=True,
-        )
         try:
-            return retrying(attempt)
-        except _RetryableError:
+            return call_with_retries(
+                attempt,
+                policy=self._retry,
+                limit=limit,
+                # Not a sleep of our own: the shared limiter makes every SEC caller wait. They
+                # also wait when this call gives up because the wait is too long for it.
+                sleep=self._limiter.penalize,
+                on_out_of_time=self._limiter.penalize,
+                logger=logger,
+                event="sec_retry",
+            )
+        except RetryableError:
             raise EdgarUnavailableError("sec_unavailable") from None
 
-    def _request(self, url: str, headers: dict[str, str]) -> tuple[httpx2.Response, bytes]:
-        """One rate-limited request; :class:`_RetryableError` when it may be tried again."""
+    def _request(
+        self, url: str, headers: dict[str, str], limit: TimeLimit, attempt: int
+    ) -> tuple[httpx2.Response, bytes]:
+        """One rate-limited request; :class:`RetryableError` when it may be tried again."""
         self._limiter.acquire()
+        timeout = limit.request_timeout(attempt, self._timeout)
         body = b""
         try:
-            request = self._http.build_request("GET", url, headers=headers)
+            request = self._http.build_request("GET", url, headers=headers, timeout=timeout)
             response = self._http.send(request, stream=True)
             try:
                 if response.status_code == 200:
@@ -348,14 +331,16 @@ class EdgarClient:
                 response.close()
         except ResponseTooLargeError:
             raise EdgarHttpError(413) from None
-        except (httpx2.TransportError, httpx2.DecodingError) as exc:
+        except CONNECTION_ERRORS as exc:
             # A body that broke off mid-read or does not decompress is retried like a lost request.
             logger.warning(
                 "sec_transport_error", extra={"url": url, "exc_type": type(exc).__name__}
             )
-            raise _RetryableError(url) from None
+            raise RetryableError(url) from None
         if response.status_code in RETRYABLE_STATUS:
-            raise _RetryableError(url, response.status_code, retry_after_seconds(response))
+            raise RetryableError(
+                url, status=response.status_code, retry_after=retry_after_seconds(response)
+            )
         return response, body
 
 
@@ -367,5 +352,12 @@ def build_edgar_client(settings: Settings, factory: sessionmaker[Session]) -> Ed
         cache=SqlResponseCache(factory),
         limiter=shared_sec_limiter(settings.sec_requests_per_second),
         cache_ttl=timedelta(seconds=settings.sec_cache_ttl_seconds),
+        retry=RetryPolicy(
+            max_attempts=settings.sec_max_attempts,
+            backoff_seconds=settings.sec_backoff_seconds,
+            backoff_multiplier=settings.sec_backoff_multiplier,
+            max_backoff_seconds=settings.sec_backoff_max_seconds,
+            time_limit_seconds=settings.sec_retry_time_limit_seconds,
+        ),
         transport=replay_transport(settings.public_replay_dir),
     )
