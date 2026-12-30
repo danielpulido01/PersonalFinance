@@ -6,9 +6,10 @@ shape (``as_of``, ``report_currency``, ``calculation_version``, coverage, missin
 input manifest hash). Every metric carries its status, method label and, when unavailable, a
 reason; nothing unknown is replaced by zero.
 
-Value points: a valuation is usable for the gain when it is *complete* (every line valued);
-for exact TWR it must also be *fresh* (no stale price/FX line), otherwise the value would not
-be a valuation at that date.
+Value points: a valuation is usable for the gain when every line is valued; for exact TWR it
+must also be *fresh* (no stale price/FX line), otherwise the value would not be a valuation at
+that date. The reported status of a valuation is the one the holdings report gives, so a stale
+one is ``partial`` and still has a value.
 """
 
 from __future__ import annotations
@@ -145,9 +146,9 @@ class PerformanceResult:
 
 
 def value_point(result: ValuationResult, *, require_fresh: bool) -> ValuePoint:
-    if not result.complete:
+    if not result.fully_valued:
         return ValuePoint(result.as_of, None, VALUATION_PARTIAL)
-    if require_fresh and any(line.status == "stale" for line in result.lines):
+    if require_fresh and result.uses_stale_inputs:
         return ValuePoint(result.as_of, None, VALUATION_STALE)
     return ValuePoint(result.as_of, result.total)
 

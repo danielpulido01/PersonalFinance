@@ -14,6 +14,7 @@ import {
   holdings,
   partialHoldings,
   partialPerformance,
+  staleHoldings,
   performance,
 } from "./fixtures";
 import {
@@ -180,6 +181,7 @@ describe("InvestmentsPage", () => {
     expect(within(value).getByText("Partial")).toBeInTheDocument();
     expect(within(value).getByText("Partial coverage")).toBeInTheDocument();
     expect(within(value).getByText(/3 of 4 lines valued/)).toBeInTheDocument();
+    expect(within(value).getByText(/known values only; not a complete/)).toBeInTheDocument();
     expect(within(value).getByText(/Price: No observation · SYNB/)).toBeInTheDocument();
 
     const rowB = within(screen.getByRole("table", { name: "Holdings" }))
@@ -225,6 +227,38 @@ describe("InvestmentsPage", () => {
       .getByText("SYNB")
       .closest("tr") as HTMLElement;
     expect(within(synb).getAllByText("Opening lot not in imported history")).toHaveLength(2);
+  });
+
+  it.each([
+    [["price_stale"], "uses old prices"],
+    [["fx_stale"], "uses old exchange rates"],
+    [["fx_stale", "price_stale"], "uses old prices and exchange rates"],
+  ])("shows the total of a portfolio with only %j and says what is old", async (flags, text) => {
+    mockPage(http.get("/api/v1/portfolio/holdings", () => HttpResponse.json(staleHoldings(flags))));
+    renderPage();
+    const value = (
+      await screen.findByRole("heading", { level: 2, name: "Portfolio value" })
+    ).closest("section") as HTMLElement;
+    await within(value).findByText("1,100.00 USD");
+    expect(value).toHaveClass("card-partial");
+    expect(within(value).getByText("Partial")).toBeInTheDocument();
+    expect(within(value).getByText(`As of 2026-03-31 in USD · ${text}`)).toBeInTheDocument();
+    expect(within(value).getByText(/4 of 4 lines valued · 1 stale/)).toBeInTheDocument();
+    expect(within(value).queryByText(/known values only/)).not.toBeInTheDocument();
+  });
+
+  it("says known values only when a price is missing and another one is old", async () => {
+    const report = partialHoldings();
+    const { stale_inputs, lines_stale } = staleHoldings(["price_stale"]).data_coverage;
+    const data_coverage = { ...report.data_coverage, stale_inputs, lines_stale };
+    mockPage(
+      http.get("/api/v1/portfolio/holdings", () => HttpResponse.json({ ...report, data_coverage })),
+    );
+    renderPage();
+    expect(
+      await screen.findByText(/known values only; not a complete portfolio value/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/uses old/)).not.toBeInTheDocument();
   });
 
   it("explains an unknown quantity in words", async () => {

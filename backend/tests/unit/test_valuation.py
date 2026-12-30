@@ -1,4 +1,4 @@
-"""Pure valuation policy (``valuation-v1``). SYNTHETIC quantities, prices and rates only."""
+"""Pure valuation policy (``valuation-v2``). SYNTHETIC quantities, prices and rates only."""
 
 from __future__ import annotations
 
@@ -95,7 +95,10 @@ def test_stale_price_is_valued_and_flagged() -> None:
     assert PRICE_STALE in line.flags and line.status == "stale"
     assert line.quality_reason == PRICE_STALE
     assert result.coverage().lines_stale == 1
-    assert result.status == "complete"
+    assert result.status == result.coverage().status == "partial"
+    # An old price is still a value: only the status says that the total is not up to date.
+    assert result.total == result.known_total == Decimal("500")
+    assert result.missing_inputs == ()
 
 
 def test_missing_price_is_never_zero() -> None:
@@ -174,6 +177,36 @@ def test_stale_fx_is_flagged() -> None:
     )
     assert result.lines[0].reporting_value == Decimal("500")
     assert FX_STALE in result.lines[0].flags
+    assert result.status == "partial"
+    assert result.total == Decimal("500")
+
+
+def test_a_price_or_rate_at_the_age_limit_is_not_stale() -> None:
+    day = date(2026, 3, 26)  # exactly 5 calendar days old
+    result = value_portfolio(
+        inputs(
+            reporting_currency="CRC",
+            positions=[position()],
+            prices=[price(SYNA, day, "50")],
+            fx=[usd_crc(day, "500")],
+        )
+    )
+    assert result.status == "complete"
+    assert result.total == Decimal("250000")
+
+
+def test_a_missing_price_next_to_a_stale_one_leaves_no_total() -> None:
+    result = value_portfolio(
+        inputs(
+            positions=[position(), position("5", instrument_id=SYNB)],
+            prices=[price(SYNA, date(2026, 3, 1), "50")],
+        )
+    )
+    assert result.status == "partial"
+    assert result.total is None
+    assert result.known_total == Decimal("500")
+    coverage = result.coverage()
+    assert (coverage.lines_missing, coverage.lines_stale) == (1, 1)
 
 
 def snap(day: date, qty: str, **kw: object) -> SnapshotRef:

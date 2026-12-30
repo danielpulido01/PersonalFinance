@@ -5,7 +5,7 @@
 Inputs are gathered by :mod:`app.portfolio.valuation_service`; this module decides values,
 quality flags, coverage and the input manifest hash, so a run is reproducible from its inputs.
 
-Policy ``valuation-v1``
+Policy ``valuation-v2``
 -----------------------
 * **Quantity** (per broker security account and instrument; gathered by the service): the
   latest broker position snapshot dated ``<= as_of`` is the anchor and posted ledger quantity
@@ -26,7 +26,10 @@ Policy ``valuation-v1``
   balance snapshot ``<= as_of`` (``cash_discrepancy``).
 * **Missing** price or FX keeps ``reporting_value=None`` with a ``quality_reason``; it is never
   replaced by zero. Totals: ``known_total`` sums valued lines; ``total`` is ``None`` unless every
-  line is valued (status ``complete`` vs ``partial``).
+  line is valued.
+* **Status**: ``complete`` when every line is valued with a price and a rate that are not stale,
+  otherwise ``partial``. A stale input changes the status, never the total (v1 stayed
+  ``complete``; stored runs keep the status they were saved with).
 * **Snapshot comparison**: on the snapshot date, ``snapshot quantity x imported close dated
   exactly that date`` is compared with the broker-reported market value (tolerance
   :data:`SNAPSHOT_VALUE_TOLERANCE` in the native currency); a difference flags
@@ -57,7 +60,7 @@ from app.portfolio.coverage import (
     ValuationLineDetail,
 )
 
-POLICY_VERSION: Final = "valuation-v1"
+POLICY_VERSION: Final = "valuation-v2"
 SNAPSHOT_VALUE_TOLERANCE: Final = Decimal("0.01")
 BROKER_SNAPSHOT_SOURCE: Final = "broker_snapshot"
 
@@ -266,12 +269,17 @@ class ValuationResult:
     missing_inputs: tuple[ValuationMissingInput, ...] = field(default=())
 
     @property
-    def complete(self) -> bool:
+    def fully_valued(self) -> bool:
+        """Every line has a value, stale or not. Decides whether there is a total."""
         return all(line.reporting_value is not None for line in self.lines)
 
     @property
+    def uses_stale_inputs(self) -> bool:
+        return any(line.status == "stale" for line in self.lines)
+
+    @property
     def status(self) -> Literal["complete", "partial"]:
-        return "complete" if self.complete else "partial"
+        return "complete" if self.fully_valued and not self.uses_stale_inputs else "partial"
 
     def _known(self, kind: str | None = None) -> Decimal:
         return sum(
@@ -297,7 +305,7 @@ class ValuationResult:
 
     @property
     def total(self) -> Decimal | None:
-        return self.known_total if self.complete else None
+        return self.known_total if self.fully_valued else None
 
     def coverage(self) -> ValuationCoverage:
         lines = self.lines

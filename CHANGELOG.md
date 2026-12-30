@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format follows
 - API: the portfolio coverage and missing inputs are typed. A missing exchange rate is now
   `kind: "fx_rate"` with `currency_pair` and `date` in the portfolio responses too (it was `fx` with
   `pair` and `as_of`), and a finance missing input only has the fields of its kind.
+- Holdings that use an old price or exchange rate are now `partial`, like net worth
+  (`valuation-v2`). The total, the gain and the returns are unchanged, and the Investments page says
+  that the value uses old prices or rates. Stored valuation runs keep their status.
 
 ## [0.1.0] - 2026-12-26
 

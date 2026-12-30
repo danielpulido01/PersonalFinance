@@ -114,6 +114,7 @@ test("synthetic demo smoke", async ({ page }) => {
     await page.goto("/investments?currency=USD&start=2025-12-31&end=2026-03-31");
     const holdings = page.getByRole("table", { name: "Holdings" });
     await expect(holdings.getByRole("row", { name: /SYNB/ })).toContainText("Stale price");
+    await expect(page.getByText("As of 2026-03-31 in USD · uses old prices")).toBeVisible();
     await page.goto("/investments?currency=USD&start=2025-12-31&end=2026-02-27");
     await expect(
       page.getByRole("table", { name: "Holdings" }).getByRole("row", { name: /SYNC/ }),

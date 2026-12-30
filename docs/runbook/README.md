@@ -174,7 +174,7 @@ Settings -> "Source freshness" shows the last success and the latest data date p
 | `429` on login | Too many failed attempts; wait for `Retry-After` (in-memory, resets on API restart) |
 | Session expires | 30 min idle / 12 h absolute by design (`WI_SESSION_IDLE_MINUTES`, `WI_SESSION_ABSOLUTE_HOURS`) |
 | Import stays "Queued for parsing" | The worker is not running: `docker compose ps`, `docker compose logs worker` |
-| Net worth or holdings marked Partial | Read the "Missing inputs" list: missing opening balance, stale/missing FX or price, unreviewed suspense items. Import the missing statement/rates or review transactions |
+| Net worth or holdings marked Partial | Read the "Missing inputs" list: missing opening balance, stale/missing FX or price, unreviewed suspense items. For holdings, stale prices and rates are marked in the tables instead. Import the missing statement/rates or review transactions |
 | Backup: `backup_key_missing` / `backup_key_unsafe` | Pass `--key-file` or set `WI_BACKUP_KEY_FILE`; it must differ from the blob key and live outside the backup and blob dirs |
 | Backup: `pg_dump_failed` / `psql_failed` | Wrong `--pg-exec` (project name, compose files) or database name/user in `--database-url` |
 | Restore: `restore_target_not_empty` | The target database has tables (do not migrate it first) or the blob dir has conflicting files |

@@ -5,7 +5,7 @@ import type { CoverageTile } from "../../shared/ui/mosaicTiles";
 import { formatDecimal } from "../../shared/format/money";
 import { Amount, MissingValue, PartialBadge, ReasonBadge } from "../../shared/ui/values";
 import type { Holding, HoldingsMissingInput, HoldingsReport } from "./api";
-import { cashByCurrency, holdingBadges, portfolioReason } from "./format";
+import { cashByCurrency, holdingBadges, partialText, portfolioReason } from "./format";
 import { Badges, CoverageLabel } from "./parts";
 
 function toTile(h: Holding): CoverageTile {
@@ -23,7 +23,7 @@ function toTile(h: Holding): CoverageTile {
   };
 }
 
-/** Portfolio value at the as-of date: the total only when complete, otherwise known values + Partial. */
+/** Portfolio value at the as-of date: the total when every line is valued, otherwise the known values. */
 export function PortfolioValueCard({ state }: { state: AsyncState<HoldingsReport> }) {
   const status = state.status === "ready" ? state.data.status : undefined;
   return (
@@ -42,22 +42,22 @@ export function PortfolioValueCard({ state }: { state: AsyncState<HoldingsReport
 
 function PortfolioValueBody({ report }: { report: HoldingsReport }) {
   const c = report.report_currency;
-  const partial = report.status === "partial";
+  const partial = partialText(report);
   const coverage = report.data_coverage;
   return (
     <>
       <p className="headline-value">
-        {report.total !== null ? (
-          <Amount value={report.total} currency={c} />
-        ) : (
+        <Amount value={report.total ?? report.known_total} currency={c} />
+        {report.status === "partial" && (
           <>
-            <Amount value={report.known_total} currency={c} /> <PartialBadge />
+            {" "}
+            <PartialBadge />
           </>
         )}
       </p>
       <p className="muted">
         As of {report.as_of} in {c}
-        {partial ? " · known values only; not a complete portfolio value" : ""}
+        {partial ? ` · ${partial}` : ""}
       </p>
       <CoverageLabel status={report.status}>
         {`${coverage.lines_valued} of ${coverage.lines_total} lines valued`}
