@@ -210,6 +210,39 @@ def test_ties_prefer_stored_orientation_then_source_name() -> None:
     assert resolved(lookup_rate(data, USD_CRC, date(2026, 1, 2), source="Z")).rate == D("502")
 
 
+def test_kind_ranks_before_direction_and_source_name() -> None:
+    """Issue #95: reference > mid > midpoint across every source of the day."""
+    day = date(2026, 1, 2)
+    data = [obs(2, PriceKind.BUY, "480", source="A"), obs(2, PriceKind.SELL, "482", source="A")]
+    assert resolved(lookup_rate(data, USD_CRC, day)).derivation is Derivation.MIDPOINT
+    data.append(obs(2, PriceKind.MID, "0.002", pair=USD_CRC.inverse(), source="C"))
+    assert resolved(lookup_rate(data, USD_CRC, day)).source == "C"
+    data.append(obs(2, PriceKind.MID, "490", source="B"))
+    assert resolved(lookup_rate(data, USD_CRC, day)).source == "B"
+    # A reference rate stored in the opposite direction still beats a direct mid.
+    data.append(obs(2, PriceKind.REFERENCE, "0.0025", pair=USD_CRC.inverse(), source="Z"))
+    best = resolved(lookup_rate(data, USD_CRC, day))
+    assert (best.source, best.kind, best.inverted) == ("Z", PriceKind.REFERENCE, True)
+    assert best.rate == D("400") and best.source_rate == D("0.0025")
+    assert resolved(lookup_rate(data, USD_CRC.inverse(), day)).source == "Z"
+    # The day comes first, and an executed rate is never a candidate.
+    data += [obs(3, PriceKind.MID, "495", source="B"), obs(4, PriceKind.ACTUAL, "470", source="A")]
+    newest = resolved(lookup_rate(data, USD_CRC, date(2026, 1, 4)))
+    assert (newest.kind, newest.rate) == (PriceKind.MID, D("495"))
+
+
+def test_explicit_kind_or_source_ignores_a_better_kind_elsewhere() -> None:
+    day = date(2026, 1, 2)
+    data = [
+        obs(2, PriceKind.MID, "490", source="A"),
+        obs(2, PriceKind.REFERENCE, "500", source="B"),
+        obs(2, PriceKind.ACTUAL, "470", source="C"),
+    ]
+    assert resolved(lookup_rate(data, USD_CRC, day, kind=PriceKind.MID)).rate == D("490")
+    assert resolved(lookup_rate(data, USD_CRC, day, source="A")).rate == D("490")
+    assert resolved(lookup_rate(data, USD_CRC, day, basis=RateBasis.ACTUAL)).rate == D("470")
+
+
 # --- as-of, stale, missing ---------------------------------------------------------------------
 
 

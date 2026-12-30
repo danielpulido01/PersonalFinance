@@ -14,9 +14,9 @@ Conventions
 * **Reference vs actual are never mixed.** ``RateBasis.REFERENCE`` covers published rates
   (``buy``/``sell``/``mid``/``reference``); ``RateBasis.ACTUAL`` covers rates realized by an
   executed conversion (``actual``). A lookup is always for one basis.
-* Reference preference on a date: ``reference`` > ``mid`` > midpoint of ``buy`` and ``sell``
-  published by the same source on the same date (``Derivation.MIDPOINT``). An explicit ``kind``
-  (e.g. ``sell``) bypasses the preference.
+* Reference preference on a date, across every source: ``reference`` > ``mid`` > midpoint of
+  ``buy`` and ``sell`` published by the same source on the same date (``Derivation.MIDPOINT``).
+  An explicit ``kind`` (e.g. ``sell``) bypasses the preference.
 * **As-of:** the latest observation with ``rate_date <= as_of``. Future observations are never
   used, even when nothing older exists (that is :attr:`MissingReason.ONLY_FUTURE`).
 * **Staleness:** ``age_days = as_of - rate_date`` in calendar days; the rate is ``stale`` when
@@ -24,8 +24,11 @@ Conventions
   through ``Settings.fx_stale_after_days``). Stale rates are returned *and labeled*.
 * **Missing** is an explicit :class:`FxMissing` result, never a zero rate or a zero amount.
 * **Revisions:** only the highest revision of each ``(pair, date, kind, source)`` is used.
-* Ties on the chosen date: the stored orientation of the requested pair wins over the
-  inverse pair, then the source name in ascending order (deterministic).
+* Ties on the chosen date and kind: the stored orientation of the requested pair wins over the
+  inverse pair, then the source name in ascending order (deterministic). So a ``reference`` rate
+  stored as the inverse pair beats a ``mid`` stored as the requested pair.
+* The ledger follows the same order, without the midpoint
+  (:func:`app.market_data.fx_store.latest_stored_reference`).
 
 Quantization (see also :mod:`app.core.money`)
 ---------------------------------------------
@@ -267,6 +270,15 @@ class _Candidate:
     observations: tuple[FxObservation, ...]
 
 
+#: Published kinds from the most to the least preferred; ``None`` is a buy/sell midpoint.
+_PREFERENCE: Final = (PriceKind.REFERENCE, PriceKind.MID, None)
+
+
+def _kind_rank(candidate: _Candidate) -> int:
+    """Position in the preference. An explicitly requested kind has only equal candidates."""
+    return _PREFERENCE.index(candidate.kind) if candidate.kind in _PREFERENCE else 0
+
+
 def _candidates_on_date(
     day_obs: Sequence[FxObservation], kind: PriceKind | None
 ) -> list[_Candidate]:
@@ -334,7 +346,7 @@ def lookup_rate(
         candidates = _candidates_on_date(by_date[day], kind)
         if not candidates:
             continue
-        best = min(candidates, key=lambda c: (c.source_pair != pair, c.source))
+        best = min(candidates, key=lambda c: (_kind_rank(c), c.source_pair != pair, c.source))
         inverted = best.source_pair != pair
         ids = tuple(obs.id for obs in best.observations if obs.id is not None)
         return ResolvedRate(

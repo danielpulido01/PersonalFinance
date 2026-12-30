@@ -22,9 +22,11 @@ silently makes reports inconsistent and hides currency effects.
   amounts.
 * **Presentation conversion** (reports, `app/market_data/reference_fx.py`): a flow already in the book
   currency uses its stored book amount; everything else uses the reference rate on the posting
-  date (flows) or on `as_of` (balances and valuations). Reference preference on a date:
-  `reference` > `mid` > midpoint of same-source `buy`/`sell`. The ledger selects a stored rate in
-  the same order, without the midpoint.
+  date (flows) or on `as_of` (balances and valuations). The newest day
+  comes first. On that day the kind decides, across every source: `reference` > `mid` > midpoint
+  of same-source `buy`/`sell`. Ties go to the pair stored in the requested direction, then to the
+  first source name. So a `reference` rate stored in the opposite direction beats a direct `mid`.
+  The ledger selects a stored rate in the same order, without the midpoint.
 * **As-of and staleness**: latest observation on or before the date, stale when older than
   `WI_FX_STALE_AFTER_DAYS` (5). Missing means `null` plus a reason, never zero and never a
   future rate.

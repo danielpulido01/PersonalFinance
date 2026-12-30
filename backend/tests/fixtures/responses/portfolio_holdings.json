@@ -1,7 +1,7 @@
 {
   "as_of": "2097-03-31",
   "report_currency": "USD",
-  "calculation_version": "valuation-v2",
+  "calculation_version": "valuation-v3",
   "status": "complete",
   "input_manifest_hash": "<sha256>",
   "known_total": "1200.00000000",
@@ -9,7 +9,7 @@
   "known_cash": "600.00000000",
   "total": "1200.00000000",
   "data_coverage": {
-    "policy_version": "valuation-v2",
+    "policy_version": "valuation-v3",
     "status": "complete",
     "lines_total": 2,
     "lines_valued": 2,

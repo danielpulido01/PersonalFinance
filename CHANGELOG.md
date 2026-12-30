@@ -32,6 +32,11 @@ All notable changes to this project are documented here. The format follows
 - Holdings that use an old price or exchange rate are now `partial`, like net worth
   (`valuation-v2`). The total, the gain and the returns are unchanged, and the Investments page says
   that the value uses old prices or rates. Stored valuation runs keep their status.
+- When several sources publish an exchange rate for the same day, an official `reference` rate now
+  wins over a `mid` rate, and `mid` over the midpoint of `buy` and `sell`, whatever the source name.
+  Reports and the ledger use the same rate. Converted amounts can change where sources overlap
+  (`finance-v2`, `valuation-v3`, `portfolio-analytics-v3`). Stored valuation runs and posted entries
+  keep their rate.
 
 ## [0.1.0] - 2026-12-26
 

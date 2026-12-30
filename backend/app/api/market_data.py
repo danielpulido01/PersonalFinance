@@ -328,8 +328,9 @@ def get_fx_rates(
 ) -> FxSeriesRead:
     """Observations in ``[start, end]`` and the labeled as-of rates on ``end``.
 
-    ``source`` restricts both to one source attribution (default: every source; ties on the
-    as-of date resolve by stored orientation, then source name).
+    ``source`` restricts both to one source attribution (default: every source; on the as-of
+    date ``reference`` wins over ``mid`` and ``mid`` over the buy/sell midpoint, then the stored
+    orientation, then the source name).
     """
     try:
         currency_pair = CurrencyPair.parse(pair)

@@ -232,7 +232,7 @@ def test_cash_flow_golden_usd(api: TestClient, ledger: Ledger) -> None:
     assert _total(body, "transfers_in") == D("100")
     assert _total(body, "card_repayments") == D("50")
     assert len(body["input_manifest_hash"]) == 64
-    assert body["calculation_version"] == "finance-v1"
+    assert body["calculation_version"] == "finance-v2"
     # Provenance: the CRC inflow item used the recorded (actual) book rate.
     crc_in = next(i for i in body["items"] if i["metric"] == "transfers_in")
     assert crc_in["currency"] == "CRC" and crc_in["rate_ids"]
