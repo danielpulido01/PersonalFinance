@@ -87,6 +87,10 @@ def test_the_generated_paths_exist(path: str) -> None:
         "git commit -nm x",
         "git add . && git -C sub commit -an",
         "FOO=1 git push --no-verify",
+        "if true; then git commit --no-verify -m x; fi",
+        "# it's done\ngit commit --no-verify -m x",
+        'git commit -m "Fix rates\n\n#141" --no-verify',
+        'git commit -m "Fix\n#141" && git push --no-verify',
         "git -c core.hooksPath=/dev/null commit -m x",
         "cat <<'EOF' > note\ntext\nEOF\ngit commit -n",
     ],
@@ -118,6 +122,7 @@ def test_other_commands_run(main: Path, command: str) -> None:
 def test_subagents_do_not_change_the_main_checkout(main: Path) -> None:
     worktree = main / ".worktrees" / "wi-1"
     assert _shell("git switch other", main)
+    assert _shell('git commit -m "Fix rates\n\n#141"', main)
     assert _shell(f'git -C "{main.as_posix()}" reset --hard', worktree)
     assert _shell(f"cd {main.as_posix()} && git stash", worktree)
     assert _shell("cd ../.. ; git checkout main", worktree)
@@ -133,6 +138,43 @@ def test_subagents_do_not_change_the_main_checkout(main: Path) -> None:
 @pytest.mark.skipif(sys.platform != "win32", reason="Git Bash paths")
 def test_git_bash_paths() -> None:
     assert guard._path("/d/Repos/x", Path("C:/a")) == Path("D:/Repos/x")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python backend/scripts/agent_review.py record 1 pass --commit x < s.md",
+        "cd backend && python -m uv run python scripts/agent_review.py record 1 pass",
+        "gh api repos/o/r/statuses/abc -f state=success",
+        "GH_TOKEN=x gh api repos/o/r/statuses/abc -f state=success",
+        "if true; then gh api repos/o/r/statuses/abc -f state=success; fi",
+        "gh api repos/o/r/statuses/abc -f state=success\n# it's done",
+        "gh api repos/o/r/statuses/abc -f state=success # it's done",
+        "cd backend/scripts && python -m agent_review record 1 pass",
+    ],
+)
+def test_only_the_reviewer_records_a_verdict(command: str) -> None:
+    event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
+    for author in ({}, {"agent_id": "a1", "agent_type": "general-purpose"}):
+        reason = guard.decide(event | author)
+        assert reason is not None and "pr-reviewer" in reason
+    assert guard.decide(event | {"agent_id": "a2", "agent_type": "pr-reviewer"}) is None
+
+
+def test_reading_about_the_verdict_is_allowed() -> None:
+    for command in (
+        "cat backend/scripts/agent_review.py",
+        "gh api repos/o/r/commits/x/status",
+        "git commit -m 'Explain agent_review.py record in the README'",
+        "echo it's fine",
+    ):
+        event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
+        assert guard.decide(event) is None
+
+
+def test_the_reviewer_has_the_name_the_guard_expects() -> None:
+    agent = (REPO / ".claude" / "agents" / "pr-reviewer.md").read_text(encoding="utf-8")
+    assert f"\nname: {guard.REVIEWER}\n" in agent
 
 
 def test_guard_answers_in_the_format_of_claude_code() -> None:

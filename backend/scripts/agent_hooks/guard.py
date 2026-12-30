@@ -13,6 +13,7 @@ import shlex
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import checkout_of, main_checkout
 
 ALLOW_MAIN = "WI_ALLOW_MAIN_CHECKOUT"
+REVIEWER = "pr-reviewer"
+VERDICT = re.compile(r"agent_review(\.py)?['\"]?\s+record\b|\bgh(\.exe)?\s+api\b[^\n]*/statuses/")
 
 GENERATED = {
     "frontend/src/api/generated/": "run `pnpm gen:api` in frontend/",
@@ -36,6 +39,24 @@ CHANGES_CHECKOUT = frozenset(
     | {"restore", "revert", "stash", "switch"}
 )
 COMMIT_VALUE_OPTIONS = "mFCctSu"
+SHELL_WORDS = frozenset(
+    {
+        "if",
+        "then",
+        "else",
+        "elif",
+        "do",
+        "while",
+        "until",
+        "!",
+        "{",
+        "time",
+        "env",
+        "command",
+        "exec",
+    }
+)
+COMMENT_LINE = re.compile(r"^[ \t]*#.*$", re.MULTILINE)
 GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\n|\)|$)", re.DOTALL)
@@ -58,27 +79,37 @@ def _path(text: str, base: Path) -> Path:
     return Path(os.path.normpath(base / Path(text).expanduser()))
 
 
-def _segments(command: str) -> Iterator[list[str]]:
-    """The words of each simple command. Text passed in (heredocs) is not a command."""
-    command = HERE_STRING.sub("''", HEREDOC.sub(r"\3", command))
+def _split(command: str) -> list[list[str]]:
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|()")
     lexer.whitespace_split = True
     lexer.commenters = ""
-    words: list[str] = []
+    segments: list[list[str]] = [[]]
     for token in lexer:
         if set(token) <= set(";&|()"):
-            yield words
-            words = []
+            segments.append([])
         else:
-            words.append(token)
-    yield words
+            segments[-1].append(token)
+    return segments
+
+
+def _segments(command: str) -> list[list[str]]:
+    """The words of each simple command. Text passed in (heredocs) is not a command.
+
+    A line that starts with ``#`` can be part of a quoted text, so comment lines are only left out
+    when an apostrophe in one makes the quoting unreadable.
+    """
+    command = HERE_STRING.sub("''", HEREDOC.sub(r"\3", command))
+    try:
+        return _split(command)
+    except ValueError:
+        return _split(COMMENT_LINE.sub("", command))
 
 
 def git_calls(command: str, cwd: Path) -> Iterator[GitCall]:
     folder = cwd
     for segment in _segments(command):
         words = list(segment)
-        while words and re.match(r"^\w+=", words[0]):
+        while words and (words[0] in SHELL_WORDS or re.match(r"^\w+=", words[0])):
             words.pop(0)
         if not words:
             continue
@@ -142,6 +173,32 @@ def check_file(path: Path) -> str | None:
     return None
 
 
+def _records_verdict(words: list[str]) -> bool:
+    for word, following in pairwise(words):
+        if following == "record" and word.removesuffix(".py").endswith("agent_review"):
+            return True
+        if word in {"gh", "gh.exe"} and following == "api":
+            return any("/statuses/" in argument for argument in words)
+    return False
+
+
+def check_verdict(command: str) -> str | None:
+    """Why an agent other than the reviewer may not run this, or None.
+
+    A command whose quoting cannot be read is refused when it mentions one of the two ways.
+    """
+    try:
+        refused = any(_records_verdict(words) for words in _segments(command))
+    except ValueError:
+        refused = VERDICT.search(command) is not None
+    if not refused:
+        return None
+    return (
+        f"Only the `{REVIEWER}` agent records a review. Start it with the PR number and the "
+        "worktree path, and fix what it finds."
+    )
+
+
 def check_command(command: str, cwd: Path, *, subagent: bool) -> str | None:
     """Why this shell command may not run, or None (also when its quoting cannot be read).
 
@@ -180,6 +237,8 @@ def decide(event: dict[str, Any]) -> str | None:
         command = str(data.get("command") or "")
         if tool == "PowerShell":
             command = command.replace("\r\n", "\n").replace("\\", "/")
+        if event.get("agent_type") != REVIEWER and (reason := check_verdict(command)):
+            return reason
         return check_command(command, cwd, subagent=bool(event.get("agent_id")))
     return None
 
