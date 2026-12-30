@@ -33,7 +33,7 @@ from app.core.missing_inputs import FinanceMissingInput
 from app.core.money import DecimalStr
 
 #: Bump when a calculation/classification rule changes (results are not comparable across).
-CALCULATION_VERSION: Final = "finance-v1"
+CALCULATION_VERSION: Final = "finance-v2"
 
 
 class Quality(StrEnum):

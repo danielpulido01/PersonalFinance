@@ -1,4 +1,4 @@
-"""Pure valuation policy (``valuation-v2``). SYNTHETIC quantities, prices and rates only."""
+"""Pure valuation policy (``valuation-v3``). SYNTHETIC quantities, prices and rates only."""
 
 from __future__ import annotations
 

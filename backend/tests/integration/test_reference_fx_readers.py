@@ -35,7 +35,7 @@ from app.portfolio.analytics.service import (
     gather_performance_inputs,
 )
 from app.portfolio.models import BrokerEvent
-from app.portfolio.valuation_service import compute_valuation
+from app.portfolio.valuation_service import compute_valuation, compute_valuations
 from app.sources.models import SourceEvent
 
 pytestmark = pytest.mark.integration
@@ -414,3 +414,61 @@ def test_ledger_and_reports_agree_on_the_rate_of_a_day(s: Session, book: Book) -
     _rate(s, 0, REF, "500")
     anchor = s.get_one(FxRate, _anchor(s))
     assert _outcomes(s, book) == _all(str(anchor.rate))
+
+
+Quote = tuple[PriceKind, str, tuple[str, str], str, int]  # kind, rate, pair, source, revision
+DIRECT, INVERSE = ("USD", "XTS"), ("XTS", "USD")
+
+
+@pytest.mark.parametrize(
+    ("winner", "others"),
+    [
+        pytest.param(
+            (REF, "500", DIRECT, "SYNTHETIC-B", 1),
+            [(MID, "490", DIRECT, "SYNTHETIC-A", 1)],
+            id="reference-of-a-later-source",
+        ),
+        pytest.param(
+            (REF, "0.002", INVERSE, "SYNTHETIC-B", 1),
+            [(MID, "490", DIRECT, "SYNTHETIC-A", 1), (MID, "0.0025", INVERSE, "SYNTHETIC-A", 1)],
+            id="reference-quoted-the-other-way-round",
+        ),
+        pytest.param(
+            (MID, "500", DIRECT, "SYNTHETIC-B", 1),
+            [(BUY, "480", DIRECT, "SYNTHETIC-A", 1), (SELL, "482", DIRECT, "SYNTHETIC-A", 1)],
+            id="mid-before-the-midpoint-of-another-source",
+        ),
+        # Revisions only order the rates of one source.
+        pytest.param(
+            (REF, "500", DIRECT, "SYNTHETIC-B", 1),
+            [(REF, "490", DIRECT, "SYNTHETIC-a", 1), (REF, "480", DIRECT, "SYNTHETIC-C", 2)],
+            id="source-name-before-revision",
+        ),
+    ],
+)
+def test_every_path_picks_the_same_rate_of_two_sources(
+    s: Session, book: Book, winner: Quote, others: list[Quote]
+) -> None:
+    """Issue #95: single and bulk reads, reports and ledger follow one order."""
+
+    def add(offset: int, quote: Quote) -> uuid.UUID:
+        kind, rate, pair, source, revision = quote
+        return _rate(s, offset, kind, rate, pair=pair, source=source, revision=revision)
+
+    for quote in others:
+        add(0, quote)
+    expected = add(0, winner)
+    _rate(s, -1, REF, "300")  # an older day never wins
+    _rate(s, 0, ACTUAL, "470")
+    _trade(s, book, 0, "buy", 2, -20)
+    _trade(s, book, 1, "sell", 1, 15)  # a day later: the order within one day is not fixed here
+
+    assert _anchor(s) == expected
+    assert _outcomes(s, book) == _all("500")
+    (sale,) = compute_portfolio_performance(s, book.ws, START, END, "XTS").realized.disposals
+    assert (sale.net_proceeds, sale.allocated_cost) == (7000, 5250)
+    bulk = compute_valuations(s, book.ws, [START, DAY, END], "XTS")
+    for day in (DAY, END):
+        (line,) = bulk[day].lines
+        assert line.fx is not None and line.fx.observation_ids == (expected,)
+        assert bulk[day] == compute_valuation(s, book.ws, day, "XTS")

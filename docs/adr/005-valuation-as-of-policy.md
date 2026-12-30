@@ -11,7 +11,7 @@ price as zero gives numbers that look precise and are wrong.
 
 ## Decision
 
-Policy `valuation-v2` (`app/portfolio/valuation.py`, `app/market_data/prices.py`,
+Policy `valuation-v3` (`app/portfolio/valuation.py`, `app/market_data/prices.py`,
 `app/market_data/fx.py`):
 
 * **Quantity**: the latest broker position snapshot dated on or before `as_of`, rolled forward by

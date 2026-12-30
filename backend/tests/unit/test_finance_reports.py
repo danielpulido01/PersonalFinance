@@ -357,7 +357,7 @@ def test_report_serializes_decimals_as_strings() -> None:
     )
     data = report.model_dump(mode="json")
     assert D(data["totals"]["operating_income"]["value"]) == D("6000")
-    assert data["calculation_version"] == "finance-v1"
+    assert data["calculation_version"] == "finance-v2"
     assert isinstance(data["items"][0]["native_amount"], str)
 
 
