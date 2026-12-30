@@ -171,7 +171,7 @@ Refused hosts and redirects, a rejected key and too-large replies fail at once. 
 | `BACKOFF_SECONDS` | 2 (up to 90) | 1 (up to 300) | Wait after the first failure |
 | `BACKOFF_MULTIPLIER` | 2 (1 to 10) | 2 (1 to 10) | How much longer each next wait is |
 | `BACKOFF_MAX_SECONDS` | 30 (up to 90) | 60 (up to 300) | Longest wait; also caps the server's `Retry-After` |
-| `RETRY_TIME_LIMIT_SECONDS` | 75 (up to 90) | 600 (up to 3600) | No retry runs later than this. FRED: for a whole sync. SEC: for each document |
+| `RETRY_TIME_LIMIT_SECONDS` | 75 (up to 90) | 600 (up to 3600) | No retry starts later than this, and its HTTP timeout is cut to the time left. FRED: for a whole sync. SEC: for each document |
 
 If the next wait would not fit in the time limit, the call fails right away. The first request always
 gets its full HTTP timeout, so a call can end a little after the limit. Keep the FRED limit well below

@@ -133,8 +133,9 @@ class Settings(BaseSettings):
     fred_backoff_seconds: float = Field(default=2.0, gt=0, le=90, allow_inf_nan=False)
     fred_backoff_multiplier: float = Field(default=2.0, ge=1, le=10, allow_inf_nan=False)
     fred_backoff_max_seconds: float = Field(default=30.0, gt=0, le=90, allow_inf_nan=False)
-    # No retry starts, or runs, later than this after the start of a whole macro sync. A sync runs
-    # inside a web request, which the bundled web server ends after 120 s (frontend/nginx.conf).
+    # No retry starts later than this after the start of a whole macro sync, and its HTTP timeout is
+    # cut to the time left. A sync runs inside a web request, which the bundled web server ends
+    # after 120 s (frontend/nginx.conf).
     fred_retry_time_limit_seconds: float = Field(default=75.0, gt=0, le=90, allow_inf_nan=False)
 
     # --- Research assistant (app.research.assistant; WI-22) ---
