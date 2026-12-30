@@ -5,7 +5,7 @@
 Inputs are gathered by :mod:`app.portfolio.valuation_service`; this module decides values,
 quality flags, coverage and the input manifest hash, so a run is reproducible from its inputs.
 
-Policy ``valuation-v2``
+Policy ``valuation-v3``
 -----------------------
 * **Quantity** (per broker security account and instrument; gathered by the service): the
   latest broker position snapshot dated ``<= as_of`` is the anchor and posted ledger quantity
@@ -60,7 +60,7 @@ from app.portfolio.coverage import (
     ValuationLineDetail,
 )
 
-POLICY_VERSION: Final = "valuation-v2"
+POLICY_VERSION: Final = "valuation-v3"
 SNAPSHOT_VALUE_TOLERANCE: Final = Decimal("0.01")
 BROKER_SNAPSHOT_SOURCE: Final = "broker_snapshot"
 

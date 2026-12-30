@@ -3,7 +3,7 @@
   "end": "2098-02-28",
   "as_of": "2098-02-28",
   "report_currency": "USD",
-  "calculation_version": "portfolio-analytics-v2",
+  "calculation_version": "portfolio-analytics-v3",
   "status": "complete",
   "input_manifest_hash": "<sha256>",
   "data_coverage": {
