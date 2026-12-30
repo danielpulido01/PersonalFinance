@@ -1,6 +1,7 @@
 """Claude Code PreToolUse hook: refuse tool calls that break a rule of CLAUDE.md.
 
-Reading a shell command is best effort. The git hooks and CI check the result again.
+Reading a shell command is best effort. The git hooks and CI check the result again. The user can
+set ``WI_ALLOW_MAIN_CHECKOUT`` before a session to work in the main checkout on purpose.
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import checkout_of, main_checkout
 
-#: Set by the user, before starting a session, to work in the main checkout on purpose.
 ALLOW_MAIN = "WI_ALLOW_MAIN_CHECKOUT"
 
 GENERATED = {
@@ -31,12 +31,10 @@ GENERATED = {
     "backend/uv.lock": "change pyproject.toml and run `python -m uv lock` in backend/",
 }
 
-#: Git commands that move the main checkout or change its files.
 CHANGES_CHECKOUT = frozenset(
     {"am", "checkout", "cherry-pick", "clean", "commit", "merge", "pull", "rebase", "reset"}
     | {"restore", "revert", "stash", "switch"}
 )
-#: Short options of `git commit` that take a value: what follows in the same word is that value.
 COMMIT_VALUE_OPTIONS = "mFCctSu"
 GIT_VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace"})
 
@@ -103,6 +101,7 @@ def git_calls(command: str, cwd: Path) -> Iterator[GitCall]:
 
 
 def _skips_hooks(call: GitCall) -> bool:
+    """In ``-mnew``, what follows ``m`` is the message and not more options."""
     if any(re.match(r"(?i)core\.hookspath=(?!\.githooks$)", c) for c in call.config):
         return True
     if call.command not in {"commit", "push", "merge", "am", "rebase"}:
@@ -120,7 +119,7 @@ def _skips_hooks(call: GitCall) -> bool:
 
 
 def _main_is_off_limits() -> bool:
-    # A cloud session works in its own clone, which has no worktrees.
+    """Unless the user allowed it, or this is a cloud session: its clone has no worktrees."""
     return not os.environ.get(ALLOW_MAIN) and os.environ.get("CLAUDE_CODE_REMOTE") != "true"
 
 
@@ -144,10 +143,13 @@ def check_file(path: Path) -> str | None:
 
 
 def check_command(command: str, cwd: Path, *, subagent: bool) -> str | None:
-    """Why this shell command may not run, or None."""
+    """Why this shell command may not run, or None (also when its quoting cannot be read).
+
+    The orchestrator looks after the main checkout; the subagents it starts do not.
+    """
     try:
         calls = list(git_calls(command, cwd))
-    except ValueError:  # quoting that shlex cannot read
+    except ValueError:
         return None
     for call in calls:
         if _skips_hooks(call):
@@ -178,7 +180,6 @@ def decide(event: dict[str, Any]) -> str | None:
         command = str(data.get("command") or "")
         if tool == "PowerShell":
             command = command.replace("\r\n", "\n").replace("\\", "/")
-        # The orchestrator looks after the main checkout; the agents it starts do not.
         return check_command(command, cwd, subagent=bool(event.get("agent_id")))
     return None
 

@@ -165,7 +165,7 @@ def _fake_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str) -
 def test_an_edited_file_is_formatted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     file = _fake_checkout(tmp_path, monkeypatch, "import os\n\nx = {  'a':1 }\n")
     problems, note = check_file.check(file)
-    assert problems == ""  # the unused import waits for the commit
+    assert problems == "", "the unused import waits for the commit"
     assert "reformatted" in note
     assert file.read_text(encoding="utf-8") == 'import os\n\nx = {"a": 1}\n'
     assert check_file.check(file) == ("", "")

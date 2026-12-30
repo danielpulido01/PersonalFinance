@@ -53,6 +53,7 @@ def check_identity(author: str, committer: str) -> list[str]:
 
 
 def check_backend(files: list[str]) -> list[str]:
+    """Ruff and the module boundaries. ``--force-exclude`` skips the files that CI skips too."""
     python = [f.removeprefix("backend/") for f in files if re.match(r"backend/.*\.py$", f)]
     contracts = any(re.match(r"backend/(app/.*\.py|pyproject\.toml)$", f) for f in files)
     folder, problems = REPO / "backend", []
@@ -60,7 +61,6 @@ def check_backend(files: list[str]) -> list[str]:
         ruff = venv_tool(REPO, "ruff")
         if ruff is None:
             return [SYNC_BACKEND]
-        # --force-exclude: also skip the excluded files when they are named, as CI does.
         lint = [str(ruff), "check", "--force-exclude", "--output-format=concise", *python]
         problems += failure(lint, folder, "fix these")
         style = [str(ruff), "format", "--check", "--force-exclude", *python]

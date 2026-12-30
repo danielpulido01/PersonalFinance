@@ -20,13 +20,15 @@ LINTED_BY_OXLINT = {".ts", ".tsx", ".js"}
 
 
 def commands(checkout: Path, file: Path) -> tuple[Path, list[list[str]], list[list[str]]] | None:
-    """The folder to run in, the formatters and the linters for a file; None for other files."""
+    """The folder to run in, the formatters and the linters for a file; None for other files.
+
+    An import is often added one edit before its first use, so F401 waits for the commit.
+    """
     relative = file.relative_to(checkout)
     if relative.parts[0] == "backend" and file.suffix == ".py":
         ruff = venv_tool(checkout, "ruff")
         if ruff is None:
             raise LookupError("run `python -m uv sync` in backend/")
-        # An import is often added one edit before its first use, so F401 waits for the commit.
         lint = [str(ruff), "check", "--output-format=concise", "--extend-ignore=F401", str(file)]
         return checkout / "backend", [[str(ruff), "format", "--quiet", str(file)]], [lint]
     if relative.parts[0] == "frontend":
