@@ -210,10 +210,10 @@ jobs:
           ./gitleaks version
       - name: Scan git history
         env:
-          LOG_OPTS: ${{ github.event_name == 'pull_request' && '--full-history HEAD' || '--full-history --all' }}
+          REVISIONS: ${{ github.event_name == 'pull_request' && 'HEAD' || '--all' }}
         run: >-
           ./gitleaks git --redact --verbose --no-banner --exit-code 1 --config .gitleaks.toml
-          --log-opts="$LOG_OPTS" .
+          --log-opts="--full-history --diff-filter=tuxdb $REVISIONS" .
 
   compose-smoke:
     runs-on: ubuntu-latest
