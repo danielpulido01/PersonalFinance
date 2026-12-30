@@ -135,6 +135,33 @@ def test_git_bash_paths() -> None:
     assert guard._path("/d/Repos/x", Path("C:/a")) == Path("D:/Repos/x")
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python backend/scripts/agent_review.py record 1 pass --commit x < s.md",
+        "cd backend && python -m uv run python scripts/agent_review.py record 1 pass",
+        "gh api repos/o/r/statuses/abc -f state=success",
+    ],
+)
+def test_only_the_reviewer_records_a_verdict(command: str) -> None:
+    event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
+    for author in ({}, {"agent_id": "a1", "agent_type": "general-purpose"}):
+        reason = guard.decide(event | author)
+        assert reason is not None and "pr-reviewer" in reason
+    assert guard.decide(event | {"agent_id": "a2", "agent_type": "pr-reviewer"}) is None
+
+
+def test_reading_about_the_verdict_is_allowed() -> None:
+    for command in ("cat backend/scripts/agent_review.py", "gh api repos/o/r/commits/x/status"):
+        event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(REPO)}
+        assert guard.decide(event) is None
+
+
+def test_the_reviewer_has_the_name_the_guard_expects() -> None:
+    agent = (REPO / ".claude" / "agents" / "pr-reviewer.md").read_text(encoding="utf-8")
+    assert f"\nname: {guard.REVIEWER}\n" in agent
+
+
 def test_guard_answers_in_the_format_of_claude_code() -> None:
     event = {"tool_name": "Bash", "tool_input": {"command": "git commit -n"}, "cwd": str(REPO)}
     result = subprocess.run(  # noqa: S603

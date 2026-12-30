@@ -247,6 +247,7 @@ Rules that a tool can check are enforced, not only written in `CLAUDE.md`. The s
 | `git commit` | Not on `main`, GitHub noreply address, no AI attribution, Ruff, module boundaries, Prettier, oxlint, and gitleaks if it is installed | `.githooks/` |
 | `git push` | Not to `main`; mypy if the backend changed | `.githooks/` |
 | CI | Everything, including the type-aware ESLint rules | `.github/workflows/ci.yml` |
+| Before the merge | The `pr-reviewer` agent, which did not write the change, passed it (status `agent-review`) | `.claude/agents/pr-reviewer.md`, `backend/scripts/agent_review.py` |
 
 Turn on the git hooks once per clone; this covers all its worktrees:
 
@@ -258,6 +259,10 @@ The hooks use the tools installed in the worktree of the file, so run `python -m
 `backend/` and `pnpm install` in `frontend/` first. To let Claude Code edit the main checkout, start
 it with `WI_ALLOW_MAIN_CHECKOUT=1`. Files that a shell command writes are only checked from the
 commit on.
+
+A verdict belongs to the changes of a pull request. `.github/workflows/agent-review.yml` keeps it
+after an update from `main`, and any other push needs a new review. The merge waits for it once
+`agent-review` is a required status check in the `protect-main` ruleset.
 
 ## API types
 

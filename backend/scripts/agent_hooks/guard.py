@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import checkout_of, main_checkout
 
 ALLOW_MAIN = "WI_ALLOW_MAIN_CHECKOUT"
+REVIEWER = "pr-reviewer"
 
 GENERATED = {
     "frontend/src/api/generated/": "run `pnpm gen:api` in frontend/",
@@ -142,6 +143,24 @@ def check_file(path: Path) -> str | None:
     return None
 
 
+def check_verdict(command: str) -> str | None:
+    """Why an agent other than the reviewer may not run this, or None."""
+    try:
+        segments = [words for words in _segments(command) if words]
+    except ValueError:
+        return None
+    for words in segments:
+        script = [i for i, word in enumerate(words) if word.endswith("agent_review.py")]
+        records = any("record" in words[i + 1 : i + 2] for i in script)
+        posts = words[0] in {"gh", "gh.exe"} and any("/statuses/" in word for word in words)
+        if records or posts:
+            return (
+                f"Only the `{REVIEWER}` agent records a review. Start it with the PR number and "
+                "the worktree path, and fix what it finds."
+            )
+    return None
+
+
 def check_command(command: str, cwd: Path, *, subagent: bool) -> str | None:
     """Why this shell command may not run, or None (also when its quoting cannot be read).
 
@@ -180,6 +199,8 @@ def decide(event: dict[str, Any]) -> str | None:
         command = str(data.get("command") or "")
         if tool == "PowerShell":
             command = command.replace("\r\n", "\n").replace("\\", "/")
+        if event.get("agent_type") != REVIEWER and (reason := check_verdict(command)):
+            return reason
         return check_command(command, cwd, subagent=bool(event.get("agent_id")))
     return None
 
